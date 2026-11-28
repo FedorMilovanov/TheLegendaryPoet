@@ -42,10 +42,10 @@ jobs:
             const { resolveNotificationCheckpoint } = await import(pathToFileURL(path.join(process.env.GITHUB_WORKSPACE, 'scripts/indexnow-delta.mjs')).href);
             const repo = context.repo;
             const seed = {
-              runNumber: 377,
-              runId: 46148910419,
-              sourceSha: '056daf7e6fbe661edc39d82685cbac2f50a8e6fe',
-              blobSha: 'c215e3d57f576920a39810332fc4fc03a5a5daea',
+              runNumber: 378,
+              runId: 46189274965,
+              sourceSha: '5bef366223738caed0b6b96c6410c624e278591c',
+              blobSha: 'd7aa1d9bd245e5c91bef5fbdceb916abc6fcbe10',
             };
             const selected = await resolveNotificationCheckpoint({
               currentRunNumber: Number(process.env.GITHUB_RUN_NUMBER),
