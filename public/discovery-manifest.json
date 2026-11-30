@@ -122,7 +122,7 @@
       "routeId": "home",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c4831bdf106377043c1436abf65fdb87a720775fb861e57df9d24d9cd8f53f87"
+      "fingerprint": "439df9bcec6b2d9a1537e3d880d7cfe2e2428097841b38971f7abb4f86b8bdc9"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/",
@@ -130,7 +130,7 @@
       "routeId": "poets",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "35aef6a1a2e2e29c25054c122de2ee13fc54e67547dd3d9a78ee266083c5bce2"
+      "fingerprint": "9b5e4797ea1c47f296702c4fdb2618f2298f4b303feb8cac722f7e8b9a695812"
     },
     {
       "url": "https://thelegendarypoet.ru/ratings/",
@@ -138,7 +138,7 @@
       "routeId": "ratings",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "0fbf33916c68976368c9d28dac01cfc725688d5a074ac70950b711ec60ab8586"
+      "fingerprint": "12f9875d6ebe7989355d9d60449bee71bfb654a19e5f5d7dd8fe255411efed2c"
     },
     {
       "url": "https://thelegendarypoet.ru/articles/",
@@ -146,7 +146,7 @@
       "routeId": "articles",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "7afda866f5a9b2a91caa6b070a9c2be4c93ed195413cd0db0751379737a429c0"
+      "fingerprint": "9954ddb15b7c98d1a4c1ae99d79a288e3a837cae94c39f521aee8f01188ebba9"
     },
     {
       "url": "https://thelegendarypoet.ru/music/",
@@ -187,6 +187,14 @@
       "state": "ready",
       "lastmod": "2026-11-27",
       "fingerprint": "00b17c588135f6d75c6a965e056a381bc3ae680d89f561e9ce7f9aa0e56cdc9a"
+    },
+    {
+      "url": "https://thelegendarypoet.ru/essays/fet-siyala-noch/",
+      "path": "/essays/fet-siyala-noch/",
+      "routeId": "essay",
+      "state": "ready",
+      "lastmod": "2026-12-01",
+      "fingerprint": "d4bf2e0db3388b6d2ff0ca01821d2b9205ad72d611b3a38afeccc25b33cfa2b7"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/simonov-syn-artillerista-realnaya-istoriya/",
@@ -282,7 +290,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "e5658061862e9f77d2bfbccd51f2aeda92fd1f172236bd5814c2046ed7239c70"
+      "fingerprint": "7aa5e1b397d9a16686395b626e2cc4654916eba4a7cb110e5ba9861ee2ddd4d3"
     },
     {
       "url": "https://thelegendarypoet.ru/music/pushkin-tucha/",
@@ -290,7 +298,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "d05123b337224a5c0861d5a20808d34609508ba76286c3f5288a540d763a6d20"
+      "fingerprint": "e1fc46079389d677b8f3fa6d1f4700ba20d1d8a06afd2cff98d3a4a540d6b535"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-rossiya/",
@@ -298,7 +306,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "a12bf9fc9c941592532bf580aec961fb9adafef5f19eb097f2ac42b1e92a19c9"
+      "fingerprint": "bce6defd76c88c41d846751081ed22d8ad61e72fa9dbafdb1e06ddd7d63be092"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-night-pharmacy-version-1/",
@@ -306,7 +314,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "890af0bf2777d6481104043da49a1854177c933a99dbd876f434fbdd3f2c7503"
+      "fingerprint": "d068e8a5b11590a15f6abb4b7abf63a52efb50d850d60f0f04abcadb092bc0d7"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-night-pharmacy-night-loop/",
@@ -314,7 +322,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c9c1c1fe992ed67675243bbcf1e38fdddc6cc7259a2ffb30811011657e6b1ec4"
+      "fingerprint": "06ad9c6e611091266979287ff6e0c31a46ea7e9b141f0e99d3578e2e960a676f"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-kulikovo-part-1/",
@@ -322,7 +330,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "fb555a120df627adc6200064bb75c9f8454efe4c919963edee62a3f65748e051"
+      "fingerprint": "58388b0de45140d4b0880c444af2840ea96fa719d67a34bb1ab7509fbf9bf151"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-kulikovo-part-2/",
@@ -330,7 +338,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "068b63354000e7c9b1432cd2157e1c9006a3e2ad5caa39898acf95dee682b49b"
+      "fingerprint": "17732d94a9d28ecf984c8e129ccbfc766566c92713f78a8009ac96161a81bf03"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-scythians-version-1/",
@@ -338,7 +346,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "f6099a4738c1f64c6d6805192a9efc14c8362a42b82ed6adb72adfea4887e442"
+      "fingerprint": "f87edb0c7223acf4cb1085f2f6087d154ae5e4dcdf47c324be8acb19dbb01e3f"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-scythians-version-2/",
@@ -346,7 +354,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "11413b7e39f5a6a297f9302d37abb2c0e079868e4e97652daf59b09a03bcc850"
+      "fingerprint": "fdb3081498cf099761fc3e77f5e27c049fb7dc43054eb7dbc27e8e8ed1f200a9"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-oh-i-want-to-live/",
@@ -354,7 +362,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "f637cf56877be28fd6930b570b6b28baa128cdd661b840d47afa1369b7c733bd"
+      "fingerprint": "a621d50b158197b228841a2944d251f176ade8b490cd414a947c8c082f2db089"
     },
     {
       "url": "https://thelegendarypoet.ru/music/lermontov-kogda-volnuetsya-zhelteyushchaya-niva/",
@@ -362,7 +370,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "ec6658099d9de739a9102ed4ea4da599c943e70505e6eff94ddc40993afa9d48"
+      "fingerprint": "8bb86599f08804525863dc74d1b47b63f90376895753290d2c49afc852362fac"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/fyodor-tyutchev/",
@@ -410,7 +418,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "33b6fbeea19bbb8073ed363b14713696c080ee337ffa296838e826b6ff80a2cf"
+      "fingerprint": "c73ef5c09bb6bf1ab7528f9ec4bb3240218148cba8e172a078efad9758b5f850"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/nikolay-gumilev/",
