@@ -280,6 +280,24 @@ export const allMusicTracks: readonly MusicTrack[] = [
       { start: 122.20, label: 'Смиряется души моей тревога' },
     ],
   },
+  {
+    id: 'fet-siyala-noch',
+    title: 'Сияла ночь. Луной был полон сад…',
+    poet: 'Афанасий Фет',
+    poetId: 'afanasy-fet',
+    availability: 'coming-soon',
+    releaseOrder: 110,
+    releaseYear: 2026,
+    videoUrl: 'https://www.youtube.com/watch?v=hCPmW3etxAg',
+    description: 'Музыкальная интерпретация стихотворения Фета. Видеоверсия уже опубликована на YouTube; отдельный MP3-мастер для сайта готовится после проверки исходного файла, полного прослушивания и оформления релизного паспорта.',
+    credits: [
+      'Слова — Афанасий Фет, «Сияла ночь. Луной был полон сад…» (2 августа 1877)',
+      'Музыкальная интерпретация и видеоверсия — The Legendary Poet',
+      'Видеорелиз — https://www.youtube.com/watch?v=hCPmW3etxAg',
+    ],
+    rightsNotice: standardRights,
+    theme: { accent: '#e5c28a', secondary: '#8fa7c5', surface: '#11131b', heroPosition: '50% center' },
+  },
 ];
 
 /** Published entries only. This is the list passed into the persistent audio runtime. */
