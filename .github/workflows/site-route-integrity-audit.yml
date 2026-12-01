@@ -106,7 +106,7 @@ jobs:
           retention-days: 7
 
   museum-production-smoke:
-    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -122,6 +122,9 @@ jobs:
 
       - name: Set up exact Node dependencies
         uses: ./.github/actions/setup-node-deps
+
+      - name: Validate locked browser runtime
+        run: npm run validate:browser-runtime
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
