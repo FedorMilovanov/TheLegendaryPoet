@@ -31,7 +31,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
 
   const results = [];
   for (const exhibit of exhibits) {
-    const context = await browser.newContext({ locale: 'ru-RU', timezoneId: 'Europe/Paris' });
+    const context = await browser.newContext({ locale: 'ru-RU', timezoneId: 'Europe/Paris', serviceWorkers: 'block' });
     const page = await context.newPage();
     const consoleErrors = [];
     const pageErrors = [];
@@ -190,7 +190,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
         poetId: exhibit.poetId,
         revision: exhibit.revision,
         navigationStatus,
-        realExhibit: pageState.exhibitCount > 0 && !pageState.fallbackVisible,
+        realExhibit: pageState.exhibitCount > 0 && !pageState.fallbackVisible && !pageState.dataFailureVisible && !pageState.loadingVisible,
         pageState,
         json,
         moduleProbe,
@@ -224,9 +224,27 @@ test('live production Memory Places imports, hydrates and serves every canonical
         };
       }).catch(() => ({ visibleInViewport: false }));
       const resultIndex = results.findIndex((result) => result.poetId === exhibit.poetId);
+      const galleryInteraction = { opened: false, closed: false, error: null };
+      const photoTrigger = page.locator('#memory-places .memory-photo-trigger').first();
+      try {
+        if (await photoTrigger.count()) {
+          await photoTrigger.click({ timeout: 5_000 });
+          const galleryDialog = page.getByRole('dialog', { name: 'Фотографии места памяти' });
+          await galleryDialog.waitFor({ state: 'visible', timeout: 5_000 });
+          galleryInteraction.opened = true;
+          await page.keyboard.press('Escape');
+          await galleryDialog.waitFor({ state: 'hidden', timeout: 5_000 });
+          galleryInteraction.closed = true;
+        } else {
+          galleryInteraction.error = 'No accessible museum photo trigger found';
+        }
+      } catch (error) {
+        galleryInteraction.error = String(error);
+      }
       if (resultIndex >= 0) {
         results[resultIndex].sectionVisibility = sectionVisibility;
         results[resultIndex].realExhibit = results[resultIndex].realExhibit && sectionVisibility.visibleInViewport;
+        results[resultIndex].galleryInteraction = galleryInteraction;
       }
       if (['mikhail-lermontov', 'sergei-yesenin'].includes(exhibit.poetId)) {
         await page.screenshot({
@@ -253,7 +271,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
   const allImagePaths = [...new Set(exhibits.flatMap((exhibit) => exhibit.places.flatMap((place) =>
     (place.photos || []).flatMap((photo) => [photo.src, ...(photo.preview ? [photo.preview.src] : [])]),
   )))];
-  const imageContext = await browser.newContext();
+  const imageContext = await browser.newContext({ serviceWorkers: 'block' });
   const imagePage = await imageContext.newPage();
   let imageResults = [];
   try {
@@ -277,6 +295,9 @@ test('live production Memory Places imports, hydrates and serves every canonical
 
   const moduleImportSuccessCount = results.filter((result) => result.moduleProbe?.ok).length;
   const sectionVisibleCount = results.filter((result) => result.sectionVisibility?.visibleInViewport).length;
+  const navigationSuccessCount = results.filter((result) => result.navigationStatus === 200).length;
+  const galleryInteractionCount = results.filter((result) => result.galleryInteraction?.opened && result.galleryInteraction?.closed).length;
+  const loadingStateCount = results.filter((result) => result.pageState?.loadingVisible || result.pageState?.dataFailureVisible).length;
   const runtimeErrorCount = results.reduce((count, result) => count +
     (result.consoleErrors?.length || 0) +
     (result.pageErrors?.length || 0) +
@@ -303,6 +324,9 @@ test('live production Memory Places imports, hydrates and serves every canonical
     authorCount: results.length,
     realExhibitCount: results.filter((result) => result.realExhibit).length,
     sectionVisibleCount,
+    navigationSuccessCount,
+    galleryInteractionCount,
+    loadingStateCount,
     moduleImportSuccessCount,
     jsonSuccessCount: results.filter((result) => result.json?.ok).length,
     imageCount: imageResults.length,
@@ -318,6 +342,9 @@ test('live production Memory Places imports, hydrates and serves every canonical
     authorCount: report.authorCount,
     realExhibitCount: report.realExhibitCount,
     sectionVisibleCount: report.sectionVisibleCount,
+    navigationSuccessCount: report.navigationSuccessCount,
+    galleryInteractionCount: report.galleryInteractionCount,
+    loadingStateCount: report.loadingStateCount,
     moduleImportSuccessCount: report.moduleImportSuccessCount,
     jsonSuccessCount: report.jsonSuccessCount,
     imageCount: report.imageCount,
@@ -337,13 +364,18 @@ test('live production Memory Places imports, hydrates and serves every canonical
       consoleErrors: result.consoleErrors,
       pageErrors: result.pageErrors,
       sectionVisibility: result.sectionVisibility,
+      galleryInteraction: result.galleryInteraction,
       preloadErrors: result.runtimeEventsAfterProbe?.preloadErrors,
       unhandledRejections: result.runtimeEventsAfterProbe?.unhandledRejections,
     })),
     failedImages: imageResults.filter((result) => !result.ok),
   }));
 
+  expect(report.navigationSuccessCount, 'every canonical author route must return HTTP 200').toBe(16);
   expect(report.realExhibitCount, 'every public author page must render its real Memory Places exhibit; see museum-production/report.json').toBe(16);
+  expect(report.loadingStateCount, 'no museum page may remain in loading or data-error state').toBe(0);
+  expect(report.galleryInteractionCount, 'every author page gallery must open and close through real browser interaction').toBe(16);
+  expect(report.imageCount, 'the canonical gallery inventory must contain all 30 originals and preview derivatives').toBe(30);
   expect(report.sectionVisibleCount, 'every museum exhibit must be visible in the viewport after scrolling').toBe(16);
   expect(report.moduleImportSuccessCount, 'the deployed MemoryPlaces JavaScript module must import on every author route').toBe(16);
   expect(report.jsonSuccessCount, 'all 16 revisioned museum JSON endpoints must remain readable').toBe(16);
