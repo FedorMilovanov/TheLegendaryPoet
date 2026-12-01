@@ -111,7 +111,7 @@ test.describe('poets result status accessibility', () => {
     }
   }
 
-  test('closed hero picker stays out of inline index and poem reading surfaces', async ({ page }, testInfo) => {
+  test('closed floating picker yields to the inline index and remains compact at poem text', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === 'webkit-reader-desktop', 'Core and mobile index visibility coverage');
     const viewports = [{ width: 390, height: 844 }];
     if (testInfo.project.name === 'chromium-core') viewports.push({ width: 1440, height: 900 });
@@ -137,8 +137,6 @@ test.describe('poets result status accessibility', () => {
         };
       });
       try {
-        // Use the canonical in-page navigation, not a synthetic scroll, so
-        // IntersectionObserver state reflects the same path a reader follows.
         const jump = page.getByRole('link', { name: /К оглавлению стихов/ });
         await expect(jump).toHaveAttribute('href', '#blok-contents');
         await jump.click();
@@ -147,7 +145,6 @@ test.describe('poets result status accessibility', () => {
           message: 'Inline index must actually intersect the reading viewport',
         }).toBe(true);
         await expect(picker).toHaveAttribute('data-index-visible', 'true');
-        await expect(picker).toHaveAttribute('data-hero-visible', 'false');
         await expect(trigger).toBeHidden();
 
         await index.locator('a[href="#poem-blok-11"]').click();
@@ -157,14 +154,16 @@ test.describe('poets result status accessibility', () => {
         }).toBe(false);
         await expect(picker).toHaveAttribute('data-index-visible', 'false');
         await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-        await expect(trigger).toBeHidden();
-        await expect(trigger).toHaveCSS('visibility', 'hidden');
+        await expect(trigger).toBeVisible();
+        const compact = await trigger.boundingBox();
+        expect(compact).not.toBeNull();
+        expect(compact.width, 'Persistent picker must collapse to an icon while poem lines are in view').toBeLessThanOrEqual(52);
+        await expect(trigger).toHaveAttribute('aria-label', 'Выбрать стихотворение');
 
-        // The hero shortcut returns when the reader returns to the top. During
-        // poem reading, canonical inline navigation remains the only overlay-free control.
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await expect.poll(() => picker.getAttribute('data-hero-visible')).toBe('true');
         await expect(trigger).toBeVisible();
+        await expect(trigger).toContainText('Выбрать стих');
       } catch (error) {
         const evidence = await geometry().catch(() => null);
         const path = testInfo.outputPath('inline-index-geometry-' + viewport.width + '.json');
@@ -250,8 +249,8 @@ test.describe('poets result status accessibility', () => {
     }
   });
 
-  test('floating poem picker is absent from long poem text at desktop breakpoints', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium-core', 'Desktop reader geometry belongs to Chromium QA');
+  test('desktop floating poem picker never occludes the existing scroll-to-top control', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium-core', 'Desktop shared-controls geometry belongs to Chromium QA');
     for (const viewport of [{ width: 768, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
       await page.setViewportSize(viewport);
       await page.goto(BASE_URL + '/poets/alexander-pushkin/', { waitUntil: 'domcontentloaded' });
@@ -259,19 +258,34 @@ test.describe('poets result status accessibility', () => {
       const trigger = picker.locator('summary');
       const scrollTop = page.locator('.scroll-top-btn');
       await expect(trigger).toBeVisible();
-      await expect(picker).toHaveAttribute('data-hero-visible', 'true');
-
       const lastPoem = page.locator('.luxury-card[id^="poem-"]').last();
       await expect(page.locator('.luxury-card[id^="poem-"]')).toHaveCount(10);
       await lastPoem.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect(picker).toHaveAttribute('data-index-visible', 'false');
       await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-      await expect(trigger).toBeHidden();
-      await expect(trigger).toHaveCSS('visibility', 'hidden');
+      await expect(trigger).toBeVisible();
+      const compact = await trigger.boundingBox();
+      expect(compact).not.toBeNull();
+      expect(compact.width).toBeLessThanOrEqual(52);
       await expect(scrollTop).toBeVisible();
 
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-      await expect.poll(() => picker.getAttribute('data-hero-visible')).toBe('true');
-      await expect(trigger).toBeVisible();
+      const gap = await page.evaluate(() => {
+        const triggerRect = document.querySelector('[data-poem-picker] summary')?.getBoundingClientRect();
+        const scrollTopRect = document.querySelector('.scroll-top-btn')?.getBoundingClientRect();
+        if (!triggerRect || !scrollTopRect) return null;
+        return {
+          horizontal: scrollTopRect.left - triggerRect.right,
+          verticallyAligned: triggerRect.top < scrollTopRect.bottom && triggerRect.bottom > scrollTopRect.top,
+        };
+      });
+      expect(gap).not.toBeNull();
+      expect(gap.verticallyAligned).toBe(true);
+      expect(gap.horizontal, 'Floating poem picker must leave an 8px+ gap before scroll-to-top').toBeGreaterThanOrEqual(8);
+      await trigger.click();
+      await expect(picker).toHaveAttribute('open', '');
+      await page.keyboard.press('Escape');
+      await expect(picker).not.toHaveAttribute('open', '');
+      await expect(scrollTop).toBeVisible();
     }
   });
 
