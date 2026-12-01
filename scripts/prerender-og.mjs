@@ -10,7 +10,8 @@ import { canonicalRoutePath, canonicalRouteUrl } from '../src/routes/publicUrl.t
 import { poets as canonicalPoets } from '../src/data/library/index.ts';
 import { buildPoemRouteCatalog } from './lib/poem-discovery.mjs';
 import { buildPoemPageModel } from '../src/lib/poemPageModel.ts';
-import { assertPoemStaticAdmission, renderPoemStaticBody, renderAuthorPoemEntryBody } from './lib/poem-static-document.tsx';
+import { assertPoemStaticAdmission, renderPoemStaticBody } from './lib/poem-static-document.tsx';
+import { renderAuthorStaticBody } from './lib/poet-static-document.tsx';
 import {
   buildArticlePageSchema,
   buildMusicPageSchema,
@@ -228,6 +229,10 @@ async function main() {
     throw new Error('Author links and standalone browser index differ');
   }
 
+  const memoryPhotoSources = new Set();
+  let memoryPlaceCount = 0;
+  let memoryPhotoCount = 0;
+
   for (const poet of poets) {
     const routePath = `/poets/${poet.id}`;
     const title = `${poet.name} — биография, стихи и анализ — THE LEGENDARY POET`;
@@ -249,8 +254,27 @@ async function main() {
     });
     const canonicalPoet = canonicalPoets.find(item => item.id === poet.id);
     if (!canonicalPoet) throw new Error('Missing canonical author: ' + poet.id);
-    writeRoute(routePath, renderAuthorPoemEntryBody(head, canonicalPoet, poemIndex));
+    const memoryPath = path.join(PUBLIC, 'data', 'memory-places', `${poet.id}.json`);
+    if (!fs.existsSync(memoryPath)) throw new Error('Missing canonical Memory Places payload: ' + poet.id);
+    const memoryPlaces = JSON.parse(fs.readFileSync(memoryPath, 'utf8'));
+    if (!Array.isArray(memoryPlaces) || memoryPlaces.length === 0) throw new Error('Empty Memory Places payload: ' + poet.id);
+    for (const place of memoryPlaces) {
+      if (place.poetId !== poet.id || !Array.isArray(place.photos) || place.photos.length === 0) {
+        throw new Error('Invalid author-scoped Memory Places record: ' + poet.id);
+      }
+      memoryPlaceCount++;
+      for (const photo of place.photos) {
+        if (memoryPhotoSources.has(photo.src)) throw new Error('Duplicate original Memory Places image source: ' + photo.src);
+        memoryPhotoSources.add(photo.src);
+        memoryPhotoCount++;
+      }
+    }
+    writeRoute(routePath, renderAuthorStaticBody(head, canonicalPoet, memoryPlaces, poemIndex));
     count++;
+  }
+
+  if (poets.length !== 16 || memoryPlaceCount !== 16 || memoryPhotoCount !== 29 || memoryPhotoSources.size !== 29) {
+    throw new Error(`Author first-response inventory mismatch: ${poets.length} authors, ${memoryPlaceCount} exhibits, ${memoryPhotoCount} original photos`);
   }
 
   for (const page of poemPages) {
