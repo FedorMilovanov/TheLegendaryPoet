@@ -70,6 +70,7 @@ test.describe('poets result status accessibility', () => {
 
         await trigger.click();
         await expect(picker).toHaveAttribute('open', '');
+        await expect(sheet).toBeVisible();
         const choices = picker.getByRole('navigation', { name: 'Быстрый выбор стихотворения' }).locator('a[href^="#poem-"]');
         await expect(choices).toHaveCount(total);
         if (testInfo.project.name === 'chromium-core') {
@@ -177,6 +178,51 @@ test.describe('poets result status accessibility', () => {
     }
   });
 
+  test('open or focused poem picker remains operable during reading-surface entry', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
+    const picker = page.locator('[data-poem-picker]');
+    const trigger = picker.locator('summary');
+    const sheet = picker.getByRole('navigation', { name: 'Быстрый выбор стихотворения' });
+    const poem = page.locator('#poem-blok-11');
+    const poemButton = poem.getByRole('button', { name: /из архива|в архив/ }).first();
+    await expect(poem).toBeAttached();
+    const enterReading = async () => {
+      await poem.evaluate(node => node.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+    };
+    const leaveReading = async () => {
+      await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+      await expect(trigger).toBeVisible();
+    };
+    await leaveReading();
+    await trigger.click();
+    await expect(sheet).toBeVisible();
+    await enterReading();
+    await expect(picker).toHaveAttribute('open', '');
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(picker).not.toHaveAttribute('open', '');
+    await expect(sheet).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeVisible();
+    await poemButton.focus();
+    await expect(poemButton).toBeFocused();
+    await expect(trigger).toBeHidden();
+
+    await leaveReading();
+    await trigger.focus();
+    await expect(trigger).toBeFocused();
+    await enterReading();
+    await expect(picker).not.toHaveAttribute('open', '');
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeVisible();
+    await poemButton.focus();
+    await expect(poemButton).toBeFocused();
+    await expect(trigger).toBeHidden();
+  });
+
   test('same-author SPA search and native fragment history keep both poem indexes current', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium-core', 'Native selection is covered across browsers by the existing picker tests');
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -204,6 +250,10 @@ test.describe('poets result status accessibility', () => {
     await page.goForward();
     await expect(page).toHaveURL(/#poem-blok-11$/);
     await current('#poem-blok-11');
+    await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+    await expect(picker.locator('summary')).toBeHidden();
+    await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+    await expect(picker).toHaveAttribute('data-reading-visible', 'false');
     await expect(picker.locator('summary')).toBeVisible();
     await picker.locator('summary').click();
     await picker.locator('a[href="#poem-blok-1"]').click();
@@ -264,6 +314,10 @@ test.describe('poets result status accessibility', () => {
       await expect(picker).toHaveAttribute('data-reading-visible', 'true');
       await expect(trigger).toBeHidden();
       await expect(scrollTop).toBeVisible();
+      await scrollTop.click();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(10);
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+      await expect(trigger).toBeVisible();
     }
   });
 
