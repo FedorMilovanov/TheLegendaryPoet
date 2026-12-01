@@ -293,6 +293,11 @@ test('first viewport keeps six decoded portraits, crisp title and usable labels'
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
   await settle(page);
 
+  const homepageTitle = 'THE LEGENDARY POET — Поэзия, анализ, история';
+  await expect(page).toHaveTitle(homepageTitle);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', homepageTitle);
+  await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute('content', homepageTitle);
+
   const windows = page.locator('[data-hero-poet-window]');
   await expect(windows).toHaveCount(6);
   await waitForImages(page);
