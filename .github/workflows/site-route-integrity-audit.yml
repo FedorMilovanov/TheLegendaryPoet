@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: site-route-integrity-\${{ github.event.pull_request.number || github.ref }}
+  group: site-route-integrity-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
       - name: Checkout exact tested head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: \${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up exact Node dependencies
         uses: ./.github/actions/setup-node-deps
@@ -68,7 +68,7 @@ jobs:
           --reporter=line,html
 
       - name: Diagnose live production Memory Places runtime
-        if: \${{ github.event_name == 'pull_request' && github.head_ref == 'fix/memory-places-production-20261201' }}
+        if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/memory-places-production-20261201' }}
         run: >-
           npx playwright test
           qa/memory-places-production.spec.mjs
@@ -78,7 +78,7 @@ jobs:
           --reporter=line
 
       - name: Upload route integrity evidence
-        if: \${{ always() }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: site-route-integrity-evidence
@@ -87,7 +87,6 @@ jobs:
             qa-artifacts/museum-production
             test-results
             playwright-report/site-route-integrity
-            test-results/site-route-integrity
             route-audit-preview.log
             public/sitemap.xml
             public/discovery-manifest.json
