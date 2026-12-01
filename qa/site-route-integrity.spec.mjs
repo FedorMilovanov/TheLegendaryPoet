@@ -220,14 +220,15 @@ test('route inventory is generated from production sitemap and covers at least 3
   }
 });
 
-test('Fet upcoming release page stays noindex and links to the already-published video', async ({ page }) => {
+test('Fet published release is indexable, playable and links to the already-published video', async ({ page }) => {
   const response = await page.goto(`${BASE_URL}/music/fet-siyala-noch`, { waitUntil: 'domcontentloaded' });
   expect(response?.status() ?? 0).toBe(200);
   await settleRoute(page);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.locator('h2').first()).toBeVisible();
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex,follow/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /index,follow/);
   await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Воспроизвести трек' })).toBeEnabled();
   const audioState = await page.locator('audio').evaluate((audio) => ({ hasSource: audio.hasAttribute('src'), controls: audio.controls }));
   expect(audioState).toEqual({ hasSource: false, controls: false });
   await expect(page.locator('a[href="https://www.youtube.com/watch?v=hCPmW3etxAg"]')).toHaveCount(1);
