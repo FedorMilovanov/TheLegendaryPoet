@@ -25,8 +25,46 @@ async function waitForImages(page) {
   await expect(images).toHaveCount(6, { timeout: 20_000 });
   await expect.poll(
     () => images.evaluateAll((nodes) => nodes.every((image) => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0)),
-    { timeout: 12_000, message: 'all six hero portraits should decode' },
+    { timeout: 12_000, message: 'all six hero portraits should load' },
   ).toBe(true);
+  await images.evaluateAll(async (nodes) => {
+    await Promise.all(nodes.map((image) => image.decode()));
+  });
+}
+
+async function readFirstViewportGeometry(page) {
+  return page.evaluate(() => {
+    const rectOf = (selector) => {
+      const node = document.querySelector(selector);
+      if (!(node instanceof HTMLElement)) return null;
+      const rect = node.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+    };
+    const wipeNode = document.querySelector('.page-wipe');
+    const wipeRect = wipeNode?.getBoundingClientRect();
+    const wipeStyle = wipeNode ? getComputedStyle(wipeNode) : null;
+    const dockNode = document.querySelector('.mobile-dock');
+    const dockRect = dockNode?.getBoundingClientRect();
+    const dockVisible = Boolean(dockNode && dockRect && dockRect.width > 1 && dockRect.height > 1
+      && getComputedStyle(dockNode).display !== 'none' && getComputedStyle(dockNode).visibility !== 'hidden');
+    const title = rectOf('.hero-title-lockup');
+    const dock = dockVisible && dockRect
+      ? { left: dockRect.left, right: dockRect.right, top: dockRect.top, bottom: dockRect.bottom, width: dockRect.width, height: dockRect.height }
+      : null;
+    return {
+      viewport: { width: innerWidth, height: innerHeight, visualHeight: window.visualViewport?.height ?? null },
+      pageWipe: wipeRect && wipeStyle ? {
+        transform: wipeStyle.transform,
+        opacity: Number.parseFloat(wipeStyle.opacity || '1'),
+        rect: { width: wipeRect.width, height: wipeRect.height, top: wipeRect.top, bottom: wipeRect.bottom },
+        visible: wipeStyle.display !== 'none' && wipeStyle.visibility !== 'hidden'
+          && Number.parseFloat(wipeStyle.opacity || '1') > 0.01 && wipeRect.width > 1 && wipeRect.height > 1,
+      } : null,
+      title,
+      dock,
+      titleDockGap: title && dock ? dock.top - title.bottom : null,
+    };
+  });
 }
 
 async function waitForHeroReveal(page) {
@@ -176,6 +214,8 @@ test('first viewport keeps six decoded portraits, crisp title and usable labels'
   expect(imageHints.slice(2).every((image) => image.loading === 'lazy' && image.fetchPriority === 'low')).toBe(true);
 
   await waitForHeroReveal(page);
+  await expect(page.locator('.page-wipe')).toBeHidden({ timeout: 20_000 });
+  await afterPaint(page);
 
   const coarsePointer = await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches);
   const touchProfile = testInfo.project.name !== 'home-desktop';
@@ -215,10 +255,15 @@ test('first viewport keeps six decoded portraits, crisp title and usable labels'
   expect(suspiciousHorizontalLayers).toEqual([]);
 
   const overflow = await page.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth);
-  const facts = { project: testInfo.project.name, imageHints, coarsePointer, touchProfile, rimState, suspiciousHorizontalLayers, overflow, pageErrors };
+  const viewportGeometry = await readFirstViewportGeometry(page);
+  const facts = { project: testInfo.project.name, imageHints, coarsePointer, touchProfile, rimState, suspiciousHorizontalLayers, overflow, viewportGeometry, pageErrors };
   fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.json`), JSON.stringify(facts, null, 2));
   expect(overflow).toBeLessThanOrEqual(2);
   expect(pageErrors).toEqual([]);
+  expect(viewportGeometry.pageWipe?.visible ?? false, 'first-document wipe must not cover the painted home page').toBe(false);
+  if (viewportGeometry.dock) {
+    expect(viewportGeometry.titleDockGap, 'the complete home title must clear the fixed mobile dock by at least 8px').toBeGreaterThanOrEqual(8);
+  }
 
   await page.screenshot({
     path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.png`),
@@ -356,6 +401,7 @@ test('reduced motion removes title, hero-root, window and decorative movement', 
   await settle(page);
   await waitForImages(page);
 
+  await expect(page.locator('.page-wipe')).toBeHidden({ timeout: 20_000 });
   const state = await page.evaluate(() => {
     const title = document.querySelector('.hero-blur-reveal');
     const titleWord = document.querySelector('.hero-title-lockup .hero-word-text');
@@ -390,9 +436,15 @@ test('reduced motion removes title, hero-root, window and decorative movement', 
   expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(state.surfaceTransform);
   expect(state.shineDisplay).toBe('none');
 
-  // Yield before the visual artifact. Computed-state assertions above remain
-  // authoritative; no production repaint workaround is required.
+  // Record actual viewport geometry as well as motion preferences: reduced
+  // motion must not leave the full title behind the fixed navigation rail.
   await afterPaint(page);
+  const viewportGeometry = await readFirstViewportGeometry(page);
+  fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-reduced-motion-geometry.json`), JSON.stringify(viewportGeometry, null, 2));
+  expect(viewportGeometry.pageWipe?.visible ?? false).toBe(false);
+  if (viewportGeometry.dock) {
+    expect(viewportGeometry.titleDockGap, 'reduced-motion home title must clear the fixed mobile dock by at least 8px').toBeGreaterThanOrEqual(8);
+  }
   await page.screenshot({
     path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-reduced-motion.png`),
     fullPage: false,
