@@ -153,13 +153,20 @@ test('live production Memory Places imports, hydrates and serves every canonical
         };
       });
 
-      const json = await page.evaluate(async ({ poetId, revision, expectedPlaceIds, expectedPlaceRecords, expectedPhotoPaths, expectedPhotoRecordCount }) => {
+      const json = await page.evaluate(async ({ poetId, revision, expectedPlaces, expectedPlaceIds, expectedPlaceRecords, expectedPhotoPaths, expectedPhotoRecordCount }) => {
         const url = '/data/memory-places/' + poetId + '.json?v=' + revision;
         try {
           const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
           const contentType = response.headers.get('content-type');
           const cacheControl = response.headers.get('cache-control');
           const body = response.ok ? await response.json() : null;
+          const stableStringify = (value) => {
+            if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+            if (value && typeof value === 'object') return '{' + Object.keys(value).sort()
+              .map((key) => JSON.stringify(key) + ':' + stableStringify(value[key])).join(',') + '}';
+            return JSON.stringify(value);
+          };
+          const fullPayloadMatch = Array.isArray(body) && stableStringify(body) === stableStringify(expectedPlaces);
           const placeIds = Array.isArray(body) ? body.map((place) => place.id) : [];
           const placeRecords = Array.isArray(body) ? body.map((place) => ({
             id: place.id,
@@ -193,8 +200,9 @@ test('live production Memory Places imports, hydrates and serves every canonical
             contentType,
             cacheControl,
             ok: response.ok && Array.isArray(body) && body.length === expectedPlaceIds.length &&
-              placeIdsMatch && photoRecordsMatch && expectedPathSetMatch && photoMetadataComplete,
+              fullPayloadMatch && placeIdsMatch && photoRecordsMatch && expectedPathSetMatch && photoMetadataComplete,
             exhibitCount: Array.isArray(body) ? body.length : 0,
+            fullPayloadMatch,
             placeIds,
             expectedPlaceIds,
             placeIdsMatch,
@@ -214,6 +222,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
       }, {
         poetId: exhibit.poetId,
         revision: exhibit.revision,
+        expectedPlaces: exhibit.places,
         expectedPlaceIds: exhibit.expectedPlaceIds,
         expectedPlaceRecords: exhibit.expectedPlaceRecords,
         expectedPhotoPaths: exhibit.expectedPhotoPaths,
@@ -414,6 +423,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
     photoRecordParityCount: results.filter((result) => result.json?.photoRecordsMatch).length,
     photoPathParityCount: results.filter((result) => result.json?.expectedPathSetMatch).length,
     photoMetadataCompleteCount: results.filter((result) => result.json?.photoMetadataComplete).length,
+    canonicalPayloadParityCount: results.filter((result) => result.json?.fullPayloadMatch).length,
     expectedImageCount: expectedImagePaths.length,
     imageCount: imageResults.length,
     imageDecodeSuccessCount: imageResults.filter((result) => result.ok).length,
@@ -439,6 +449,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
     photoRecordParityCount: report.photoRecordParityCount,
     photoPathParityCount: report.photoPathParityCount,
     photoMetadataCompleteCount: report.photoMetadataCompleteCount,
+    canonicalPayloadParityCount: report.canonicalPayloadParityCount,
     expectedImageCount: report.expectedImageCount,
     imageCount: report.imageCount,
     runtimeErrorCount: report.runtimeErrorCount,
@@ -479,6 +490,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
   expect(report.photoRecordParityCount, 'production photo records and per-place ordering must match canonical metadata').toBe(16);
   expect(report.photoPathParityCount, 'production photo and preview paths must match the canonical path set').toBe(16);
   expect(report.photoMetadataCompleteCount, 'every production photo must retain alt, caption, credit, source and license metadata').toBe(16);
+  expect(report.canonicalPayloadParityCount, 'all live production exhibit JSON must exactly match the complete canonical payload').toBe(16);
   expect(report.imageDecodeSuccessCount, 'all production museum images and preview derivatives must decode').toBe(report.imageCount);
   expect(report.runtimeErrorCount, 'production museum routes must have no console, page, network, preload or unhandled-promise errors').toBe(0);
   expect(report.assetResponseIssues, 'the museum JavaScript, CSS and JSON must have successful HTTP and MIME responses').toEqual([]);
