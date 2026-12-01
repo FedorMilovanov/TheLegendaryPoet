@@ -231,6 +231,9 @@ test('Fet published release is indexable, playable and links to the already-publ
   await expect(page.getByRole('button', { name: 'Воспроизвести трек' })).toBeEnabled();
   const audioState = await page.locator('audio').evaluate((audio) => ({ hasSource: audio.hasAttribute('src'), controls: audio.controls }));
   expect(audioState).toEqual({ hasSource: false, controls: false });
+  const essayResponse = await page.goto(`${BASE_URL}/essays/fet-siyala-noch`, { waitUntil: 'domcontentloaded' });
+  expect(essayResponse?.status() ?? 0).toBe(200);
+  await settleRoute(page);
   await expect(page.locator('a[href="https://www.youtube.com/watch?v=hCPmW3etxAg"]')).toHaveCount(1);
 });
 
