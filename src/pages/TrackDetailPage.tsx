@@ -186,11 +186,6 @@ export default function TrackDetailPage() {
             <div className="pointer-events-none absolute bottom-[-5rem] right-[-5rem] h-52 w-52 rounded-full blur-3xl" style={{ background: 'color-mix(in srgb, var(--track-accent) 5%, transparent)' }} />
             <div className="relative mb-5 flex items-center gap-2" style={{ color: 'var(--tlp-track-accent-ink)' }}><Quote size={19} /><h2 className="font-serif text-2xl font-bold text-white">О публикации</h2></div>
             <p className="relative text-sm leading-relaxed text-white/57">{track.description}</p>
-            {track.videoUrl && (
-              <a href={track.videoUrl} target="_blank" rel="noopener noreferrer" className="relative mt-5 inline-flex min-h-11 items-center gap-2 rounded-full border border-white/12 bg-black/24 px-4 text-xs font-bold text-white/65 transition hover:border-white/25 hover:text-white">
-                Смотреть опубликованную видеоверсию <span aria-hidden="true">↗</span>
-              </a>
-            )}
 
             <details className="group relative mt-6 rounded-2xl border border-white/[0.08] bg-black/22 transition open:border-white/15">
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-xs font-bold uppercase tracking-[0.13em] text-white/52 transition hover:text-white [&::-webkit-details-marker]:hidden">

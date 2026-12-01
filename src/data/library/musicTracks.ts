@@ -295,11 +295,12 @@ export const allMusicTracks: readonly MusicTrack[] = [
     coverUrl: '/images/music/fet-siyala-noch-cover.webp',
     wideCoverUrl: '/images/music/fet-siyala-noch-wide.webp',
     description: 'Rap-версия Фета (1877): речитатив и рефрен «Что ты одна — любовь».',
+    theme: { accent: '#e5c28a', secondary: '#8fa7c5', surface: '#11131b' },
     credits: [
-      'Стихи — А. Фет',
-      'Адаптация — The Legendary Poet',
+      'Стихи — А. Фет (1877)',
+      'Музыкальная генерация — Suno v6; редакция — The Legendary Poet',
     ],
-    rightsNotice: 'Текст Фета (1877) — общественное достояние; коммерческие права — лицензия Suno.',
+    rightsNotice: 'Текст Фета (1877) — общественное достояние. Коммерческое использование официальной загрузки при активном Suno Pro — по условиям Suno; охрана ИИ-элементов зависит от юрисдикции.',
 
   },
 ];

@@ -251,7 +251,7 @@ export default function FeaturedTrackPlayer({ track, compact = false, initialTim
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-white/[0.07]" />
             <div className="pointer-events-none absolute inset-0 rounded-[1.8rem] ring-1 ring-inset ring-white/[0.06]" />
 
-            <div className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-white/70 backdrop-blur-xl" aria-live="polite">
+            <div className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-white/80 backdrop-blur-xl" aria-live="polite">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${trackPlaying ? 'animate-pulse' : ''}`}
                 style={{ backgroundColor: recoverableError ? '#fbbf24' : trackPlaying ? 'var(--track-secondary)' : 'rgba(255,255,255,.3)', boxShadow: trackPlaying ? '0 0 10px var(--track-secondary)' : undefined }}
