@@ -15,6 +15,7 @@ export default function PoemPicker({ poems }: PoemPickerProps) {
   const { hash: currentHash } = useLocation();
   const [heroVisible, setHeroVisible] = useState(true);
   const [indexVisible, setIndexVisible] = useState(false);
+  const [readingVisible, setReadingVisible] = useState(false);
 
   useEffect(() => {
     const hero = document.querySelector('.poet-hero-surface');
@@ -25,6 +26,23 @@ export default function PoemPicker({ poems }: PoemPickerProps) {
     observer.observe(hero);
     return () => observer.disconnect();
   }, []);
+
+  // The poem-reading column is a long-form reading surface. The inline index
+  // and per-poem return links own navigation there, so the floating control
+  // yields while that surface is in view instead of covering verse lines.
+  useEffect(() => {
+    const heading = document.querySelector('.poet-lyric-heading');
+    const readingSurface = heading?.parentElement;
+    if (!readingSurface || typeof IntersectionObserver === 'undefined') {
+      setReadingVisible(false);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      setReadingVisible(Boolean(entry?.isIntersecting));
+    }, { rootMargin: '80px 0px 80px 0px' });
+    observer.observe(readingSurface);
+    return () => observer.disconnect();
+  }, [poems.length]);
 
   // The inline index already provides the same navigation. Suppress the
   // redundant closed shortcut while the index is in the reading viewport.
@@ -71,7 +89,7 @@ export default function PoemPicker({ poems }: PoemPickerProps) {
   };
 
   return (
-    <details ref={detailsRef} className="poet-poem-picker" data-poem-picker data-hero-visible={heroVisible ? 'true' : 'false'} data-index-visible={indexVisible ? 'true' : 'false'}>
+    <details ref={detailsRef} className="poet-poem-picker" data-poem-picker data-hero-visible={heroVisible ? 'true' : 'false'} data-index-visible={indexVisible ? 'true' : 'false'} data-reading-visible={readingVisible ? 'true' : 'false'}>
       <summary aria-label="Выбрать стихотворение" title="Выбрать стихотворение">
         <BookOpen size={17} aria-hidden="true" />
         <span>Выбрать стих</span>
