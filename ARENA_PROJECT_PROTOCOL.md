@@ -2,6 +2,17 @@
 
 ## Arena Rules For This Project
 
+## Tool selection — API-first, UI when needed
+
+- For structured project/repository state, prefer the supported API, connector, CLI or SDK. Do not open TinyFish/Fish or another browser agent just to inspect files, PRs, commits, CI status, logs or metadata already available through an API.
+- Use a browser when the actual rendered interface or interaction is the evidence: responsive/visual QA, accessibility, focus and scroll behavior, animation/lifecycle, authenticated browser-only state, or a required end-to-end user journey.
+- If an API establishes backend state but cannot establish what a user sees, use the browser as a narrow complementary witness. Do not claim API-only proof of UI behavior or browser-only proof of canonical backend state.
+- Before a material browser run, name the concrete evidence gap it closes. Keep the run targeted; reuse a suitable authorized session and avoid repeated browsing/polling without new evidence.
+- This is not a browser ban or a rigid tool order. If no supported API can expose the required state/action, or the task explicitly concerns the UI, browser use is appropriate. Preserve all required QA, security and approval gates.
+
+Canonical shared guidance: [AuditRepo local execution and resource protocol](https://github.com/FedorMilovanov/AuditRepo/blob/main/LOCAL_EXECUTION_RESOURCE_PROTOCOL.md#11-api-first-ui-when-the-ui-is-the-evidence).
+
+
 - Do not treat `150 lines` or `12 KB` as hard architecture laws. They are transfer/readability safeguards for LM Arena, not design rules.
 - Write clean, logical modules first. Split files when a file has multiple responsibilities, becomes hard to review, or risks Arena truncation.
 - Prefer small UI components, but do not create artificial fragmentation that makes the project harder to maintain.
