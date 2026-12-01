@@ -239,3 +239,34 @@
     display: none;
   }
 }
+
+
+/* Compact the complete six-poet hero for short mobile viewports. The portraits
+   remain a two-row gallery; the title is kept fully above the fixed dock. */
+@media (max-width: 767px) {
+  .home-hero-section {
+    padding-top: 5rem;
+  }
+
+  .home-hero-content {
+    min-height: calc(100svh - 5rem);
+    padding-top: 4rem;
+    padding-bottom: calc(var(--tlp-mobile-dock-clearance, 4.75rem) + env(safe-area-inset-bottom) + 1.25rem);
+    justify-content: flex-start;
+  }
+
+  .home-hero-content .hero-poet-gallery {
+    width: 100%;
+    max-width: 20rem;
+    margin-bottom: 1rem;
+  }
+
+  .home-hero-content .hero-poet-grid {
+    gap: 0.75rem;
+  }
+
+  .home-hero-content .hero-title-lockup {
+    margin-bottom: 1.5rem;
+    font-size: clamp(2.3rem, 10vw, 3rem);
+  }
+}

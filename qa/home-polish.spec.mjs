@@ -30,6 +30,52 @@ async function waitForImages(page) {
   await images.evaluateAll((nodes) => Promise.all(nodes.map((image) => image.decode())));
 }
 
+async function measurePortraitPaint(page, screenshot, portraits) {
+  return page.evaluate(async ({ shot, portraitRects }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${shot}`;
+    await image.decode();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('Canvas 2D context unavailable for first-viewport pixel witness');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const scaleX = canvas.width / window.innerWidth;
+    const scaleY = canvas.height / window.innerHeight;
+
+    const patches = portraitRects.map((rect) => {
+      const centerX = Math.round((rect.x + rect.width * 0.5) * scaleX);
+      const centerY = Math.round((rect.y + rect.height * 0.42) * scaleY);
+      const halfWidth = Math.max(3, Math.round(rect.width * scaleX * 0.12));
+      const halfHeight = Math.max(3, Math.round(rect.height * scaleY * 0.12));
+      const values = [];
+      for (let y = Math.max(0, centerY - halfHeight); y < Math.min(canvas.height, centerY + halfHeight); y += 2) {
+        for (let x = Math.max(0, centerX - halfWidth); x < Math.min(canvas.width, centerX + halfWidth); x += 2) {
+          const offset = (y * canvas.width + x) * 4;
+          values.push(pixels[offset] * 0.2126 + pixels[offset + 1] * 0.7152 + pixels[offset + 2] * 0.0722);
+        }
+      }
+      const mean = values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+      const variance = values.reduce((sum, value) => sum + ((value - mean) ** 2), 0) / Math.max(1, values.length);
+      return {
+        id: rect.id,
+        meanLuminance: Number(mean.toFixed(2)),
+        luminanceStdDev: Number(Math.sqrt(variance).toFixed(2)),
+        sampleCount: values.length,
+      };
+    });
+
+    return {
+      screenshot: { width: canvas.width, height: canvas.height },
+      patches,
+      paintedCount: patches.filter((patch) => patch.luminanceStdDev >= 5).length,
+    };
+  }, { shot: screenshot.toString('base64'), portraitRects: portraits });
+}
+
 async function inspectFirstViewport(page) {
   return page.evaluate(() => {
     const snapshot = (node) => {
@@ -72,6 +118,16 @@ async function inspectFirstViewport(page) {
     const wipe = document.querySelector('.page-wipe');
     const firstWindow = document.querySelector('[data-hero-poet-window]');
     const firstImage = firstWindow?.querySelector('img');
+    const portraitRects = Array.from(document.querySelectorAll('[data-hero-poet-window]')).map((node) => {
+      const rect = node.getBoundingClientRect();
+      return {
+        id: node.getAttribute('data-hero-poet-window'),
+        x: Number(rect.x.toFixed(2)),
+        y: Number(rect.y.toFixed(2)),
+        width: Number(rect.width.toFixed(2)),
+        height: Number(rect.height.toFixed(2)),
+      };
+    });
     return {
       viewport: {
         width: window.innerWidth,
@@ -83,6 +139,7 @@ async function inspectFirstViewport(page) {
       pageWipe: snapshot(wipe),
       heroSection: snapshot(document.querySelector('section')),
       firstPortrait: snapshot(firstWindow),
+      portraits: portraitRects,
       firstImage: firstImage ? {
         ...snapshot(firstImage),
         complete: firstImage.complete,
@@ -288,20 +345,36 @@ test('first viewport keeps six decoded portraits, crisp title and usable labels'
   const overflow = await page.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth);
   await afterPaint(page);
   const firstViewport = await inspectFirstViewport(page);
-  const facts = { project: testInfo.project.name, imageHints, coarsePointer, touchProfile, rimState, suspiciousHorizontalLayers, overflow, pageErrors, firstViewport };
-  fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.json`), JSON.stringify(facts, null, 2));
   expect(overflow).toBeLessThanOrEqual(2);
   expect(pageErrors).toEqual([]);
+  expect(firstViewport.effectiveTitleOpacity).toBeGreaterThan(0.98);
+  expect(firstViewport.effectivePortraitOpacity).toBeGreaterThan(0.98);
+  expect(firstViewport.titleDockOverlap).toBe(false);
+  if (coarsePointer) {
+    expect(firstViewport.pageWipe?.display).toBe('none');
+    expect(firstViewport.pageWipe?.rect.height ?? 0).toBeLessThanOrEqual(1);
+  }
 
-  await page.screenshot({
+  const firstScreenshot = await page.screenshot({
     path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.png`),
     fullPage: false,
   });
+  const firstPaint = await measurePortraitPaint(page, firstScreenshot, firstViewport.portraits);
+  firstViewport.firstPaint = firstPaint;
+  const facts = { project: testInfo.project.name, imageHints, coarsePointer, touchProfile, rimState, suspiciousHorizontalLayers, overflow, pageErrors, firstViewport };
+  fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.json`), JSON.stringify(facts, null, 2));
+  expect(firstPaint.paintedCount).toBeGreaterThanOrEqual(5);
+
   await page.waitForTimeout(500);
-  await page.screenshot({
+  const lateScreenshot = await page.screenshot({
     path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport-late.png`),
     fullPage: false,
   });
+  const latePaint = await measurePortraitPaint(page, lateScreenshot, firstViewport.portraits);
+  firstViewport.latePaint = latePaint;
+  facts.firstViewport = firstViewport;
+  fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.json`), JSON.stringify(facts, null, 2));
+  expect(latePaint.paintedCount).toBeGreaterThanOrEqual(5);
 });
 
 test('desktop pointer pipeline remains responsive over premium poet depth', async ({ page }, testInfo) => {

@@ -941,6 +941,13 @@ html.theme-light .track-cover-bar { background-color: rgba(255, 250, 240, 0.82);
 
 .page-wipe { background: linear-gradient(135deg, #020811 0%, #040c1a 50%, #020811 100%); }
 
+/* The full-screen brand curtain is desktop art direction, not mobile content.
+   On touch WebKit its transform can remain at the initial frame and cover the
+   entire page; mobile gets the final page immediately instead of a blank screen. */
+@media (hover: none) and (pointer: coarse) {
+  .page-wipe { display: none !important; }
+}
+
 @keyframes shimmer-bg { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
 .shimmer { background: linear-gradient(90deg, transparent, rgba(0, 212, 255, 0.07), transparent); background-size: 200% 100%; animation: shimmer-bg 4s infinite; }
 

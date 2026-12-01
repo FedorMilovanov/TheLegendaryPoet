@@ -100,13 +100,13 @@ function HeroTitle() {
 
 function HeroSection() {
   return (
-    <section className="relative min-h-[100svh] overflow-hidden bg-[#020811] pt-24">
+    <section className="home-hero-section relative min-h-[100svh] overflow-hidden bg-[#020811] pt-24">
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,212,255,0.14),transparent_48%)]" />
         <div className="absolute inset-0 bg-gradient-to-b from-[#050505]/20 via-transparent to-[#050505]" />
         <div className="absolute inset-x-0 top-24 mx-auto h-[460px] max-w-6xl rounded-full bg-cyan-500/10 blur-[90px]" />
       </div>
-      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-6rem)] max-w-7xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6 lg:px-8">
+      <div className="home-hero-content relative z-10 mx-auto flex min-h-[calc(100svh-6rem)] max-w-7xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6 lg:px-8">
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }} className="w-full">
           <div className="hero-poet-gallery mx-auto mb-16 max-w-5xl">
             <div className="hero-poet-grid grid items-end gap-4 sm:gap-5 lg:gap-7">
