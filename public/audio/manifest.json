@@ -126,8 +126,8 @@
     {
       "id": "fet-siyala-noch",
       "path": "/audio/fet-siyala-noch.tlp-2026.mp3",
-      "sha256": "340bec9ac705885fa1d16ac67e9a8610146e3d29df8e3308ac8154ba48ff0f0e",
-      "bytes": 4882824,
+      "sha256": "2ccd62340d348818c0a886ad640870bfac9e0c408c175156cbe0b0412884b1ca",
+      "bytes": 4882822,
       "durationSeconds": 197.64,
       "codec": "MP3, 48 kHz stereo; ID3v2.4; original audio packets unchanged",
       "cover": "/images/music/fet-siyala-noch-cover.webp",
@@ -140,7 +140,8 @@
           "officialSourceSha256": "e413aee734741858805d3ab163f2085c87d48dc545a7ada3445c8ef78e5c2c46",
           "officialDownloadVerified": true,
           "audioPacketsIdentical": true,
-          "c2paManifestPreserved": true
+          "officialSourceC2paValidation": "valid",
+          "officialSourceC2paSignerTrust": "not-in-local-trust-store"
         },
         "rights": {
           "plan": "Pro",
@@ -162,6 +163,12 @@
           "reviewedAt": "2026-12-01",
           "reviewer": "project owner",
           "waiver": "none"
+        },
+        "derivative": {
+          "operation": "ID3v2.4 metadata-only lyric correction and removal of the invalid relocated C2PA manifest; no audio re-encoding",
+          "audioPacketsIdentical": true,
+          "embeddedCoverPreserved": true,
+          "c2paManifest": "removed-after-binding-failure"
         }
       }
     }

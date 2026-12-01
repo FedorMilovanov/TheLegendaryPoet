@@ -27,7 +27,21 @@ interface AudioManifestTrack {
     ownerApproval?: { acceptedAt?: string; authorization?: string; fullHumanAudition?: string };
     ownerInstruction?: { instructionAt?: string; authorization?: string; artworkSelection?: string };
     humanReview?: { required?: boolean; status?: 'pending-owner-audition' | 'completed'; scope?: string; reviewedAt?: string; reviewer?: string; waiver?: string };
-    source?: { provider?: string; generationId?: string; officialSourceSha256?: string; officialDownloadVerified?: boolean; audioPacketsIdentical?: boolean; c2paManifestPreserved?: boolean };
+    source?: {
+      provider?: string;
+      generationId?: string;
+      officialSourceSha256?: string;
+      officialDownloadVerified?: boolean;
+      officialSourceC2paValidation?: 'valid' | 'invalid' | 'unavailable';
+      officialSourceC2paSignerTrust?: 'trusted' | 'not-in-local-trust-store' | 'unverified';
+      audioPacketsIdentical?: boolean;
+    };
+    derivative?: {
+      operation?: string;
+      audioPacketsIdentical?: boolean;
+      embeddedCoverPreserved?: boolean;
+      c2paManifest?: 'absent' | 'present-valid' | 'removed-after-binding-failure';
+    };
     rights?: { plan?: string; activeAtGeneration?: boolean; downloadedWhilePaid?: boolean; commercialUseGranted?: boolean; termsUrl?: string };
     waveformPath?: string;
   };
@@ -350,7 +364,18 @@ if (fetTrack?.availability === 'published') {
   expect(auditionWaived || auditionCompleted, 'published Fet release requires an explicit owner audition waiver or completed human audition');
   expect(fetEvidence?.source?.provider === 'Suno' && fetEvidence.source.generationId === 'cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9', 'published Fet release requires the exact verified Suno generation identity');
   expect(SHA256.test(fetEvidence?.source?.officialSourceSha256 ?? '') && fetEvidence?.source?.officialDownloadVerified === true, 'published Fet release requires byte-verified official Suno download provenance');
-  expect(fetEvidence?.source?.audioPacketsIdentical === true && fetEvidence?.source?.c2paManifestPreserved === true, 'published Fet release must preserve source audio packets and C2PA provenance');
+  expect(
+    fetEvidence?.source?.audioPacketsIdentical === true
+      && fetEvidence.source.officialSourceC2paValidation === 'valid'
+      && fetEvidence.source.officialSourceC2paSignerTrust === 'not-in-local-trust-store',
+    'published Fet release must retain independently verified official-source C2PA provenance and disclose the local signer-trust limitation',
+  );
+  expect(
+    fetEvidence?.derivative?.audioPacketsIdentical === true
+      && fetEvidence.derivative.embeddedCoverPreserved === true
+      && fetEvidence.derivative.c2paManifest === 'removed-after-binding-failure',
+    'published Fet derivative must preserve audio packets and embedded cover while excluding the invalid relocated C2PA manifest',
+  );
   expect(fetEvidence?.rights?.plan === 'Pro' && fetEvidence.rights.activeAtGeneration === true && fetEvidence.rights.downloadedWhilePaid === true && fetEvidence.rights.commercialUseGranted === true, 'published Fet release requires paid-plan rights evidence for generation and download');
   expect(fetEvidence?.rights?.termsUrl === 'https://help.suno.com/en/articles/9601665', 'published Fet release requires the applicable Suno paid-plan rights source');
   expect(musicTracks.some((track) => track.id === 'fet-siyala-noch'), 'owner-approved Fet release must enter the published catalog');
