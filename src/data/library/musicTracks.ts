@@ -303,7 +303,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
       'Видеоверсия опубликована на канале The Legendary Poet',
     ],
     rightsNotice: 'Текст стихотворения Афанасия Фета (1877) находится в общественном достоянии. Музыкальная версия создана The Legendary Poet с использованием Suno v6; подписка Pro и официальный экспорт подтверждены. Коммерческое использование допускается условиями Suno для треков, созданных и скачанных в период платной подписки; охраноспособность AI-generated elements определяется применимым законодательством.',
-    audioSha256: '5f2dc8cec39348f656e2b4bb26893b68840953469772965c2a4f2ef215522b0c',
+    audioSha256: '340bec9ac705885fa1d16ac67e9a8610146e3d29df8e3308ac8154ba48ff0f0e',
     waveform: fetSiyalaNochWaveform,
     theme: { accent: '#e5c28a', secondary: '#8fa7c5', surface: '#11131b', heroPosition: '50% center' },
   },
