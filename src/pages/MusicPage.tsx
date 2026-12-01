@@ -107,19 +107,19 @@ export default function MusicPage() {
               </div>
               <div className="rounded-2xl border border-white/[0.07] bg-black/22 px-3 py-3 text-center backdrop-blur sm:px-4 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:text-left">
                 <div className="font-serif text-2xl font-bold text-white sm:text-3xl">{stats.poetCount}</div>
-                <div className="mt-1 text-[8px] font-bold uppercase tracking-[0.16em] text-cyan-100/52 sm:text-[9px] lg:mt-0">поэтов</div>
+                <div className="theme-dark-island-muted mt-1 text-[10px] font-bold uppercase tracking-[0.14em] lg:mt-0">поэтов</div>
               </div>
               <div className="rounded-2xl border border-white/[0.07] bg-black/22 px-3 py-3 text-center backdrop-blur sm:px-4 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:text-left">
                 <div className="font-serif text-xl font-bold text-luxury-gold sm:text-2xl">{archiveMinutes}</div>
-                <div className="mt-1 text-[8px] font-bold uppercase tracking-[0.16em] text-cyan-100/52 sm:text-[9px] lg:mt-0">минут</div>
+                <div className="theme-dark-island-muted mt-1 text-[10px] font-bold uppercase tracking-[0.14em] lg:mt-0">минут</div>
               </div>
             </div>
           </div>
 
           <div className="relative mt-6 grid gap-3 border-t border-white/[0.06] pt-5 sm:mt-8 sm:pt-6 sm:grid-cols-3">
             <div className="theme-dark-island-muted flex items-center gap-3 rounded-2xl bg-white/[0.018] px-4 py-3 text-xs"><Headphones size={17} className="text-cyan-300" /> Запоминается место прослушивания</div>
-            <div className="flex items-center gap-3 rounded-2xl bg-white/[0.018] px-4 py-3 text-xs text-cyan-100/48"><Waves size={17} className="text-luxury-gold" /> Реальная форма волны каждого трека</div>
-            <div className="flex items-center gap-3 rounded-2xl bg-white/[0.018] px-4 py-3 text-xs text-cyan-100/48"><ShieldCheck size={17} className="text-cyan-300" /> Проверяемый мастер и метаданные</div>
+            <div className="theme-dark-island-muted flex items-center gap-3 rounded-2xl bg-white/[0.018] px-4 py-3 text-xs"><Waves size={17} className="text-luxury-gold" /> Реальная форма волны каждого трека</div>
+            <div className="theme-dark-island-muted flex items-center gap-3 rounded-2xl bg-white/[0.018] px-4 py-3 text-xs"><ShieldCheck size={17} className="text-cyan-300" /> Проверяемый мастер и метаданные</div>
           </div>
         </header>
 
