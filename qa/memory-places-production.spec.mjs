@@ -222,7 +222,10 @@ test('live production Memory Places imports, hydrates and serves every canonical
         };
       }).catch(() => ({ visibleInViewport: false }));
       const resultIndex = results.findIndex((result) => result.poetId === exhibit.poetId);
-      if (resultIndex >= 0) results[resultIndex].sectionVisibility = sectionVisibility;
+      if (resultIndex >= 0) {
+        results[resultIndex].sectionVisibility = sectionVisibility;
+        results[resultIndex].realExhibit = results[resultIndex].realExhibit && sectionVisibility.visibleInViewport;
+      }
       if (['mikhail-lermontov', 'sergei-yesenin'].includes(exhibit.poetId)) {
         await page.screenshot({
           path: 'qa-artifacts/museum-production/' + exhibit.poetId + '.png',
