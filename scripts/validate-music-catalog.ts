@@ -23,6 +23,11 @@ interface AudioManifestTrack {
   sha256: string;
   bytes?: number;
   codec?: string;
+  releaseEvidence?: {
+    ownerApproval?: { acceptedAt?: string; authorization?: string; fullHumanAudition?: string };
+    source?: { provider?: string; generationId?: string; officialSourceSha256?: string; officialDownloadVerified?: boolean; audioPacketsIdentical?: boolean; c2paManifestPreserved?: boolean };
+    rights?: { plan?: string; activeAtGeneration?: boolean; downloadedWhilePaid?: boolean; commercialUseGranted?: boolean; termsUrl?: string };
+  };
 }
 
 interface AudioManifest {
@@ -304,10 +309,29 @@ expect(normalizeMusicSearchText('Ёлка, Есенин!') === 'елка есе�
 expect(filterMusicTracks(musicTracks, { query: 'сергей есенин' }).some((track) => track.id.startsWith('yesenin-')), 'search must find a release by poet name');
 expect(filterMusicTracks(musicTracks, { query: 'туча пушкин' }).some((track) => track.id === 'pushkin-tucha'), 'search must combine title and poet terms');
 expect(filterMusicTracks(musicTracks, { poetId: 'alexander-blok' }).every((track) => track.poetId === 'alexander-blok'), 'poet filters must never leak other authors');
-const fetUpcomingTrack = allMusicTracks.find((track) => track.id === 'fet-siyala-noch');
-expect(fetUpcomingTrack?.availability === 'coming-soon', 'Fet poem-linked music must remain upcoming until accepted');
-expect(!musicTracks.some((track) => track.id === 'fet-siyala-noch'), 'Fet upcoming music must stay out of the published catalog');
-expect(!getPlaybackQueue(allMusicTracks).some((track) => track.id === 'fet-siyala-noch'), 'Fet upcoming music must stay out of the playback queue');
+const fetTrack = allMusicTracks.find((track) => track.id === 'fet-siyala-noch');
+const fetManifestTrack = manifestById.get('fet-siyala-noch');
+const fetEvidence = fetManifestTrack?.releaseEvidence;
+const fetPoet = poetById.get('afanasy-fet');
+const fetPoem = fetPoet?.poems.find((poem) => poem.id === 'fet-3');
+expect(fetPoem?.relatedMusicTrackIds?.includes('fet-siyala-noch') === true, 'Fet canonical poem must retain its explicit music association');
+if (fetTrack?.availability === 'published') {
+  expect(Boolean(fetManifestTrack), 'published Fet release requires a matching audio manifest entry');
+  expect(fetEvidence?.ownerApproval?.acceptedAt === fetTrack.publishedAt, 'published Fet release requires dated owner acceptance matching publishedAt');
+  expect(fetEvidence?.ownerApproval?.authorization === 'explicit-owner-publication-instruction', 'published Fet release requires explicit owner publication authorization');
+  expect(fetEvidence?.ownerApproval?.fullHumanAudition === 'waived-by-owner', 'published Fet release requires an explicit owner audition waiver or completed audition');
+  expect(fetEvidence?.source?.provider === 'Suno' && fetEvidence.source.generationId === 'cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9', 'published Fet release requires the exact verified Suno generation identity');
+  expect(SHA256.test(fetEvidence?.source?.officialSourceSha256 ?? '') && fetEvidence?.source?.officialDownloadVerified === true, 'published Fet release requires byte-verified official Suno download provenance');
+  expect(fetEvidence?.source?.audioPacketsIdentical === true && fetEvidence?.source?.c2paManifestPreserved === true, 'published Fet release must preserve source audio packets and C2PA provenance');
+  expect(fetEvidence?.rights?.plan === 'Pro' && fetEvidence.rights.activeAtGeneration === true && fetEvidence.rights.downloadedWhilePaid === true && fetEvidence.rights.commercialUseGranted === true, 'published Fet release requires paid-plan rights evidence for generation and download');
+  expect(fetEvidence?.rights?.termsUrl === 'https://help.suno.com/en/articles/9601665', 'published Fet release requires the applicable Suno paid-plan rights source');
+  expect(musicTracks.some((track) => track.id === 'fet-siyala-noch'), 'owner-approved Fet release must enter the published catalog');
+  expect(getPlaybackQueue(allMusicTracks).some((track) => track.id === 'fet-siyala-noch'), 'owner-approved Fet release must enter the playback queue');
+} else {
+  expect(fetTrack?.availability === 'coming-soon', 'Fet poem-linked music must remain upcoming unless the complete release gate is satisfied');
+  expect(!musicTracks.some((track) => track.id === 'fet-siyala-noch'), 'Fet upcoming music must stay out of the published catalog');
+  expect(!getPlaybackQueue(allMusicTracks).some((track) => track.id === 'fet-siyala-noch'), 'Fet upcoming music must stay out of the playback queue');
+}
 const stats = getMusicCatalogStats(allMusicTracks);
 expect(stats.publishedCount === musicTracks.length, 'catalog statistics must count the public export exactly');
 expect(stats.playableCount === playableTracks.length, 'catalog statistics must count playable releases exactly');
