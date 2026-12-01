@@ -304,6 +304,10 @@ expect(normalizeMusicSearchText('Ёлка, Есенин!') === 'елка есе�
 expect(filterMusicTracks(musicTracks, { query: 'сергей есенин' }).some((track) => track.id.startsWith('yesenin-')), 'search must find a release by poet name');
 expect(filterMusicTracks(musicTracks, { query: 'туча пушкин' }).some((track) => track.id === 'pushkin-tucha'), 'search must combine title and poet terms');
 expect(filterMusicTracks(musicTracks, { poetId: 'alexander-blok' }).every((track) => track.poetId === 'alexander-blok'), 'poet filters must never leak other authors');
+const fetUpcomingTrack = allMusicTracks.find((track) => track.id === 'fet-siyala-noch');
+expect(fetUpcomingTrack?.availability === 'coming-soon', 'Fet poem-linked music must remain upcoming until accepted');
+expect(!musicTracks.some((track) => track.id === 'fet-siyala-noch'), 'Fet upcoming music must stay out of the published catalog');
+expect(!getPlaybackQueue(allMusicTracks).some((track) => track.id === 'fet-siyala-noch'), 'Fet upcoming music must stay out of the playback queue');
 const stats = getMusicCatalogStats(allMusicTracks);
 expect(stats.publishedCount === musicTracks.length, 'catalog statistics must count the public export exactly');
 expect(stats.playableCount === playableTracks.length, 'catalog statistics must count playable releases exactly');

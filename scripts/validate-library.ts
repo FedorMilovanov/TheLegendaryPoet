@@ -17,7 +17,7 @@
  * have seen or could realistically introduce.
  */
 import { poets } from '../src/data/library/index';
-import { musicTracks } from '../src/data/library/musicTracks';
+import { allMusicTracks, musicTracks } from '../src/data/library/musicTracks';
 import { essays } from '../src/data/essays/index';
 import { poetConnections } from '../src/data/poetConnections';
 import { poetryCollections } from '../src/data/poetryCollections';
@@ -132,15 +132,18 @@ poets.forEach((poet: Poet, i) => {
       }
     }
 
-    // Explicit poem-to-music references must resolve to published tracks of the same poet.
+    // Explicit poem-to-music references may target published or upcoming public entries.
+    // Upcoming cards are linkable, but remain excluded from the playable musicTracks export.
     // Do not derive links from titles: musical "parts" and "versions" have different meanings.
     if (poem.relatedMusicTrackIds) {
       const seenTracks = new Set<string>();
       for (const trackId of poem.relatedMusicTrackIds) {
         if (seenTracks.has(trackId)) err(pwhere, 'duplicate related music track: ' + trackId);
         seenTracks.add(trackId);
-        const track = musicTracks.find((item) => item.id === trackId);
-        if (!track) err(pwhere, 'related music track is not published: ' + trackId);
+        const track = allMusicTracks.find((item) => item.id === trackId);
+        if (!track) err(pwhere, 'related music track does not exist: ' + trackId);
+        else if (track.availability !== 'published' && track.availability !== 'coming-soon')
+          err(pwhere, 'related music track is not publicly linkable: ' + trackId);
         else if (track.poetId !== poet.id) err(pwhere, 'related music track belongs to a different poet: ' + trackId);
       }
     }
