@@ -42,6 +42,10 @@ expect(robots.includes(`Sitemap: ${SITE_URL}/sitemap.xml`), 'robots.txt must adv
 expect(rootHtml.includes('rel="alternate" type="application/atom+xml"'), 'root HTML must advertise feed.xml');
 expect(rootHtml.includes('name="google-site-verification"'), 'production HTML must include Google ownership verification');
 expect(rootHtml.includes('name="yandex-verification"'), 'production HTML must include Yandex ownership verification');
+const expectedHomeTitle = 'THE LEGENDARY POET — Поэзия, анализ, история';
+expect(rootHtml.includes(`<title>${expectedHomeTitle}</title>`), 'root title must use the canonical em-dash brand separator');
+expect(rootHtml.includes(`<meta property="og:title" content="${expectedHomeTitle}" />`), 'root Open Graph title must match the canonical homepage title');
+expect(rootHtml.includes(`<meta name="twitter:title" content="${expectedHomeTitle}" />`), 'root Twitter title must match the canonical homepage title');
 
 const feedEntryUrls = [...feed.matchAll(/<entry>[\s\S]*?<id>(https:\/\/thelegendarypoet\.ru\/(?:essays|music)\/[^<]+)<\/id>[\s\S]*?<\/entry>/g)]
   .map((match) => match[1]);
