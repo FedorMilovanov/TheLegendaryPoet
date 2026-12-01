@@ -1,0 +1,289 @@
+import { test, expect } from '@playwright/test';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+
+const productionOrigin = 'https://thelegendarypoet.ru';
+const dataDirectory = new URL('../public/data/memory-places/', import.meta.url);
+const revisionSourceUrl = new URL('../src/data/runtime/memoryPlaces.generated.ts', import.meta.url);
+
+async function readCanonicalExhibits() {
+  const revisionSource = await readFile(revisionSourceUrl, 'utf8');
+  const revisions = Object.fromEntries(
+    [...revisionSource.matchAll(/"([^"]+)":\s*"([a-f0-9]{16})"/g)].map((match) => [match[1], match[2]]),
+  );
+  const files = (await readdir(dataDirectory)).filter((file) => file.endsWith('.json')).sort();
+  const exhibits = [];
+  for (const file of files) {
+    const places = JSON.parse(await readFile(new URL(file, dataDirectory), 'utf8'));
+    if (!Array.isArray(places) || places.length === 0) throw new Error('Empty canonical exhibit file: ' + file);
+    const poetId = places[0].poetId;
+    if (!poetId || places.some((place) => place.poetId !== poetId)) throw new Error('Mixed poet identity in ' + file);
+    if (!revisions[poetId]) throw new Error('Missing generated production revision for ' + poetId);
+    exhibits.push({ poetId, revision: revisions[poetId], placeCount: places.length, places });
+  }
+  return exhibits;
+}
+
+test('live production Memory Places imports, hydrates and serves every canonical exhibit', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const exhibits = await readCanonicalExhibits();
+  expect(exhibits.length, 'the canonical museum inventory must cover all 16 authors').toBe(16);
+  await mkdir('qa-artifacts/museum-production', { recursive: true });
+
+  const results = [];
+  for (const exhibit of exhibits) {
+    const context = await browser.newContext({ locale: 'ru-RU', timezoneId: 'Europe/Paris' });
+    const page = await context.newPage();
+    const consoleErrors = [];
+    const pageErrors = [];
+    const failedRequests = [];
+    const relevantResponses = [];
+    const pendingResponseHeaders = [];
+    let navigationStatus = null;
+
+    await page.addInitScript(() => {
+      window.__tlpMemoryDiagnostic = { unhandledRejections: [], preloadErrors: [] };
+      window.addEventListener('unhandledrejection', (event) => {
+        const reason = event.reason;
+        window.__tlpMemoryDiagnostic.unhandledRejections.push({
+          reason: String(reason),
+          stack: reason && reason.stack ? String(reason.stack) : null,
+        });
+      });
+      window.addEventListener('vite:preloadError', (event) => {
+        const error = event.payload || event.detail || event;
+        window.__tlpMemoryDiagnostic.preloadErrors.push({
+          reason: String(error),
+          stack: error && error.stack ? String(error.stack) : null,
+        });
+      });
+    });
+
+    page.on('console', (message) => {
+      if (message.type() === 'error') consoleErrors.push(message.text());
+    });
+    page.on('pageerror', (error) => pageErrors.push({ message: error.message, stack: error.stack || null }));
+    page.on('requestfailed', (request) => {
+      const url = request.url();
+      if (url.startsWith(productionOrigin) || /MemoryPlaces|memory-places/i.test(url)) {
+        failedRequests.push({ url, resourceType: request.resourceType(), failure: request.failure()?.errorText || null });
+      }
+    });
+    page.on('response', (response) => {
+      const url = response.url();
+      if (response.status() >= 400 || /MemoryPlaces|memory-places/i.test(url)) {
+        pendingResponseHeaders.push(response.allHeaders().then((headers) => {
+          relevantResponses.push({
+            url,
+            status: response.status(),
+            contentType: headers['content-type'] || null,
+            cacheControl: headers['cache-control'] || null,
+            age: headers.age || null,
+            etag: headers.etag || null,
+            lastModified: headers['last-modified'] || null,
+          });
+        }).catch((error) => {
+          relevantResponses.push({ url, status: response.status(), headerReadError: String(error) });
+        }));
+      }
+    });
+
+    try {
+      const navigation = await page.goto(productionOrigin + '/poets/' + exhibit.poetId + '/', {
+        waitUntil: 'domcontentloaded',
+        timeout: 45_000,
+      });
+      navigationStatus = navigation?.status() ?? null;
+      await page.waitForFunction(() => {
+        const section = document.querySelector('#memory-places');
+        return Boolean(section && (
+          section.querySelector('.memory-exhibit') ||
+          /Дополнительный раздел недоступен|Не удалось загрузить экспозицию/.test(section.textContent || '')
+        ));
+      }, null, { timeout: 20_000 }).catch(() => undefined);
+      await page.waitForTimeout(500);
+
+      const pageState = await page.evaluate(() => {
+        const section = document.querySelector('#memory-places');
+        const resourceUrls = performance.getEntriesByType('resource').map((entry) => entry.name);
+        return {
+          sectionPresent: Boolean(section),
+          sectionClass: section?.className || null,
+          exhibitCount: section?.querySelectorAll('.memory-exhibit').length || 0,
+          articleCount: section?.querySelectorAll('article').length || 0,
+          fallbackVisible: /Дополнительный раздел недоступен/.test(section?.textContent || ''),
+          dataFailureVisible: /Не удалось загрузить экспозицию/.test(section?.textContent || ''),
+          loadingVisible: /Загрузка экспозиции/.test(section?.textContent || ''),
+          sectionText: (section?.innerText || '').slice(0, 1200),
+          resourceUrls: resourceUrls.filter((url) => /MemoryPlaces|memory-places/i.test(url)),
+          moduleScripts: [...document.scripts].map((script) => script.src).filter(Boolean),
+          modulePreloads: [...document.querySelectorAll('link[rel="modulepreload"]')].map((link) => link.href),
+          stylesheets: [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => link.href),
+          runtimeEvents: window.__tlpMemoryDiagnostic || null,
+        };
+      });
+
+      const json = await page.evaluate(async ({ poetId, revision }) => {
+        const url = '/data/memory-places/' + poetId + '.json?v=' + revision;
+        try {
+          const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
+          const contentType = response.headers.get('content-type');
+          const cacheControl = response.headers.get('cache-control');
+          const body = response.ok ? await response.json() : null;
+          return {
+            url,
+            status: response.status,
+            contentType,
+            cacheControl,
+            ok: response.ok && Array.isArray(body) && body.length > 0,
+            exhibitCount: Array.isArray(body) ? body.length : 0,
+            photoPaths: Array.isArray(body) ? body.flatMap((place) => (place.photos || []).flatMap((photo) => [
+              photo.src,
+              ...(photo.preview ? [photo.preview.src] : []),
+            ])) : [],
+          };
+        } catch (error) {
+          return { url, ok: false, error: String(error), stack: error && error.stack ? String(error.stack) : null };
+        }
+      }, { poetId: exhibit.poetId, revision: exhibit.revision });
+
+      const moduleProbe = await page.evaluate(async () => {
+        const urls = performance.getEntriesByType('resource').map((entry) => entry.name);
+        const moduleUrl = urls.find((url) => /\/assets\/MemoryPlaces-[^/]+\.js(?:\?|$)/i.test(url))
+          || urls.find((url) => /MemoryPlaces[^/]*\.js(?:\?|$)/i.test(url));
+        if (!moduleUrl) return { attempted: false, reason: 'MemoryPlaces module URL not found in resource timing' };
+        let source = null;
+        let sourceResponse = null;
+        try {
+          const response = await fetch(moduleUrl, { cache: 'no-store' });
+          sourceResponse = {
+            status: response.status,
+            contentType: response.headers.get('content-type'),
+            cacheControl: response.headers.get('cache-control'),
+            age: response.headers.get('age'),
+            etag: response.headers.get('etag'),
+          };
+          if (response.ok) source = await response.text();
+        } catch (error) {
+          sourceResponse = { fetchError: String(error) };
+        }
+        const imports = source ? [...source.matchAll(/(?:from|import)\s*(?:\(\s*)?["']([^"']+)["']/g)]
+          .map((match) => match[1]).slice(0, 30) : [];
+        try {
+          const imported = await import(moduleUrl);
+          return { attempted: true, ok: true, moduleUrl, sourceResponse, imports, exportNames: Object.keys(imported) };
+        } catch (error) {
+          return {
+            attempted: true,
+            ok: false,
+            moduleUrl,
+            sourceResponse,
+            imports,
+            error: String(error),
+            stack: error && error.stack ? String(error.stack) : null,
+          };
+        }
+      });
+
+      await Promise.all(pendingResponseHeaders);
+      const result = {
+        poetId: exhibit.poetId,
+        revision: exhibit.revision,
+        navigationStatus,
+        realExhibit: pageState.exhibitCount > 0 && !pageState.fallbackVisible,
+        pageState,
+        json,
+        moduleProbe,
+        consoleErrors,
+        pageErrors,
+        failedRequests,
+        relevantResponses,
+      };
+      results.push(result);
+
+      if (['mikhail-lermontov', 'sergei-yesenin'].includes(exhibit.poetId)) {
+        await page.screenshot({
+          path: 'qa-artifacts/museum-production/' + exhibit.poetId + '.png',
+          fullPage: false,
+        }).catch(() => undefined);
+      }
+    } catch (error) {
+      results.push({
+        poetId: exhibit.poetId,
+        revision: exhibit.revision,
+        navigationStatus,
+        testError: String(error),
+        consoleErrors,
+        pageErrors,
+        failedRequests,
+        relevantResponses,
+      });
+    } finally {
+      await context.close();
+    }
+  }
+
+  const allImagePaths = [...new Set(exhibits.flatMap((exhibit) => exhibit.places.flatMap((place) =>
+    (place.photos || []).flatMap((photo) => [photo.src, ...(photo.preview ? [photo.preview.src] : [])]),
+  )))];
+  const imageContext = await browser.newContext();
+  const imagePage = await imageContext.newPage();
+  let imageResults = [];
+  try {
+    await imagePage.goto(productionOrigin + '/poets/mikhail-lermontov/', { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    imageResults = await imagePage.evaluate(async (paths) => Promise.all(paths.map(async (path) => {
+      const image = new Image();
+      image.src = new URL(path, location.origin).href;
+      try {
+        await Promise.race([
+          image.decode(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('image decode timeout')), 12_000)),
+        ]);
+        return { path, ok: true, width: image.naturalWidth, height: image.naturalHeight };
+      } catch (error) {
+        return { path, ok: false, error: String(error) };
+      }
+    })), allImagePaths);
+  } finally {
+    await imageContext.close();
+  }
+
+  const report = {
+    checkedAt: new Date().toISOString(),
+    productionOrigin,
+    authorCount: results.length,
+    realExhibitCount: results.filter((result) => result.realExhibit).length,
+    jsonSuccessCount: results.filter((result) => result.json?.ok).length,
+    imageCount: imageResults.length,
+    imageDecodeSuccessCount: imageResults.filter((result) => result.ok).length,
+    results,
+    imageResults,
+  };
+  await writeFile('qa-artifacts/museum-production/report.json', JSON.stringify(report, null, 2) + '\n');
+  console.log('MUSEUM_PRODUCTION_DIAGNOSTIC=' + JSON.stringify({
+    checkedAt: report.checkedAt,
+    authorCount: report.authorCount,
+    realExhibitCount: report.realExhibitCount,
+    jsonSuccessCount: report.jsonSuccessCount,
+    imageCount: report.imageCount,
+    imageDecodeSuccessCount: report.imageDecodeSuccessCount,
+    authors: results.map((result) => ({
+      poetId: result.poetId,
+      navigationStatus: result.navigationStatus,
+      realExhibit: result.realExhibit,
+      fallback: result.pageState?.fallbackVisible,
+      jsonStatus: result.json?.status,
+      moduleUrl: result.moduleProbe?.moduleUrl,
+      moduleImportOk: result.moduleProbe?.ok,
+      moduleError: result.moduleProbe?.error,
+      failedRequests: result.failedRequests,
+      consoleErrors: result.consoleErrors,
+      pageErrors: result.pageErrors,
+      preloadErrors: result.pageState?.runtimeEvents?.preloadErrors,
+    })),
+    failedImages: imageResults.filter((result) => !result.ok),
+  }));
+
+  expect(report.realExhibitCount, 'every public author page must render its real Memory Places exhibit; see museum-production/report.json').toBe(16);
+  expect(report.jsonSuccessCount, 'all 16 revisioned museum JSON endpoints must remain readable').toBe(16);
+  expect(report.imageDecodeSuccessCount, 'all production museum images and preview derivatives must decode').toBe(report.imageCount);
+});
