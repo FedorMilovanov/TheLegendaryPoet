@@ -239,3 +239,13 @@
     display: none;
   }
 }
+
+
+/* Compact only the portrait frames on short mobile viewports. Keeping the
+   six-face gallery in two rows preserves the editorial grid while releasing
+   enough vertical room for the complete wordmark above the persistent dock. */
+@media (max-width: 767px) and (max-height: 740px) {
+  .hero-poet-window-surface {
+    aspect-ratio: 5 / 6;
+  }
+}
