@@ -159,6 +159,9 @@ test.describe('poets result status accessibility', () => {
         expect(compact).not.toBeNull();
         expect(compact.width, 'Persistent picker must collapse to an icon while poem lines are in view').toBeLessThanOrEqual(52);
         await expect(trigger).toHaveAttribute('aria-label', 'Выбрать стихотворение');
+        const compactScreenshot = testInfo.outputPath('poem-picker-reading-compact.png');
+        await page.screenshot({ path: compactScreenshot, fullPage: false });
+        await testInfo.attach('poem-picker-reading-compact', { path: compactScreenshot, contentType: 'image/png' });
 
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await expect.poll(() => picker.getAttribute('data-hero-visible')).toBe('true');
