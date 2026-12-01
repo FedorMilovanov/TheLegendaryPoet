@@ -25,6 +25,8 @@ interface AudioManifestTrack {
   codec?: string;
   releaseEvidence?: {
     ownerApproval?: { acceptedAt?: string; authorization?: string; fullHumanAudition?: string };
+    ownerInstruction?: { instructionAt?: string; authorization?: string; artworkSelection?: string };
+    humanReview?: { required?: boolean; status?: 'pending-owner-audition' | 'completed'; scope?: string; reviewedAt?: string; reviewer?: string; waiver?: string };
     source?: { provider?: string; generationId?: string; officialSourceSha256?: string; officialDownloadVerified?: boolean; audioPacketsIdentical?: boolean; c2paManifestPreserved?: boolean };
     rights?: { plan?: string; activeAtGeneration?: boolean; downloadedWhilePaid?: boolean; commercialUseGranted?: boolean; termsUrl?: string };
     waveformPath?: string;
@@ -334,9 +336,18 @@ const fetPoem = fetPoet?.poems.find((poem) => poem.id === 'fet-3');
 expect(fetPoem?.relatedMusicTrackIds?.includes('fet-siyala-noch') === true, 'Fet canonical poem must retain its explicit music association');
 if (fetTrack?.availability === 'published') {
   expect(Boolean(fetManifestTrack), 'published Fet release requires a matching audio manifest entry');
-  expect(fetEvidence?.ownerApproval?.acceptedAt === fetTrack.publishedAt, 'published Fet release requires dated owner acceptance matching publishedAt');
-  expect(fetEvidence?.ownerApproval?.authorization === 'explicit-owner-publication-instruction', 'published Fet release requires explicit owner publication authorization');
-  expect(fetEvidence?.ownerApproval?.fullHumanAudition === 'waived-by-owner', 'published Fet release requires an explicit owner audition waiver or completed audition');
+  const ownerAcceptedAt = fetEvidence?.ownerApproval?.acceptedAt ?? fetEvidence?.ownerInstruction?.instructionAt;
+  const ownerAuthorization = fetEvidence?.ownerApproval?.authorization ?? fetEvidence?.ownerInstruction?.authorization;
+  expect(ownerAcceptedAt === fetTrack.publishedAt, 'published Fet release requires dated owner acceptance matching publishedAt');
+  expect(ownerAuthorization === 'explicit-owner-publication-instruction', 'published Fet release requires explicit owner publication authorization');
+  const humanReview = fetEvidence?.humanReview;
+  const auditionWaived = fetEvidence?.ownerApproval?.fullHumanAudition === 'waived-by-owner';
+  const auditionCompleted = humanReview?.required === true
+    && humanReview.status === 'completed'
+    && Boolean(humanReview.reviewedAt)
+    && Boolean(humanReview.reviewer)
+    && Boolean(humanReview.scope);
+  expect(auditionWaived || auditionCompleted, 'published Fet release requires an explicit owner audition waiver or completed human audition');
   expect(fetEvidence?.source?.provider === 'Suno' && fetEvidence.source.generationId === 'cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9', 'published Fet release requires the exact verified Suno generation identity');
   expect(SHA256.test(fetEvidence?.source?.officialSourceSha256 ?? '') && fetEvidence?.source?.officialDownloadVerified === true, 'published Fet release requires byte-verified official Suno download provenance');
   expect(fetEvidence?.source?.audioPacketsIdentical === true && fetEvidence?.source?.c2paManifestPreserved === true, 'published Fet release must preserve source audio packets and C2PA provenance');
