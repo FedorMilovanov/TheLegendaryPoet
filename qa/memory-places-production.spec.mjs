@@ -18,7 +18,34 @@ async function readCanonicalExhibits() {
     const poetId = places[0].poetId;
     if (!poetId || places.some((place) => place.poetId !== poetId)) throw new Error('Mixed poet identity in ' + file);
     if (!revisions[poetId]) throw new Error('Missing generated production revision for ' + poetId);
-    exhibits.push({ poetId, revision: revisions[poetId], placeCount: places.length, places });
+    const expectedPlaceRecords = places.map((place) => ({
+      id: place.id,
+      photos: (place.photos || []).map((photo) => ({
+        src: photo.src,
+        previewSrc: photo.preview?.src ?? null,
+        alt: photo.alt,
+        caption: photo.caption,
+        credit: photo.credit,
+        source: photo.source,
+        sourceLabel: photo.sourceLabel,
+        license: photo.license,
+        licenseUrl: photo.licenseUrl,
+      })),
+    }));
+    const expectedPhotoPaths = [...new Set(expectedPlaceRecords.flatMap((place) => place.photos.flatMap((photo) => [
+      photo.src,
+      ...(photo.previewSrc ? [photo.previewSrc] : []),
+    ])))].sort();
+    exhibits.push({
+      poetId,
+      revision: revisions[poetId],
+      placeCount: places.length,
+      places,
+      expectedPlaceIds: places.map((place) => place.id),
+      expectedPlaceRecords,
+      expectedPhotoPaths,
+      expectedPhotoRecordCount: places.reduce((count, place) => count + (place.photos || []).length, 0),
+    });
   }
   return exhibits;
 }
@@ -41,7 +68,13 @@ test('live production Memory Places imports, hydrates and serves every canonical
     let navigationStatus = null;
 
     await page.addInitScript(() => {
-      window.__tlpMemoryDiagnostic = { unhandledRejections: [], preloadErrors: [] };
+      window.__tlpMemoryDiagnostic = { unhandledRejections: [], preloadErrors: [], corpusHydratedEvents: [] };
+      window.addEventListener('tlp-poet-corpus-hydrated', (event) => {
+        const detail = event.detail && typeof event.detail === 'object' ? event.detail : {};
+        window.__tlpMemoryDiagnostic.corpusHydratedEvents.push({
+          poetId: typeof detail.poetId === 'string' ? detail.poetId : null,
+        });
+      });
       window.addEventListener('unhandledrejection', (event) => {
         const reason = event.reason;
         window.__tlpMemoryDiagnostic.unhandledRejections.push({
@@ -93,14 +126,11 @@ test('live production Memory Places imports, hydrates and serves every canonical
         timeout: 45_000,
       });
       navigationStatus = navigation?.status() ?? null;
-      await page.waitForFunction(() => {
-        const section = document.querySelector('#memory-places');
-        return Boolean(section && (
-          section.querySelector('.memory-exhibit') ||
-          /Дополнительный раздел недоступен|Не удалось загрузить экспозицию/.test(section.textContent || '')
-        ));
-      }, null, { timeout: 20_000 }).catch(() => undefined);
-      await page.waitForTimeout(500);
+      await page.waitForFunction((poetId) => {
+        const events = window.__tlpMemoryDiagnostic?.corpusHydratedEvents || [];
+        return events.some((event) => event.poetId === poetId);
+      }, exhibit.poetId, { timeout: 20_000 }).catch(() => undefined);
+      await page.waitForTimeout(100);
 
       const pageState = await page.evaluate(() => {
         const section = document.querySelector('#memory-places');
@@ -113,6 +143,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
           fallbackVisible: /Дополнительный раздел недоступен/.test(section?.textContent || ''),
           dataFailureVisible: /Не удалось загрузить экспозицию/.test(section?.textContent || ''),
           loadingVisible: /Загрузка экспозиции/.test(section?.textContent || ''),
+          corpusHydratedEvents: window.__tlpMemoryDiagnostic?.corpusHydratedEvents || [],
           sectionText: (section?.innerText || '').slice(0, 1200),
           resourceUrls: resourceUrls.filter((url) => /MemoryPlaces|memory-places/i.test(url)),
           moduleScripts: [...document.scripts].map((script) => script.src).filter(Boolean),
@@ -122,29 +153,72 @@ test('live production Memory Places imports, hydrates and serves every canonical
         };
       });
 
-      const json = await page.evaluate(async ({ poetId, revision }) => {
+      const json = await page.evaluate(async ({ poetId, revision, expectedPlaceIds, expectedPlaceRecords, expectedPhotoPaths, expectedPhotoRecordCount }) => {
         const url = '/data/memory-places/' + poetId + '.json?v=' + revision;
         try {
           const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
           const contentType = response.headers.get('content-type');
           const cacheControl = response.headers.get('cache-control');
           const body = response.ok ? await response.json() : null;
+          const placeIds = Array.isArray(body) ? body.map((place) => place.id) : [];
+          const placeRecords = Array.isArray(body) ? body.map((place) => ({
+            id: place.id,
+            photos: (place.photos || []).map((photo) => ({
+              src: photo.src,
+              previewSrc: photo.preview?.src ?? null,
+              alt: photo.alt,
+              caption: photo.caption,
+              credit: photo.credit,
+              source: photo.source,
+              sourceLabel: photo.sourceLabel,
+              license: photo.license,
+              licenseUrl: photo.licenseUrl,
+            })),
+          })) : [];
+          const photos = Array.isArray(body) ? body.flatMap((place) => Array.isArray(place.photos) ? place.photos : []) : [];
+          const photoPaths = [...new Set(photos.flatMap((photo) => [
+            photo.src,
+            ...(photo.preview?.src ? [photo.preview.src] : []),
+          ]).filter((path) => typeof path === 'string' && path.length > 0))].sort();
+          const placeIdsMatch = JSON.stringify(placeIds) === JSON.stringify(expectedPlaceIds);
+          const photoRecordsMatch = JSON.stringify(placeRecords) === JSON.stringify(expectedPlaceRecords);
+          const expectedPathSetMatch = JSON.stringify(photoPaths) === JSON.stringify(expectedPhotoPaths);
+          const photoMetadataComplete = photos.length === expectedPhotoRecordCount && photos.length > 0 && photos.every((photo) =>
+            ['src', 'alt', 'caption', 'credit', 'source', 'sourceLabel', 'license', 'licenseUrl']
+              .every((key) => typeof photo[key] === 'string' && photo[key].trim().length > 0),
+          );
           return {
             url,
             status: response.status,
             contentType,
             cacheControl,
-            ok: response.ok && Array.isArray(body) && body.length > 0,
+            ok: response.ok && Array.isArray(body) && body.length === expectedPlaceIds.length &&
+              placeIdsMatch && photoRecordsMatch && expectedPathSetMatch && photoMetadataComplete,
             exhibitCount: Array.isArray(body) ? body.length : 0,
-            photoPaths: Array.isArray(body) ? body.flatMap((place) => (place.photos || []).flatMap((photo) => [
-              photo.src,
-              ...(photo.preview ? [photo.preview.src] : []),
-            ])) : [],
+            placeIds,
+            expectedPlaceIds,
+            placeIdsMatch,
+            placeRecords,
+            expectedPlaceRecords,
+            photoPaths,
+            expectedPhotoPaths,
+            photoRecordsMatch,
+            expectedPathSetMatch,
+            photoRecordCount: photos.length,
+            expectedPhotoRecordCount,
+            photoMetadataComplete,
           };
         } catch (error) {
           return { url, ok: false, error: String(error), stack: error && error.stack ? String(error.stack) : null };
         }
-      }, { poetId: exhibit.poetId, revision: exhibit.revision });
+      }, {
+        poetId: exhibit.poetId,
+        revision: exhibit.revision,
+        expectedPlaceIds: exhibit.expectedPlaceIds,
+        expectedPlaceRecords: exhibit.expectedPlaceRecords,
+        expectedPhotoPaths: exhibit.expectedPhotoPaths,
+        expectedPhotoRecordCount: exhibit.expectedPhotoRecordCount,
+      });
 
       const moduleProbe = await page.evaluate(async () => {
         const urls = performance.getEntriesByType('resource').map((entry) => entry.name);
@@ -190,7 +264,13 @@ test('live production Memory Places imports, hydrates and serves every canonical
         poetId: exhibit.poetId,
         revision: exhibit.revision,
         navigationStatus,
-        realExhibit: pageState.exhibitCount > 0 && !pageState.fallbackVisible && !pageState.dataFailureVisible && !pageState.loadingVisible,
+        expectedPlaceCount: exhibit.placeCount,
+        renderedExhibitCount: pageState.exhibitCount,
+        renderedExhibitParity: pageState.exhibitCount === exhibit.placeCount,
+        hydrationEventReceived: (pageState.corpusHydratedEvents || []).some((event) => event.poetId === exhibit.poetId),
+        realExhibit: pageState.exhibitCount === exhibit.placeCount &&
+          (pageState.corpusHydratedEvents || []).some((event) => event.poetId === exhibit.poetId) &&
+          !pageState.fallbackVisible && !pageState.dataFailureVisible && !pageState.loadingVisible,
         pageState,
         json,
         moduleProbe,
@@ -268,9 +348,8 @@ test('live production Memory Places imports, hydrates and serves every canonical
     }
   }
 
-  const allImagePaths = [...new Set(exhibits.flatMap((exhibit) => exhibit.places.flatMap((place) =>
-    (place.photos || []).flatMap((photo) => [photo.src, ...(photo.preview ? [photo.preview.src] : [])]),
-  )))];
+  const expectedImagePaths = [...new Set(exhibits.flatMap((exhibit) => exhibit.expectedPhotoPaths))].sort();
+  const allImagePaths = [...new Set(results.flatMap((result) => result.json?.photoPaths || []))].sort();
   const imageContext = await browser.newContext({ serviceWorkers: 'block' });
   const imagePage = await imageContext.newPage();
   let imageResults = [];
@@ -329,6 +408,13 @@ test('live production Memory Places imports, hydrates and serves every canonical
     loadingStateCount,
     moduleImportSuccessCount,
     jsonSuccessCount: results.filter((result) => result.json?.ok).length,
+    hydrationEventCount: results.filter((result) => result.hydrationEventReceived).length,
+    renderedExhibitParityCount: results.filter((result) => result.renderedExhibitParity).length,
+    placeIdParityCount: results.filter((result) => result.json?.placeIdsMatch).length,
+    photoRecordParityCount: results.filter((result) => result.json?.photoRecordsMatch).length,
+    photoPathParityCount: results.filter((result) => result.json?.expectedPathSetMatch).length,
+    photoMetadataCompleteCount: results.filter((result) => result.json?.photoMetadataComplete).length,
+    expectedImageCount: expectedImagePaths.length,
     imageCount: imageResults.length,
     imageDecodeSuccessCount: imageResults.filter((result) => result.ok).length,
     runtimeErrorCount,
@@ -347,6 +433,13 @@ test('live production Memory Places imports, hydrates and serves every canonical
     loadingStateCount: report.loadingStateCount,
     moduleImportSuccessCount: report.moduleImportSuccessCount,
     jsonSuccessCount: report.jsonSuccessCount,
+    hydrationEventCount: report.hydrationEventCount,
+    renderedExhibitParityCount: report.renderedExhibitParityCount,
+    placeIdParityCount: report.placeIdParityCount,
+    photoRecordParityCount: report.photoRecordParityCount,
+    photoPathParityCount: report.photoPathParityCount,
+    photoMetadataCompleteCount: report.photoMetadataCompleteCount,
+    expectedImageCount: report.expectedImageCount,
     imageCount: report.imageCount,
     runtimeErrorCount: report.runtimeErrorCount,
     assetResponseIssues: report.assetResponseIssues,
@@ -375,10 +468,17 @@ test('live production Memory Places imports, hydrates and serves every canonical
   expect(report.realExhibitCount, 'every public author page must render its real Memory Places exhibit; see museum-production/report.json').toBe(16);
   expect(report.loadingStateCount, 'no museum page may remain in loading or data-error state').toBe(0);
   expect(report.galleryInteractionCount, 'every author page gallery must open and close through real browser interaction').toBe(16);
-  expect(report.imageCount, 'the canonical gallery inventory must contain all 30 originals and preview derivatives').toBe(30);
+  expect(report.expectedImageCount, 'the canonical gallery inventory must contain all 30 originals and preview derivatives').toBe(30);
+  expect(report.imageCount, 'the live production JSON must expose every canonical original and preview path').toBe(report.expectedImageCount);
   expect(report.sectionVisibleCount, 'every museum exhibit must be visible in the viewport after scrolling').toBe(16);
   expect(report.moduleImportSuccessCount, 'the deployed MemoryPlaces JavaScript module must import on every author route').toBe(16);
-  expect(report.jsonSuccessCount, 'all 16 revisioned museum JSON endpoints must remain readable').toBe(16);
+  expect(report.jsonSuccessCount, 'all 16 revisioned museum JSON endpoints must match canonical content').toBe(16);
+  expect(report.hydrationEventCount, 'every author page must dispatch its real corpus-hydrated event').toBe(16);
+  expect(report.renderedExhibitParityCount, 'every author page must render the exact canonical exhibit count').toBe(16);
+  expect(report.placeIdParityCount, 'production JSON place IDs and order must match the canonical inventory').toBe(16);
+  expect(report.photoRecordParityCount, 'production photo records and per-place ordering must match canonical metadata').toBe(16);
+  expect(report.photoPathParityCount, 'production photo and preview paths must match the canonical path set').toBe(16);
+  expect(report.photoMetadataCompleteCount, 'every production photo must retain alt, caption, credit, source and license metadata').toBe(16);
   expect(report.imageDecodeSuccessCount, 'all production museum images and preview derivatives must decode').toBe(report.imageCount);
   expect(report.runtimeErrorCount, 'production museum routes must have no console, page, network, preload or unhandled-promise errors').toBe(0);
   expect(report.assetResponseIssues, 'the museum JavaScript, CSS and JSON must have successful HTTP and MIME responses').toEqual([]);
