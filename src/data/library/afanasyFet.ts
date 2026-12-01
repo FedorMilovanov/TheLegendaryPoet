@@ -84,6 +84,7 @@ export const afanasyFet: Poet = {
       title: 'Сияла ночь. Луной был полон сад...',
       year: 1877,
       sourceUrl: 'https://rvb.ru/19vek/fet/bp/text/174.html',
+      relatedMusicTrackIds: ['fet-siyala-noch'],
       text: `Сияла ночь. Луной был полон сад. Лежали
 Лучи у наших ног в гостиной без огней.
 Рояль был весь раскрыт, и струны в нём дрожали,

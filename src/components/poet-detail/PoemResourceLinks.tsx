@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import type { Poem } from '../../types/poet';
-import { musicTracks } from '../../data/poets';
+import { allMusicTracks } from '../../data/poets';
 import { Link } from '../ui/Link';
 
 interface PoemResourceLinksProps {
@@ -9,7 +9,7 @@ interface PoemResourceLinksProps {
 
 /** Optional edition/music navigation: fetched only for poems that have references. */
 export default function PoemResourceLinks({ poem }: PoemResourceLinksProps) {
-  const relatedMusic = musicTracks.filter((track) => poem.relatedMusicTrackIds?.includes(track.id));
+  const relatedMusic = allMusicTracks.filter((track) => poem.relatedMusicTrackIds?.includes(track.id));
   return (
     <>
       {relatedMusic.length > 0 && (

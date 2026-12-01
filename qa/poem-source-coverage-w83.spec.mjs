@@ -62,6 +62,10 @@ for (const [author, works] of Object.entries(editions)) {
         }
       }
       if (author === 'afanasy-fet') {
+        const releaseLink = page.locator('#poem-fet-3').getByRole('link', { name: /Сияла ночь/ });
+        await expect(page.locator('#poem-fet-3')).toContainText('Музыкальные интерпретации');
+        await expect(releaseLink).toHaveAttribute('href', '/music/fet-siyala-noch/');
+        await expect(releaseLink).toBeVisible();
         const canonical = page.locator('#poem-fet-11 [data-poem-canonical]');
         await expect(canonical).toContainText('навек <пот>ушила');
         await expect(canonical).toContainText('ког<о не>т надежды?');
