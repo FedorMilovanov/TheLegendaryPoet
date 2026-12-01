@@ -9,6 +9,9 @@
   padding: 0;
   gap: 0;
   justify-content: center;
+  background: rgba(10,20,29,.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 .poet-poem-picker[data-hero-visible="false"] > summary > span:not(.poet-poem-picker-count),
 .poet-poem-picker[data-hero-visible="false"] .poet-poem-picker-chevron {
