@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      run_production_memory_diagnostics:
+        description: Run the live 16-author Memory Places production acceptance
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: site-route-integrity-${{ github.event.pull_request.number || github.ref }}
@@ -68,7 +74,7 @@ jobs:
           --reporter=line,html
 
       - name: Diagnose live production Memory Places runtime
-        if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/memory-places-production-20261201' }}
+        if: ${{ (github.event_name == 'pull_request' && github.head_ref == 'fix/memory-places-production-20261201') || (github.event_name == 'workflow_dispatch' && inputs.run_production_memory_diagnostics) }}
         run: >-
           npx playwright test
           qa/memory-places-production.spec.mjs
