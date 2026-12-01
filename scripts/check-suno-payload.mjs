@@ -26,6 +26,7 @@ export function preflight(payload) {
   if (!payload.lyrics.trim() || lengths.lyrics > 5000) errors.push('lyrics');
   if (!checkLyricsDelimiters(payload.lyrics)) errors.push('lyrics_delimiters');
   if (!measureStyle(payload.style).valid) errors.push('style');
+  if (lengths.exclude > 1000) errors.push('exclude');
   return { valid: !errors.length, lengths, errors };
 }
 export function comparePayload(prepared, sent, returned) {
