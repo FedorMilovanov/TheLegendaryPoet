@@ -969,7 +969,11 @@ test('music hero exposes direct featured playback without hiding the main player
     const action = rect('[data-music-hero-cta]');
     const title = rect('[data-music-hero] h1');
     const copy = rect('[data-music-hero] p');
-    const dock = rect('.mobile-dock');
+    const dockNode = document.querySelector('.mobile-dock');
+    const dockRect = dockNode?.getBoundingClientRect();
+    const dock = dockNode && getComputedStyle(dockNode).display !== 'none' && dockRect && dockRect.width > 0 && dockRect.height > 0
+      ? { left: dockRect.left, right: dockRect.right, top: dockRect.top, bottom: dockRect.bottom }
+      : null;
     const overlaps = (a, b) => Boolean(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
     return {
       action,
