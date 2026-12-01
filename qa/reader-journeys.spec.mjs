@@ -691,7 +691,8 @@ test.describe('animated modal exit lifetime', () => {
             if (!dialogNode.isConnected) finishUnmount();
           });
           parentObserver.observe(dialogNode.parentNode, { childList: true });
-        }); = await page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.escapeCount);
+        });
+        const escapeCountBefore = await page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.escapeCount);
         await page.keyboard.press('Escape');
         await page.evaluate(async () => {
           // Use a browser-local event promise, not repeated protocol polling.
