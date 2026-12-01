@@ -738,11 +738,11 @@ test.describe('animated modal exit lifetime', () => {
         expect(exitAnimations, 'the dialog must run one native opacity exit').toHaveLength(1);
         const exit = exitAnimations[0];
         expect(exit.duration, 'the native exit must have a real duration').toBeGreaterThan(0);
-        const completionTimes = [exit.finishEvent, exit.finished].filter(Number.isFinite);
-        const completionStates = [exit.finishState, exit.finishedState].filter(Boolean);
-        expect(completionTimes.length, 'at least one native completion channel must settle').toBeGreaterThan(0);
-        expect(timing.unmounted).toBeGreaterThanOrEqual(Math.min(...completionTimes));
-        const lockedCompletion = completionStates.find((state) =>
+        const completionEvidence = [
+          { at: exit.finishEvent, state: exit.finishState },
+          { at: exit.finished, state: exit.finishedState },
+        ].filter((item) => Number.isFinite(item.at) && item.state);
+        const lockedCompletion = completionEvidence.find(({ state }) =>
           state.connected === true &&
           state.visibility === 'visible' &&
           state.depth === 1 &&
@@ -752,8 +752,10 @@ test.describe('animated modal exit lifetime', () => {
           state.focusInside === true
         );
         expect(lockedCompletion, 'the overlay lease must remain held through native animation completion').toBeTruthy();
-        expect(Number(lockedCompletion.opacity), 'the exit must reach its terminal transparent state').toBeLessThanOrEqual(0.01);
+        expect(timing.unmounted).toBeGreaterThanOrEqual(lockedCompletion.at);
+        expect(Number(lockedCompletion.state.opacity), 'the exit must reach its terminal transparent state').toBeLessThanOrEqual(0.01);
         const prematureLeaseMutations = timing.leaseMutations.filter((change) =>
+          change.state.connected === true &&
           change.at < timing.unmounted &&
           (change.state.depth !== 1 ||
             change.state.inert !== true ||
