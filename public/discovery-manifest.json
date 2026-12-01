@@ -122,7 +122,7 @@
       "routeId": "home",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "d19c37a40e817029eb5673494fd83cd6a07f651b1b00ce166913d978fa2d1adf"
+      "fingerprint": "b7c74ae3569d9f5a271301c98fa9cce11ccd27f10eaf87ac4d7ff846b38c2110"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/",
@@ -146,7 +146,7 @@
       "routeId": "articles",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "9954ddb15b7c98d1a4c1ae99d79a288e3a837cae94c39f521aee8f01188ebba9"
+      "fingerprint": "74ed84538d4cb6fd06fa70c4273881a0786fe26879b7bcb8befe99165f00dfd6"
     },
     {
       "url": "https://thelegendarypoet.ru/music/",
@@ -154,7 +154,7 @@
       "routeId": "music",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c9e8a4bf26b64d4454f59717e107c35f868527d26ac7da784ee6f970a9c46cd1"
+      "fingerprint": "d23314d1793862640945433abe028cca197361436b1778f55eee805179e0fa9a"
     },
     {
       "url": "https://thelegendarypoet.ru/about/",
@@ -194,7 +194,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-12-01",
-      "fingerprint": "d4bf2e0db3388b6d2ff0ca01821d2b9205ad72d611b3a38afeccc25b33cfa2b7"
+      "fingerprint": "80baa37f694d6e44ad7aeddae09fd19633b03749653b5074e88aa984a98b08fd"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/simonov-syn-artillerista-realnaya-istoriya/",
@@ -371,6 +371,14 @@
       "state": "ready",
       "lastmod": null,
       "fingerprint": "8bb86599f08804525863dc74d1b47b63f90376895753290d2c49afc852362fac"
+    },
+    {
+      "url": "https://thelegendarypoet.ru/music/fet-siyala-noch/",
+      "path": "/music/fet-siyala-noch/",
+      "routeId": "track-detail",
+      "state": "ready",
+      "lastmod": null,
+      "fingerprint": "226c8cd8805a0e5803c50d7657b984c5888407e5e8aad016086e727fcd6cc671"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/fyodor-tyutchev/",
