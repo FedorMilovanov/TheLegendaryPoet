@@ -220,7 +220,7 @@ test('route inventory is generated from production sitemap and covers at least 3
   }
 });
 
-test('Fet published release is indexable, playable and links to the already-published video', async ({ page }) => {
+test('Fet published release is indexable, playable and cites its existing video from the essay', async ({ page }) => {
   const response = await page.goto(`${BASE_URL}/music/fet-siyala-noch`, { waitUntil: 'domcontentloaded' });
   expect(response?.status() ?? 0).toBe(200);
   await settleRoute(page);
@@ -234,7 +234,7 @@ test('Fet published release is indexable, playable and links to the already-publ
   const essayResponse = await page.goto(`${BASE_URL}/essays/fet-siyala-noch`, { waitUntil: 'domcontentloaded' });
   expect(essayResponse?.status() ?? 0).toBe(200);
   await settleRoute(page);
-  await expect(page.locator('a[href="https://www.youtube.com/watch?v=hCPmW3etxAg"]')).toHaveCount(1);
+  await expect(page.locator('a[href="#source-tlp-video"]').first()).toBeVisible();
 });
 
 test('route audit recognizes concrete paths covered by dynamic route contracts', () => {
