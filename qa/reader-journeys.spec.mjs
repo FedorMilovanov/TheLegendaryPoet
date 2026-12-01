@@ -585,7 +585,7 @@ test.describe('animated modal exit lifetime', () => {
           const snapshot = () => ({
             t: performance.now(),
             connected: dialogNode.isConnected,
-            opacity: getComputedStyle(dialogNode).opacity,
+            opacity: dialogNode.isConnected ? getComputedStyle(dialogNode).opacity : null,
             visibility: document.visibilityState,
             depth: window.__TLP_OVERLAY_DEBUG?.depth ?? null,
             inert: root.inert,
