@@ -294,7 +294,6 @@ export const allMusicTracks: readonly MusicTrack[] = [
     audioUrl: '/audio/fet-siyala-noch.tlp-2026.mp3',
     coverUrl: '/images/music/fet-siyala-noch-cover.webp',
     wideCoverUrl: '/images/music/fet-siyala-noch-wide.webp',
-    videoUrl: 'https://www.youtube.com/watch?v=hCPmW3etxAg',
     description: 'Noir-rap версия стиха Фета (1877): мужской речитатив и женский рефрен «Что ты одна — любовь».',
     credits: [
       'Слова — А. Фет (1877)',
