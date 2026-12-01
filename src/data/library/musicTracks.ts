@@ -290,10 +290,10 @@ export const allMusicTracks: readonly MusicTrack[] = [
     releaseYear: 2026,
     coverUrl: '/images/music/fet-siyala-noch-cover.webp',
     videoUrl: 'https://www.youtube.com/watch?v=hCPmW3etxAg',
-    description: 'Авторская рэп-версия Фета: мужской речитатив, женские рефрены, фортепиано. Видео опубликовано; аудиомастер готовится.',
+    description: 'Рэп-версия Фета: мужской речитатив, женские рефрены. Видео опубликовано; аудиомастер готовится.',
     credits: [
-      'Стихотворение — Афанасий Фет, 1877.',
-      'Музыка и видео — The Legendary Poet; Suno v6.',
+      'Фет, 1877.',
+      'Музыка/видео — The Legendary Poet; Suno v6.',
     ],
     rightsNotice: standardRights,
     theme: { accent: '#e5c28a', secondary: '#8fa7c5', surface: '#11131b', heroPosition: '50% center' },
