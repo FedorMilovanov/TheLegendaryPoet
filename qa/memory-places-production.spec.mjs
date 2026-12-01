@@ -200,6 +200,29 @@ test('live production Memory Places imports, hydrates and serves every canonical
       };
       results.push(result);
 
+      const noAnalytics = page.getByRole('button', { name: 'Без аналитики', exact: true });
+      if (await noAnalytics.isVisible().catch(() => false)) {
+        await noAnalytics.click().catch(() => undefined);
+      }
+      await page.locator('#memory-places').scrollIntoViewIfNeeded().catch(() => undefined);
+      await page.waitForTimeout(500);
+      const sectionVisibility = await page.locator('#memory-places').evaluate((section) => {
+        const rect = section.getBoundingClientRect();
+        const style = getComputedStyle(section);
+        return {
+          width: rect.width,
+          height: rect.height,
+          top: rect.top,
+          bottom: rect.bottom,
+          display: style.display,
+          visibility: style.visibility,
+          opacity: style.opacity,
+          visibleInViewport: rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight &&
+            style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0',
+        };
+      }).catch(() => ({ visibleInViewport: false }));
+      const resultIndex = results.findIndex((result) => result.poetId === exhibit.poetId);
+      if (resultIndex >= 0) results[resultIndex].sectionVisibility = sectionVisibility;
       if (['mikhail-lermontov', 'sergei-yesenin'].includes(exhibit.poetId)) {
         await page.screenshot({
           path: 'qa-artifacts/museum-production/' + exhibit.poetId + '.png',
