@@ -5,12 +5,26 @@ import { measureStyle } from './check-suno-style.mjs';
 // Poetry payload only. No provider mutation or claim of musical/linguistic quality.
 const fields = ['lyrics', 'style', 'exclude'];
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+// Section tags and parenthetical responses must be structurally complete.
+// Do not infer the meaning, pronunciation or permitted number of repeats here.
+export function checkLyricsDelimiters(lyrics) {
+  const stack = [];
+  const closes = { ')': '(', ']': '[' };
+  for (const char of lyrics) {
+    if (char === '(' || char === '[') stack.push(char);
+    else if (char === ')' || char === ']') {
+      if (stack.pop() !== closes[char]) return false;
+    }
+  }
+  return stack.length === 0;
+}
 export function preflight(payload) {
   const missing = fields.filter(key => !object(payload) || typeof payload[key] !== 'string');
   if (missing.length) return { valid: false, missing };
   const lengths = Object.fromEntries(fields.map(key => [key, payload[key].length]));
   const errors = [];
   if (!payload.lyrics.trim() || lengths.lyrics > 5000) errors.push('lyrics');
+  if (!checkLyricsDelimiters(payload.lyrics)) errors.push('lyrics_delimiters');
   if (!measureStyle(payload.style).valid) errors.push('style');
   return { valid: !errors.length, lengths, errors };
 }
