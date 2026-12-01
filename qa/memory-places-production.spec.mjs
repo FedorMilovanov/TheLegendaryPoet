@@ -184,6 +184,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
         }
       });
 
+      const runtimeEventsAfterProbe = await page.evaluate(() => window.__tlpMemoryDiagnostic || null);
       await Promise.all(pendingResponseHeaders);
       const result = {
         poetId: exhibit.poetId,
@@ -193,6 +194,7 @@ test('live production Memory Places imports, hydrates and serves every canonical
         pageState,
         json,
         moduleProbe,
+        runtimeEventsAfterProbe,
         consoleErrors,
         pageErrors,
         failedRequests,
@@ -273,14 +275,40 @@ test('live production Memory Places imports, hydrates and serves every canonical
     await imageContext.close();
   }
 
+  const moduleImportSuccessCount = results.filter((result) => result.moduleProbe?.ok).length;
+  const sectionVisibleCount = results.filter((result) => result.sectionVisibility?.visibleInViewport).length;
+  const runtimeErrorCount = results.reduce((count, result) => count +
+    (result.consoleErrors?.length || 0) +
+    (result.pageErrors?.length || 0) +
+    (result.failedRequests?.length || 0) +
+    (result.runtimeEventsAfterProbe?.unhandledRejections?.length || 0) +
+    (result.runtimeEventsAfterProbe?.preloadErrors?.length || 0), 0);
+  const assetResponseIssues = results.flatMap((result) => {
+    const responses = result.relevantResponses || [];
+    const issues = [];
+    const moduleJs = responses.filter((response) => /\/assets\/MemoryPlaces-[^/]+\.js(?:\?|$)/i.test(response.url || ''));
+    const moduleCss = responses.filter((response) => /\/assets\/MemoryPlaces-[^/]+\.css(?:\?|$)/i.test(response.url || ''));
+    const museumJson = responses.filter((response) => /\/data\/memory-places\/[^/]+\.json(?:\?|$)/i.test(response.url || ''));
+    if (!moduleJs.some((response) => response.status === 200 && String(response.contentType || '').includes('javascript')))
+      issues.push({ poetId: result.poetId, asset: 'MemoryPlaces JS', responses: moduleJs });
+    if (!moduleCss.some((response) => response.status === 200 && String(response.contentType || '').startsWith('text/css')))
+      issues.push({ poetId: result.poetId, asset: 'MemoryPlaces CSS', responses: moduleCss });
+    if (!museumJson.some((response) => response.status === 200 && String(response.contentType || '').includes('application/json')))
+      issues.push({ poetId: result.poetId, asset: 'revisioned museum JSON', responses: museumJson });
+    return issues;
+  });
   const report = {
     checkedAt: new Date().toISOString(),
     productionOrigin,
     authorCount: results.length,
     realExhibitCount: results.filter((result) => result.realExhibit).length,
+    sectionVisibleCount,
+    moduleImportSuccessCount,
     jsonSuccessCount: results.filter((result) => result.json?.ok).length,
     imageCount: imageResults.length,
     imageDecodeSuccessCount: imageResults.filter((result) => result.ok).length,
+    runtimeErrorCount,
+    assetResponseIssues,
     results,
     imageResults,
   };
@@ -289,8 +317,12 @@ test('live production Memory Places imports, hydrates and serves every canonical
     checkedAt: report.checkedAt,
     authorCount: report.authorCount,
     realExhibitCount: report.realExhibitCount,
+    sectionVisibleCount: report.sectionVisibleCount,
+    moduleImportSuccessCount: report.moduleImportSuccessCount,
     jsonSuccessCount: report.jsonSuccessCount,
     imageCount: report.imageCount,
+    runtimeErrorCount: report.runtimeErrorCount,
+    assetResponseIssues: report.assetResponseIssues,
     imageDecodeSuccessCount: report.imageDecodeSuccessCount,
     authors: results.map((result) => ({
       poetId: result.poetId,
@@ -304,12 +336,18 @@ test('live production Memory Places imports, hydrates and serves every canonical
       failedRequests: result.failedRequests,
       consoleErrors: result.consoleErrors,
       pageErrors: result.pageErrors,
-      preloadErrors: result.pageState?.runtimeEvents?.preloadErrors,
+      sectionVisibility: result.sectionVisibility,
+      preloadErrors: result.runtimeEventsAfterProbe?.preloadErrors,
+      unhandledRejections: result.runtimeEventsAfterProbe?.unhandledRejections,
     })),
     failedImages: imageResults.filter((result) => !result.ok),
   }));
 
   expect(report.realExhibitCount, 'every public author page must render its real Memory Places exhibit; see museum-production/report.json').toBe(16);
+  expect(report.sectionVisibleCount, 'every museum exhibit must be visible in the viewport after scrolling').toBe(16);
+  expect(report.moduleImportSuccessCount, 'the deployed MemoryPlaces JavaScript module must import on every author route').toBe(16);
   expect(report.jsonSuccessCount, 'all 16 revisioned museum JSON endpoints must remain readable').toBe(16);
   expect(report.imageDecodeSuccessCount, 'all production museum images and preview derivatives must decode').toBe(report.imageCount);
+  expect(report.runtimeErrorCount, 'production museum routes must have no console, page, network, preload or unhandled-promise errors').toBe(0);
+  expect(report.assetResponseIssues, 'the museum JavaScript, CSS and JSON must have successful HTTP and MIME responses').toEqual([]);
 });
