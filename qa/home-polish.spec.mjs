@@ -25,8 +25,79 @@ async function waitForImages(page) {
   await expect(images).toHaveCount(6, { timeout: 20_000 });
   await expect.poll(
     () => images.evaluateAll((nodes) => nodes.every((image) => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0)),
-    { timeout: 12_000, message: 'all six hero portraits should decode' },
+    { timeout: 12_000, message: 'all six hero portraits should load' },
   ).toBe(true);
+  await images.evaluateAll((nodes) => Promise.all(nodes.map((image) => image.decode())));
+}
+
+async function inspectFirstViewport(page) {
+  return page.evaluate(() => {
+    const snapshot = (node) => {
+      if (!node) return null;
+      const style = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      return {
+        tag: node.tagName.toLowerCase(),
+        className: typeof node.className === 'string' ? node.className : node.getAttribute('class'),
+        rect: {
+          x: Number(rect.x.toFixed(2)),
+          y: Number(rect.y.toFixed(2)),
+          width: Number(rect.width.toFixed(2)),
+          height: Number(rect.height.toFixed(2)),
+          top: Number(rect.top.toFixed(2)),
+          bottom: Number(rect.bottom.toFixed(2)),
+        },
+        opacity: Number(style.opacity),
+        transform: style.transform,
+        visibility: style.visibility,
+        display: style.display,
+        filter: style.filter,
+        position: style.position,
+        zIndex: style.zIndex,
+      };
+    };
+    const ancestors = (node) => {
+      const result = [];
+      let current = node;
+      while (current && current !== document.documentElement) {
+        result.push(snapshot(current));
+        current = current.parentElement;
+      }
+      return result;
+    };
+    const title = document.querySelector('.hero-title-lockup');
+    const titleRect = title?.getBoundingClientRect();
+    const dock = document.querySelector('.mobile-dock');
+    const dockRect = dock?.getBoundingClientRect();
+    const wipe = document.querySelector('.page-wipe');
+    const firstWindow = document.querySelector('[data-hero-poet-window]');
+    const firstImage = firstWindow?.querySelector('img');
+    return {
+      viewport: {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        devicePixelRatio: window.devicePixelRatio,
+        visualViewportHeight: window.visualViewport?.height ?? null,
+        visualViewportOffsetTop: window.visualViewport?.offsetTop ?? null,
+      },
+      pageWipe: snapshot(wipe),
+      heroSection: snapshot(document.querySelector('section')),
+      firstPortrait: snapshot(firstWindow),
+      firstImage: firstImage ? {
+        ...snapshot(firstImage),
+        complete: firstImage.complete,
+        naturalWidth: firstImage.naturalWidth,
+        naturalHeight: firstImage.naturalHeight,
+        currentSrc: firstImage.currentSrc,
+      } : null,
+      title: snapshot(title),
+      titleAncestors: ancestors(title),
+      dock: snapshot(dock),
+      titleDockOverlap: Boolean(titleRect && dockRect && titleRect.bottom > dockRect.top && titleRect.top < dockRect.bottom),
+      effectiveTitleOpacity: title ? ancestors(title).reduce((value, item) => value * item.opacity, 1) : null,
+      effectivePortraitOpacity: firstWindow ? ancestors(firstWindow).reduce((value, item) => value * item.opacity, 1) : null,
+    };
+  });
 }
 
 async function waitForHeroReveal(page) {
@@ -215,13 +286,20 @@ test('first viewport keeps six decoded portraits, crisp title and usable labels'
   expect(suspiciousHorizontalLayers).toEqual([]);
 
   const overflow = await page.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth);
-  const facts = { project: testInfo.project.name, imageHints, coarsePointer, touchProfile, rimState, suspiciousHorizontalLayers, overflow, pageErrors };
+  await afterPaint(page);
+  const firstViewport = await inspectFirstViewport(page);
+  const facts = { project: testInfo.project.name, imageHints, coarsePointer, touchProfile, rimState, suspiciousHorizontalLayers, overflow, pageErrors, firstViewport };
   fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.json`), JSON.stringify(facts, null, 2));
   expect(overflow).toBeLessThanOrEqual(2);
   expect(pageErrors).toEqual([]);
 
   await page.screenshot({
     path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.png`),
+    fullPage: false,
+  });
+  await page.waitForTimeout(500);
+  await page.screenshot({
+    path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport-late.png`),
     fullPage: false,
   });
 });
