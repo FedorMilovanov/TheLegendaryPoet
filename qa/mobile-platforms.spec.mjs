@@ -945,3 +945,56 @@ for (const slug of ['sergei-yesenin', 'alexander-pushkin']) {
     })).toBe(true);
   });
 }
+
+test('music hero exposes direct featured playback without hiding the main player', async ({ page }, testInfo) => {
+  const runtime = attachRuntimeDiagnostics(page);
+  await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+  await expect(page.locator('.page-wipe')).toBeHidden({ timeout: 20_000 });
+
+  const hero = page.locator('[data-music-hero]');
+  const action = hero.locator('[data-music-hero-cta]');
+  await expect(hero.getByRole('heading', { level: 1, name: /Поэзия становится музыкой/i })).toBeVisible();
+  await expect(action).toBeVisible();
+  await expect(action).toHaveAttribute('data-active', 'false');
+  await expect(action).toHaveAccessibleName(/^Воспроизвести «.+»$/);
+
+  const geometry = await page.evaluate(() => {
+    const rect = (selector) => {
+      const node = document.querySelector(selector);
+      if (!(node instanceof HTMLElement)) return null;
+      const r = node.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    };
+    const action = rect('[data-music-hero-cta]');
+    const title = rect('[data-music-hero] h1');
+    const copy = rect('[data-music-hero] p');
+    const dock = rect('.mobile-dock');
+    const overlaps = (a, b) => Boolean(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+    return {
+      action,
+      viewport: { width: innerWidth, height: innerHeight },
+      dock,
+      titleOverlap: overlaps(action, title),
+      copyOverlap: overlaps(action, copy),
+      horizontalOverflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth,
+    };
+  });
+  expect(geometry.action).not.toBeNull();
+  expect(geometry.action.top).toBeGreaterThanOrEqual(0);
+  expect(geometry.action.bottom).toBeLessThanOrEqual(geometry.viewport.height);
+  if (geometry.dock) expect(geometry.action.bottom).toBeLessThanOrEqual(geometry.dock.top - 8);
+  expect(geometry.titleOverlap).toBe(false);
+  expect(geometry.copyOverlap).toBe(false);
+  expect(geometry.horizontalOverflow).toBeLessThanOrEqual(2);
+
+  await page.screenshot({
+    path: path.join(ARTIFACT_DIR, `${platformName(testInfo)}-music-hero-direct-play.png`),
+    fullPage: false,
+  });
+  await action.click();
+  await expect(action).toHaveAttribute('data-active', 'true');
+  await expect(page.locator('#featured-release-title')).toBeAttached();
+  await expectCleanRuntime(runtime);
+});
+
