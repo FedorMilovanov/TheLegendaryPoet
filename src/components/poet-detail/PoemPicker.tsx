@@ -72,7 +72,7 @@ export default function PoemPicker({ poems }: PoemPickerProps) {
 
   return (
     <details ref={detailsRef} className="poet-poem-picker" data-poem-picker data-hero-visible={heroVisible ? 'true' : 'false'} data-index-visible={indexVisible ? 'true' : 'false'}>
-      <summary>
+      <summary aria-label="Выбрать стихотворение" title="Выбрать стихотворение">
         <BookOpen size={17} aria-hidden="true" />
         <span>Выбрать стих</span>
         <span className="poet-poem-picker-count" aria-label={poems.length + ' стихотворений'}>{poems.length}</span>
