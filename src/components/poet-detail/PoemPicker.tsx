@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ChevronDown } from 'lucide-react';
 import { useLocation } from 'react-router';
 import type { Poem } from '../../types/poet';
+import './PoemPicker.css';
 
 interface PoemPickerProps {
   poems: Poem[];
 }
 
-/** Persistent shortcut to the existing canonical poem anchors. */
+/** Hero shortcut to canonical poem anchors; the inline index owns navigation during long-form reading. */
 export default function PoemPicker({ poems }: PoemPickerProps) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
   // Router location observes both native fragment navigation and SPA search.
