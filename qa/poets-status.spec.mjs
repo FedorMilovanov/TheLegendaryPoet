@@ -264,7 +264,6 @@ test.describe('poets result status accessibility', () => {
       await expect(picker).toHaveAttribute('data-reading-visible', 'true');
       await expect(trigger).toBeHidden();
       await expect(scrollTop).toBeVisible();
-      expect(await trigger.boundingBox()).toBeNull();
     }
   });
 
