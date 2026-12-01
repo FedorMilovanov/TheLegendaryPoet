@@ -157,8 +157,10 @@
         },
         "humanReview": {
           "required": true,
-          "status": "pending-owner-audition",
-          "scope": "full track plus first and last 30 seconds",
+          "status": "completed",
+          "scope": "full track, including first and last 30 seconds",
+          "reviewedAt": "2026-12-01",
+          "reviewer": "project owner",
           "waiver": "none"
         }
       }
