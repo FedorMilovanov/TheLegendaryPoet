@@ -241,7 +241,7 @@ function StatsSection({ visitKey }: { visitKey: string }) {
 export default function HomePage() {
   const location = useLocation();
   useSeo({
-    title: 'THE LEGENDARY POET | Поэзия, анализ, история',
+    title: 'THE LEGENDARY POET — Поэзия, анализ, история',
     description: 'Великие русские поэты: биографии, тексты стихов, глубокий литературный и — где это оправдано — христианский разбор. Пушкин, Лермонтов, Ахматова, Есенин, Блок и другие.',
     path: '/',
   });
