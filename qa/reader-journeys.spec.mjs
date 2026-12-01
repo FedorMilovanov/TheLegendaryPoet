@@ -926,7 +926,7 @@ test('immersive exit survives lost native completion without early overlay relea
   await expect(opener).toBeFocused();
 });
 
-test('immersive root reverses one native entrance without competing opacity writers', async ({ page }) => {
+test('immersive root reverses one native entrance without competing opacity writers', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     const original = Element.prototype.animate;
     window.__qaRootFade = { entrance: null, exit: null };
@@ -960,8 +960,70 @@ test('immersive root reverses one native entrance without competing opacity writ
   const opacity = await dialog.evaluate(node => Number(getComputedStyle(node).opacity));
   expect(opacity).toBeGreaterThan(0);
   expect(opacity).toBeLessThan(1);
+  // Observe after the overlay's document-capture handler so a failure
+  // distinguishes missing Escape ownership from a stalled native exit.
+  await page.evaluate(() => {
+    window.__qaEscapeObservation = [];
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      window.__qaEscapeObservation.push({
+        defaultPrevented: event.defaultPrevented,
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+      });
+    }, true);
+  });
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  try {
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const node = document.querySelector('[role="dialog"][aria-labelledby="immersive-track-title"]');
+      const root = document.getElementById('root');
+      const summarizeAnimation = (animation) => {
+        if (!animation) return null;
+        const timing = animation.effect?.getComputedTiming?.();
+        return {
+          playState: animation.playState,
+          currentTime: animation.currentTime,
+          playbackRate: animation.playbackRate,
+          pending: animation.pending,
+          timing: timing ? {
+            duration: timing.duration,
+            progress: timing.progress,
+            endTime: timing.endTime,
+          } : null,
+        };
+      };
+      return {
+        visibilityState: document.visibilityState,
+        escapeObservation: window.__qaEscapeObservation ?? [],
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+        dialog: node ? {
+          connected: node.isConnected,
+          opacity: getComputedStyle(node).opacity,
+          inlineStyle: node.getAttribute('style'),
+          animations: node.getAnimations().map(summarizeAnimation),
+        } : null,
+        root: root ? { inert: root.inert, ariaHidden: root.getAttribute('aria-hidden') } : null,
+        entrance: summarizeAnimation(window.__qaRootFade?.entrance),
+        exit: window.__qaRootFade?.exit ?? null,
+        activeElement: document.activeElement instanceof HTMLElement ? {
+          tagName: document.activeElement.tagName,
+          id: document.activeElement.id,
+          ariaLabel: document.activeElement.getAttribute('aria-label'),
+          insideDialog: Boolean(node?.contains(document.activeElement)),
+        } : null,
+      };
+    });
+    const body = JSON.stringify(diagnostic, null, 2);
+    try {
+      await testInfo.attach('immersive-root-fade-failure.json', { body, contentType: 'application/json' });
+    } catch (attachError) {
+      console.error('IMMERSIVE_ROOT_FADE_ATTACH_FAILED', String(attachError));
+    }
+    console.error('IMMERSIVE_ROOT_FADE_FAILURE', body);
+    throw error;
+  }
   const proof = await page.evaluate(() => window.__qaRootFade.exit);
   expect(proof).toBeTruthy();
   expect(proof.from).toBeCloseTo(opacity, 3);
