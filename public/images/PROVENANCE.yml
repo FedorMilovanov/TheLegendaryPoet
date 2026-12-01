@@ -1,5 +1,5 @@
 schema_version: 1
-reviewed_at: 2026-09-10
+reviewed_at: 2026-12-01
 scope: public/images
 policy:
   purpose: >-
@@ -601,43 +601,46 @@ assets:
     depiction_disclosure: "Imagined palace ball interior, not a historical photograph or identified building."
     notes: "Frame extracted from the owner-confirmed final MP4 for this site integration; separate artwork approval/visual acceptance is pending before promotion."
 
-  - path: public/images/essays/fet/fet-siyala-noch-cover.webp
-    role: essay_hero_and_music_cover
-    origin_class: suno_generated_editorial_artwork
-    evidence: "Owner Suno v6 generation record cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9, created 2026-11-30; embedded cover image extracted from the associated MP3 export."
-    production_recipe: "Extract embedded JPEG from owner MP3; scale 360x360 to 1024x1024 with Lanczos; encode WebP quality 91. No scene objects added or removed."
-    intrinsic: 1024x1024
-    bytes: 61832
-    sha256: dcc35e8ea7b83d78ed16adf4e8071be6db535bd6ab446740594fc9719a14505b
-    review_status: VERIFIED-LOCAL-EDITORIAL
-    source_use: not_primary_evidence
-    credit: "THE LEGENDARY POET ? symbolic cover artwork extracted from the project's Suno v6 generation."
-    depiction_disclosure: "A symbolic moonlit room with a grand piano and an empty chair; not a historical photograph, location or event."
-    notes: "The source cover is embedded in the owner's generated track export. It is reused as editorial artwork only; it is not evidence for the 1877 event or any historical musical performance."
 
-  - path: public/images/essays/fet/fet-siyala-noch-card.webp
-    role: essay_card_cover
-    origin_class: derived_suno_generated_editorial_artwork
-    evidence: "Derived from public/images/essays/fet/fet-siyala-noch-cover.webp; same owner Suno generation record."
-    production_recipe: "Scale the approved 1024x1024 WebP cover to 640x640 with Lanczos; encode WebP quality 89."
-    intrinsic: 640x640
-    bytes: 33446
-    sha256: 01dae2c847412106a2734e92cd63fd215becb38b1659002847c538f6409206fa
-    review_status: VERIFIED-LOCAL-EDITORIAL
-    source_use: not_primary_evidence
-    credit: "THE LEGENDARY POET ? derived card artwork from the project's Suno v6 cover."
-    depiction_disclosure: "A symbolic moonlit room with a grand piano and an empty chair; not a historical photograph, location or event."
-    notes: "Card-size derivative of the same owner-generated cover; no new scene content."
+
   - path: public/images/music/fet-siyala-noch-cover.webp
     role: music_cover
-    origin_class: derived_suno_generated_editorial_artwork
-    evidence: "Owner Suno v6 generation record cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9; exact duplicate of the essay cover extracted from the same MP3 export."
-    production_recipe: "Copy exact approved project WebP cover; no pixel changes."
-    intrinsic: 1024x1024
-    bytes: 61832
-    sha256: dcc35e8ea7b83d78ed16adf4e8071be6db535bd6ab446740594fc9719a14505b
-    review_status: VERIFIED-LOCAL-EDITORIAL
+    origin_class: suno_generated_editorial_artwork
+    evidence: >-
+      Suno generation cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9; owner supplied and
+      explicitly selected this square artwork for the MP3 cover on 2026-12-01.
+    production_recipe: >-
+      Owner-selected 1600x1600 square JPG converted to 1600x1600 WebP for the
+      website. No crop or compositional edits; the corresponding square JPEG
+      is embedded in the official MP3 export.
+    intrinsic: 1600x1600
+    bytes: 418600
+    sha256: dc58aafc6973e3742a380d577ffc211b382f499c777b18449d55a966bb5ab615
     source_use: not_primary_evidence
-    credit: "THE LEGENDARY POET — symbolic cover artwork extracted from the project's Suno v6 generation."
-    depiction_disclosure: "A symbolic moonlit room with a grand piano and an empty chair; not a historical photograph, location or event."
-    notes: "Music-page copy of the same symbolic cover used by the Fet essay; no new scene content."
+    credit: "THE LEGENDARY POET — owner-selected Suno v6 cover artwork"
+    depiction_disclosure: "Symbolic generated portrait, not a historical photograph or documentary depiction of Afanasy Fet."
+    review_status: VERIFIED-LOCAL-EDITORIAL
+    notes: >-
+      Owner explicitly selected this exact square artwork for the MP3 and music
+      page. The essay now reuses this approved image, not the rejected empty-piano
+      artwork.
+
+  - path: public/images/music/fet-siyala-noch-wide.webp
+    role: music_wide_cover
+    origin_class: owner_supplied_editorial_artwork
+    evidence: >-
+      Owner-provided wide JPG explicitly selected for the website strip on
+      2026-12-01.
+    production_recipe: >-
+      Owner-selected wide JPG converted to 1916x821 WebP for the site hero;
+      composition preserved, with no crop or added scene elements.
+    intrinsic: 1916x821
+    bytes: 390670
+    sha256: 4f60f1517b29f7e237c5df92561b9ffdd23fed6a8223e45a9c39e4da36885c9a
+    source_use: not_primary_evidence
+    credit: "THE LEGENDARY POET — owner-selected wide editorial artwork"
+    depiction_disclosure: "Symbolic AI-generated artwork, not a historical photograph or documentary depiction."
+    review_status: VERIFIED-LOCAL-EDITORIAL
+    notes: >-
+      Owner selected this separate wide composition for the website hero; do not
+      substitute a crop of the square MP3 cover.

@@ -62,7 +62,7 @@
       "path": "/audio/blok-kulikovo-part-1.tlp-2026.mp3",
       "sha256": "ecef6d8922de26f1dc66b439083b66fd3758ef73ff2ca94980d07e2c5184215b",
       "bytes": 6882092,
-      "durationSeconds": 284.0,
+      "durationSeconds": 284,
       "codec": "MP3, 48 kHz stereo",
       "cover": "/images/music/blok-kulikovo-part-1-cover.webp",
       "rightsHolder": "The Legendary Poet",
@@ -134,11 +134,6 @@
       "rightsHolder": "The Legendary Poet",
       "copyright": "The 1877 poem text is public domain. Modern text adaptation and release presentation: The Legendary Poet. Suno Pro paid-plan commercial-use terms apply to this official download; copyright status of AI-generated elements remains jurisdiction-dependent.",
       "releaseEvidence": {
-        "ownerApproval": {
-          "acceptedAt": "2026-12-01",
-          "authorization": "explicit-owner-publication-instruction",
-          "fullHumanAudition": "waived-by-owner"
-        },
         "source": {
           "provider": "Suno",
           "generationId": "cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9",
@@ -154,7 +149,18 @@
           "commercialUseGranted": true,
           "termsUrl": "https://help.suno.com/en/articles/9601665"
         },
-        "waveformPath": "/data/music/fet-siyala-noch-waveform.json"
+        "waveformPath": "/data/music/fet-siyala-noch-waveform.json",
+        "ownerInstruction": {
+          "instructionAt": "2026-12-01",
+          "authorization": "explicit-owner-publication-instruction",
+          "artworkSelection": "owner-selected-square-and-wide-covers"
+        },
+        "humanReview": {
+          "required": true,
+          "status": "pending-owner-audition",
+          "scope": "full track plus first and last 30 seconds",
+          "waiver": "none"
+        }
       }
     }
   ]
