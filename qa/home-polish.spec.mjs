@@ -260,7 +260,7 @@ test('first viewport keeps six decoded portraits, crisp title and usable labels'
   fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.json`), JSON.stringify(facts, null, 2));
   expect(overflow).toBeLessThanOrEqual(2);
   expect(pageErrors).toEqual([]);
-  expect(viewportGeometry.pageWipe?.visible ?? false, 'first-document wipe must not cover the painted home page').toBe(false);
+  expect(viewportGeometry.pageWipe, 'first-document wipe must be unmounted before the painted home page is accepted').toBeNull();
   if (viewportGeometry.dock) {
     expect(viewportGeometry.titleDockGap, 'the complete home title must clear the fixed mobile dock by at least 8px').toBeGreaterThanOrEqual(8);
   }
@@ -441,7 +441,7 @@ test('reduced motion removes title, hero-root, window and decorative movement', 
   await afterPaint(page);
   const viewportGeometry = await readFirstViewportGeometry(page);
   fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-reduced-motion-geometry.json`), JSON.stringify(viewportGeometry, null, 2));
-  expect(viewportGeometry.pageWipe?.visible ?? false).toBe(false);
+  expect(viewportGeometry.pageWipe, 'reduced-motion first paint must not mount the decorative wipe').toBeNull();
   if (viewportGeometry.dock) {
     expect(viewportGeometry.titleDockGap, 'reduced-motion home title must clear the fixed mobile dock by at least 8px').toBeGreaterThanOrEqual(8);
   }
