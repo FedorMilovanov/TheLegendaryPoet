@@ -885,10 +885,33 @@ test('stable overlay isolation does not flicker during player updates', async ({
   await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
 });
 
-test('immersive exit survives lost native completion without early overlay release', async ({ page }) => {
+test('immersive exit survives lost native completion without early overlay release', async ({ page }, testInfo) => {
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
   const opener = page.getByRole('button', { name: 'Погружение' }).first();
+  await page.evaluate(() => {
+    window.__qaInputTrace = [];
+    for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {
+      document.addEventListener(type, (event) => {
+        if (event.type === 'keydown' && !['Enter', 'Escape'].includes(event.key)) return;
+        const target = event.target instanceof Element ? event.target.closest('button, [role="button"]') : null;
+        window.__qaInputTrace.push({
+          type: event.type,
+          key: event instanceof KeyboardEvent ? event.key : null,
+          pointerType: event instanceof PointerEvent ? event.pointerType : null,
+          time: Math.round(performance.now()),
+          isTrusted: event.isTrusted,
+          defaultPrevented: event.defaultPrevented,
+          target: target ? {
+            tagName: target.tagName,
+            id: target.id,
+            ariaLabel: target.getAttribute('aria-label'),
+            text: (target.textContent ?? '').trim().slice(0, 80),
+          } : null,
+        });
+      }, true);
+    }
+  });
   await opener.press('Enter');
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   await expect(dialog).toBeVisible();
@@ -901,7 +924,7 @@ test('immersive exit survives lost native completion without early overlay relea
       animation.pause();
       Object.defineProperty(animation, 'finished', { configurable: true, value: new Promise(() => {}) });
       const finish = animation.finish.bind(animation);
-      window.__qaStalledNativeExit = { start: performance.now(), forced: null };
+      window.__qaStalledNativeExit = { start: performance.now(), forced: null, animation };
       animation.finish = () => {
         window.__qaStalledNativeExit.forced = {
           elapsed: performance.now() - window.__qaStalledNativeExit.start,
@@ -915,8 +938,74 @@ test('immersive exit survives lost native completion without early overlay relea
       return animation;
     };
   });
+  await page.evaluate(() => {
+    window.__qaEscapeObservation = [];
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      window.__qaEscapeObservation.push({
+        defaultPrevented: event.defaultPrevented,
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+      });
+    }, true);
+  });
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  try {
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const node = document.querySelector('[role="dialog"][aria-labelledby="immersive-track-title"]');
+      const root = document.getElementById('root');
+      const summarizeAnimation = (animation) => {
+        if (!animation) return null;
+        const timing = animation.effect?.getComputedTiming?.();
+        return {
+          playState: animation.playState,
+          currentTime: animation.currentTime,
+          playbackRate: animation.playbackRate,
+          pending: animation.pending,
+          timing: timing ? {
+            duration: timing.duration,
+            progress: timing.progress,
+            endTime: timing.endTime,
+          } : null,
+        };
+      };
+      return {
+        visibilityState: document.visibilityState,
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
+        inputTrace: window.__qaInputTrace ?? [],
+        escapeObservation: window.__qaEscapeObservation ?? [],
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+        stalledExit: window.__qaStalledNativeExit ? {
+          start: window.__qaStalledNativeExit.start,
+          forced: window.__qaStalledNativeExit.forced,
+          animation: summarizeAnimation(window.__qaStalledNativeExit.animation),
+        } : null,
+        dialog: node ? {
+          connected: node.isConnected,
+          opacity: getComputedStyle(node).opacity,
+          inlineStyle: node.getAttribute('style'),
+          animations: node.getAnimations().map(summarizeAnimation),
+        } : null,
+        root: root ? { inert: root.inert, ariaHidden: root.getAttribute('aria-hidden') } : null,
+        activeElement: document.activeElement instanceof HTMLElement ? {
+          tagName: document.activeElement.tagName,
+          id: document.activeElement.id,
+          ariaLabel: document.activeElement.getAttribute('aria-label'),
+          insideDialog: Boolean(node?.contains(document.activeElement)),
+        } : null,
+      };
+    });
+    const body = JSON.stringify(diagnostic, null, 2);
+    try {
+      await testInfo.attach('immersive-lost-completion-failure.json', { body, contentType: 'application/json' });
+    } catch (attachError) {
+      console.error('IMMERSIVE_LOST_COMPLETION_ATTACH_FAILED', String(attachError));
+    }
+    console.error('IMMERSIVE_LOST_COMPLETION_FAILURE', body);
+    throw error;
+  }
   const proof = await page.evaluate(() => window.__qaStalledNativeExit?.forced);
   expect(proof).toBeTruthy();
   expect(proof.elapsed).toBeGreaterThanOrEqual(1750);
