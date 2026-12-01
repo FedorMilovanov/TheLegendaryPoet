@@ -106,9 +106,9 @@ function HeroSection() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#050505]/20 via-transparent to-[#050505]" />
         <div className="absolute inset-x-0 top-24 mx-auto h-[460px] max-w-6xl rounded-full bg-cyan-500/10 blur-[90px]" />
       </div>
-      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-6rem)] max-w-7xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6 lg:px-8">
+      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-6rem)] max-w-7xl flex-col items-center justify-center px-4 pt-5 pb-[calc(var(--tlp-mobile-dock-clearance,4.75rem)+1rem)] text-center md:py-20 sm:px-6 lg:px-8">
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }} className="w-full">
-          <div className="hero-poet-gallery mx-auto mb-16 max-w-5xl">
+          <div className="hero-poet-gallery mx-auto mb-6 max-w-5xl md:mb-16">
             <div className="hero-poet-grid grid items-end gap-4 sm:gap-5 lg:gap-7">
               {heroPoets.map((poet, index) => (
                 <HeroPoetWindow key={poet.id} poet={poet} index={index} />
