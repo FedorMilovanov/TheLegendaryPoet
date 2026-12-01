@@ -1,0 +1,16 @@
+/* The floating picker is a hero-only shortcut. Once the hero leaves the
+   viewport, the inline index and per-poem return links take over. Hiding the
+   fixed control during long-form reading prevents it from covering canonical
+   verse lines at mobile and desktop widths. Keep an open/focused menu usable. */
+.poet-poem-picker {
+  transition: opacity .16s ease, transform .16s ease;
+}
+.poet-poem-picker[data-hero-visible="false"]:not([open]):not(:focus-within) {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .poet-poem-picker { transition: none; }
+}
