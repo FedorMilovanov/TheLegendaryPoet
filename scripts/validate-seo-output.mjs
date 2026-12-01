@@ -133,6 +133,82 @@ failures.push(...poemOutputErrors({
   readGenerated: file => fs.readFileSync(path.resolve('public', file), 'utf8'),
 }));
 
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;');
+}
+
+const memoryRoot = path.resolve('public/data/memory-places');
+const memoryFiles = fs.readdirSync(memoryRoot).filter(file => file.endsWith('.json')).sort();
+const sitemapUrlBlocks = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(match => match[1]);
+const authorPhotoSources = new Set();
+let authorExhibitCount = 0;
+let authorPhotoCount = 0;
+
+for (const file of memoryFiles) {
+  const poetId = file.replace(/\.json$/, '');
+  const places = JSON.parse(fs.readFileSync(path.join(memoryRoot, file), 'utf8'));
+  const routePath = '/poets/' + poetId + '/';
+  const routeUrl = SITE_URL + routePath;
+  const authorHtml = htmlForPath(routePath);
+  const expectedPhotos = places.flatMap(place => place.photos || []);
+  const figures = [...authorHtml.matchAll(/<figure\b[^>]*data-memory-photo="([^"]+)"/g)];
+  const sitemapBlock = sitemapUrlBlocks.find(block => block.includes('<loc>' + routeUrl + '</loc>'));
+  const sitemapImages = sitemapBlock
+    ? [...sitemapBlock.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)].map(match => match[1])
+    : [];
+  const manifestEntry = manifest.canonicalUrls.find(entry => entry.path === routePath);
+  const manifestImages = manifestEntry?.images || [];
+
+  expect(authorHtml.includes('data-poet-static-path="/poets/' + poetId + '"'), 'static author path marker missing: ' + poetId);
+  expect(authorHtml.includes('data-poet-static-id="' + poetId + '"'), 'static author id marker missing: ' + poetId);
+  expect(/<h1[^>]*>[^<]+<\/h1>/.test(authorHtml), 'static author H1 missing: ' + poetId);
+  expect(authorHtml.includes('data-poet-short-bio'), 'static author short biography missing: ' + poetId);
+  expect(authorHtml.includes('data-poet-full-bio'), 'static author full biography missing: ' + poetId);
+  expect(authorHtml.includes('data-poet-poems'), 'static author poem-title index missing: ' + poetId);
+  expect(!authorHtml.includes('data-poem-canonical'), 'unapproved poem body leaked into static author HTML: ' + poetId);
+  expect(!authorHtml.includes('data-poem-reading-page'), 'standalone poem body leaked into static author HTML: ' + poetId);
+  expect((authorHtml.match(/data-memory-place="/g) || []).length === places.length, 'Memory Places exhibit count mismatch: ' + poetId);
+  expect(figures.length === expectedPhotos.length, 'Memory Places photo count mismatch: ' + poetId);
+
+  for (const photo of expectedPhotos) {
+    const source = escapeHtml(photo.src);
+    expect(authorHtml.includes('data-memory-photo="' + source + '"'), 'static author photo marker missing: ' + poetId + ' ' + photo.src);
+    expect(authorHtml.includes('src="' + source + '"'), 'static author image src missing: ' + poetId + ' ' + photo.src);
+    expect(authorHtml.includes('data-memory-photo-credit="' + escapeHtml(photo.credit) + '"'), 'photo credit metadata missing: ' + poetId + ' ' + photo.src);
+    expect(authorHtml.includes('data-memory-photo-source="' + escapeHtml(photo.source) + '"'), 'photo source metadata missing: ' + poetId + ' ' + photo.src);
+    expect(authorHtml.includes('data-memory-photo-license="' + escapeHtml(photo.license) + '"'), 'photo license metadata missing: ' + poetId + ' ' + photo.src);
+    expect(authorHtml.includes('data-memory-photo-license-url="' + escapeHtml(photo.licenseUrl) + '"'), 'photo license URL missing: ' + poetId + ' ' + photo.src);
+    expect(authorHtml.includes(escapeHtml(photo.caption)), 'photo caption missing: ' + poetId + ' ' + photo.src);
+    expect(!photo.preview || !authorHtml.includes(escapeHtml(photo.preview.src)), 'derivative preview must not be emitted as an additional author photo: ' + poetId);
+    expect(!authorPhotoSources.has(photo.src), 'duplicate original author photo source: ' + photo.src);
+    authorPhotoSources.add(photo.src);
+  }
+
+  expect(Boolean(sitemapBlock), 'author sitemap block missing: ' + poetId);
+  expect(sitemapImages.length === expectedPhotos.length + 1, 'author sitemap image count mismatch: ' + poetId);
+  expect(manifestImages.length === expectedPhotos.length + 1, 'author discovery-manifest image count mismatch: ' + poetId);
+  expect(manifestEntry?.image?.loc === manifestImages[0]?.loc, 'author primary image must match first multi-image record: ' + poetId);
+
+  for (const photo of expectedPhotos) {
+    const absolute = SITE_URL + photo.src;
+    expect(sitemapImages.includes(absolute), 'Memory Places photo absent from sitemap: ' + poetId + ' ' + photo.src);
+    expect(manifestImages.some(image => image.loc === photo.src), 'Memory Places photo absent from discovery manifest: ' + poetId + ' ' + photo.src);
+  }
+
+  authorExhibitCount += places.length;
+  authorPhotoCount += expectedPhotos.length;
+}
+
+expect(memoryFiles.length === 16, 'expected 16 author Memory Places JSON files, found ' + memoryFiles.length);
+expect(authorExhibitCount === 16, 'expected 16 visible Memory Places exhibits, found ' + authorExhibitCount);
+expect(authorPhotoCount === 29, 'expected 29 original Memory Places photos, found ' + authorPhotoCount);
+expect(authorPhotoSources.size === 29, 'expected 29 unique original Memory Places sources, found ' + authorPhotoSources.size);
+
 expect(/<meta name="robots" content="noindex,follow"\s*\/?>/.test(notFoundHtml), '404.html must be noindex,follow');
 expect(notFoundHtml.includes('<title>Страница не найдена — THE LEGENDARY POET</title>'), '404.html must have a dedicated title');
 expect(!notFoundHtml.includes('rel="canonical"'), '404.html must not canonicalize errors to the homepage');
