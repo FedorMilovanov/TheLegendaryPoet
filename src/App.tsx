@@ -24,20 +24,19 @@ import { useAutoHideChrome } from './hooks/useAutoHideChrome';
 import { applicationRoutes, legacyRedirects, NotFoundPage } from './routes/routeModules';
 import { notifyAnalyticsRouteSettled } from './utils/analytics';
 
-const WipeOverlay = () => (
+const WipeOverlay = ({ onComplete }: { onComplete: () => void }) => (
   <motion.div
     className="page-wipe pointer-events-none fixed inset-0 z-[100] flex items-center justify-center"
-    style={{ originY: 1 }}
-    initial={{ scaleY: 1 }}
-    animate={{ scaleY: 0 }}
-    exit={{ scaleY: 1 }}
-    transition={{ duration: 0.72, ease: [0.76, 0, 0.24, 1] }}
+    initial={{ opacity: 1 }}
+    animate={{ opacity: 0 }}
+    transition={{ duration: 0.48, ease: [0.76, 0, 0.24, 1] }}
+    onAnimationComplete={onComplete}
     aria-hidden="true"
   >
     <motion.div
       initial={{ opacity: 0, scale: 0.78 }}
       animate={{ opacity: [0, 1, 1, 0], scale: [0.78, 1, 1, 0.78] }}
-      transition={{ duration: 0.72, times: [0, 0.25, 0.75, 1] }}
+      transition={{ duration: 0.48, times: [0, 0.25, 0.75, 1] }}
       className="pointer-events-none"
     >
       <SpectralBrandMark size="lg" variant="primary" interactive={false} priority />
@@ -119,13 +118,21 @@ function RouteContent() {
 
 function SiteLayout() {
   useAutoHideChrome();
-  const showIntro = useRef(!introPlayed).current;
+  const [showIntro, setShowIntro] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    // A full-screen first-document layer is decorative, not a prerequisite for
+    // the page. Touch devices get the complete first paint immediately; desktop
+    // keeps the short branded fade when motion is welcome.
+    return !introPlayed && !reducedMotion && !coarsePointer;
+  });
   useEffect(() => { introPlayed = true; }, []);
 
   return (
     <SmoothScroll>
       <div className="theme-page-surface relative min-h-screen overflow-x-clip selection:bg-luxury-gold/30">
-        {showIntro && <WipeOverlay />}
+        {showIntro && <WipeOverlay onComplete={() => setShowIntro(false)} />}
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-full focus:bg-cyan-400 focus:px-5 focus:py-3 focus:text-sm focus:font-bold focus:text-black">
           Перейти к содержанию
         </a>
