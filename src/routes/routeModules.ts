@@ -181,7 +181,7 @@ export async function prepareInitialPoemRoute(snapshot: DirectPoemSnapshot, sign
 }
 
 function normalizedText(value: string) {
-  return value.replace(/\\s+/g, ' ').trim();
+  return value.replace(/\s+/g, ' ').trim();
 }
 
 function assertPoetStaticParity(snapshot: PoetStaticSnapshot, poet: import('../types/poet').Poet, memoryPlaces: Awaited<ReturnType<typeof loadMemoryPlaces>>) {
@@ -199,8 +199,8 @@ function assertPoetStaticParity(snapshot: PoetStaticSnapshot, poet: import('../t
   if (JSON.stringify(staticWorks) !== JSON.stringify(runtimeWorks)) {
     throw new Error('Static author famous works do not match canonical runtime data');
   }
-  const staticPoems = snapshot.poems.map(item => item.id + '\\u0000' + normalizedText(item.title));
-  const runtimePoems = poet.poems.map(item => item.id + '\\u0000' + normalizedText(item.title));
+  const staticPoems = snapshot.poems.map(item => item.id + '\u0000' + normalizedText(item.title));
+  const runtimePoems = poet.poems.map(item => item.id + '\u0000' + normalizedText(item.title));
   if (JSON.stringify(staticPoems) !== JSON.stringify(runtimePoems)) {
     throw new Error('Static author poem-title inventory does not match canonical runtime data');
   }
@@ -230,7 +230,7 @@ function assertPoetStaticParity(snapshot: PoetStaticSnapshot, poet: import('../t
 
 export async function prepareInitialPoetRoute(snapshot: PoetStaticSnapshot, signal: AbortSignal): Promise<void> {
   const poetId = snapshot.poetId;
-  const path = snapshot.path.replace(/\\/+$/, '');
+  const path = snapshot.path.replace(/\/+$/, '');
   const route = applicationRoutes.find(candidate => candidate.id === 'poet-detail');
   if (!route || path !== '/poets/' + poetId || !matchPath({ path: route.path, end: true }, path)) {
     throw new Error('Invalid initial author route');
