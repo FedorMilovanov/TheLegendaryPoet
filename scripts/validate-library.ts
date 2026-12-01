@@ -16,6 +16,8 @@
  * not fail the build. Keep this list honest: every rule maps to a real bug we
  * have seen or could realistically introduce.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { poets } from '../src/data/library/index';
 import { musicTracks } from '../src/data/library/musicTracks';
 import { essays } from '../src/data/essays/index';
@@ -107,6 +109,9 @@ poets.forEach((poet: Poet, i) => {
     const pwhere = `${where}.poems[${j}] (${poem.id || '?'})`;
     if (!isNonEmptyString(poem.id)) err(pwhere, 'missing id');
     if (!isNonEmptyString(poem.title)) err(pwhere, 'missing title');
+    if (!isNonEmptyString(poem.sourceUrl)) err(pwhere, 'missing primary textual sourceUrl');
+    else if (!/^https?:\/\/[^\s/]+\.[^\s/]+/.test(poem.sourceUrl)) err(pwhere, `malformed primary textual sourceUrl: "${poem.sourceUrl}"`);
+    if (Boolean(poem.textualNote) !== Boolean(poem.textualSourceUrl)) warn(pwhere, 'textualNote and textualSourceUrl should be recorded together');
     // Analysis makes a poem a *study* entry, not just a quoted text.
     if (!isNonEmptyString(poem.analysis)) warn(pwhere, `"${poem.title}" has no analysis`);
     // Duplicate title within one poet confuses the reader / PoemQuickNav.
@@ -198,6 +203,52 @@ poets.forEach((poet: Poet, i) => {
   if ((poet.testimonies || []).length < 2)
     warn(where, `only ${(poet.testimonies || []).length} testimony — POET_AUTHORING_GUIDE targets 5–9`);
 });
+
+// The manual research ledger must account for every canonical work by stable ID.
+// This prevents new library entries from silently bypassing the source ledger.
+const REGISTRY_BEGIN = '<!-- BEGIN CANONICAL POEM INVENTORY -->';
+const REGISTRY_END = '<!-- END CANONICAL POEM INVENTORY -->';
+let registryText = '';
+try {
+  registryText = readFileSync(resolve(process.cwd(), 'docs/CANONICAL_POEM_REGISTRY.md'), 'utf8');
+} catch (error) {
+  err('poem-registry', 'cannot read docs/CANONICAL_POEM_REGISTRY.md: ' + String(error));
+}
+if (registryText) {
+  const begin = registryText.indexOf(REGISTRY_BEGIN);
+  const end = registryText.indexOf(REGISTRY_END, begin + REGISTRY_BEGIN.length);
+  if (begin < 0 || end < 0) {
+    err('poem-registry', 'missing or malformed canonical inventory markers');
+  } else {
+    const inventory = registryText.slice(begin + REGISTRY_BEGIN.length, end);
+    const rows = inventory.split(/\r?\n/).filter(line => line.startsWith('|') && line.includes('`'));
+    const byId = new Map<string, string>();
+    for (const row of rows) {
+      const match = row.match(/^\|\s*`([a-z0-9-]+)`\s*\|/);
+      if (!match) continue;
+      if (byId.has(match[1])) err('poem-registry:' + match[1], 'duplicate stable ID in inventory');
+      byId.set(match[1], row);
+    }
+    for (const poet of poets) {
+      for (const poem of poet.poems) {
+        const row = byId.get(poem.id);
+        const where = 'poem-registry:' + poet.id + '/' + poem.id;
+        if (!row) {
+          err(where, 'canonical poem ID is missing from W10 inventory');
+          continue;
+        }
+        if (poem.sourceUrl && !row.includes(poem.sourceUrl)) err(where, 'inventory row does not contain the canonical sourceUrl');
+        if (poem.textualSourceUrl && !row.includes(poem.textualSourceUrl)) err(where, 'inventory row does not contain textualSourceUrl');
+        if (Boolean(poem.textualNote) !== row.includes('note: yes')) err(where, 'inventory textualNote flag differs from canonical record');
+        if (Boolean(poem.textualSourceUrl) !== row.includes('material: yes')) err(where, 'inventory textualSourceUrl flag differs from canonical record');
+      }
+    }
+    for (const id of byId.keys()) {
+      if (!poemIds.has(id)) err('poem-registry:' + id, 'inventory contains an orphan poem ID');
+    }
+    if (byId.size !== poemIds.size) err('poem-registry', `inventory has ${byId.size} IDs; canonical library has ${poemIds.size}`);
+  }
+}
 
 /* ---- Music ------------------------------------------------------------- */
 
