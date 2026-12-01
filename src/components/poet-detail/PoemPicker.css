@@ -1,31 +1,12 @@
-/* Keep the persistent shortcut available while poems are being read,
-   but collapse it to a compact, accessible icon so it does not cover verse
-   lines. The full label remains visible in the hero. */
-.poet-poem-picker[data-hero-visible="false"] > summary {
-  position: relative;
-  width: 48px;
-  min-width: 48px;
-  height: 48px;
-  padding: 0;
-  gap: 0;
-  justify-content: center;
-  background: rgba(10,20,29,.72);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-.poet-poem-picker[data-hero-visible="false"] > summary > span:not(.poet-poem-picker-count),
-.poet-poem-picker[data-hero-visible="false"] .poet-poem-picker-chevron {
-  display: none;
-}
-.poet-poem-picker[data-hero-visible="false"] .poet-poem-picker-count {
-  position: absolute;
-  top: -.25rem;
-  right: -.25rem;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 .2rem;
-  border: 1px solid rgba(10,20,29,.97);
-  font-size: .65rem;
+/* The inline index owns navigation while long-form poem cards are in
+   view. Yield the floating shortcut there so it never covers verse lines;
+   keep it available in the hero and biography. An open/focused menu remains
+   operable if the reader deliberately opened it before entering the section. */
+.poet-poem-picker[data-reading-visible="true"]:not([open]):not(:focus-within) {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
 }
 @media (prefers-reduced-motion: reduce) {
   .poet-poem-picker { transition: none; }
