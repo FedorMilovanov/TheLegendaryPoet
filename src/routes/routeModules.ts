@@ -6,6 +6,12 @@ import { canonicalRouteUrl } from './publicUrl';
 import { siteConfig } from '../config/site';
 
 import type { DirectPoemSnapshot } from '../data/runtime/poemPagePayload';
+import type { PoetStaticSnapshot } from '../data/runtime/preparedPoetRoute';
+import { setPreparedPoetRoute } from '../data/runtime/preparedPoetRoute';
+import { poets } from '../data/poets';
+import { loadSupplementaryPoet, supplementaryPoetIds } from '../data/runtime/supplementaryPoets.generated';
+import { loadMemoryPlaces } from '../data/runtime/memoryPlaces';
+import { memoryPlaceRevisions } from '../data/runtime/memoryPlaces.generated';
 
 type PageModule = { default: ComponentType; prepareDirectEntry?: (snapshot: DirectPoemSnapshot, signal: AbortSignal) => Promise<void> };
 type PageImporter = () => Promise<PageModule>;
@@ -171,6 +177,80 @@ export async function prepareInitialPoemRoute(snapshot: DirectPoemSnapshot, sign
   if (!module.prepareDirectEntry || signal.aborted) throw new Error('Initial poem module unavailable');
   await module.prepareDirectEntry(snapshot, signal);
   if (signal.aborted) throw new Error('Initial poem preparation cancelled');
+  route.Component = module.default;
+}
+
+function normalizedText(value: string) {
+  return value.replace(/\\s+/g, ' ').trim();
+}
+
+function assertPoetStaticParity(snapshot: PoetStaticSnapshot, poet: import('../types/poet').Poet, memoryPlaces: Awaited<ReturnType<typeof loadMemoryPlaces>>) {
+  if (snapshot.poetId !== poet.id || normalizedText(snapshot.name) !== normalizedText(poet.name)) {
+    throw new Error('Static author identity does not match canonical runtime data');
+  }
+  if (normalizedText(snapshot.shortBio) !== normalizedText(poet.shortBio)) {
+    throw new Error('Static author short biography does not match canonical runtime data');
+  }
+  if (normalizedText(snapshot.fullBio) !== normalizedText(poet.fullBio)) {
+    throw new Error('Static author biography does not match canonical runtime data');
+  }
+  const staticWorks = snapshot.famousWorks.map(normalizedText);
+  const runtimeWorks = poet.famousWorks.map(normalizedText);
+  if (JSON.stringify(staticWorks) !== JSON.stringify(runtimeWorks)) {
+    throw new Error('Static author famous works do not match canonical runtime data');
+  }
+  const staticPoems = snapshot.poems.map(item => item.id + '\\u0000' + normalizedText(item.title));
+  const runtimePoems = poet.poems.map(item => item.id + '\\u0000' + normalizedText(item.title));
+  if (JSON.stringify(staticPoems) !== JSON.stringify(runtimePoems)) {
+    throw new Error('Static author poem-title inventory does not match canonical runtime data');
+  }
+  if (snapshot.memoryPlaces.length !== memoryPlaces.length) {
+    throw new Error('Static author Memory Places exhibit count does not match runtime data');
+  }
+  for (let placeIndex = 0; placeIndex < memoryPlaces.length; placeIndex += 1) {
+    const expected = memoryPlaces[placeIndex];
+    const actual = snapshot.memoryPlaces[placeIndex];
+    if (actual.id !== expected.id || normalizedText(actual.title) !== normalizedText(expected.title) || normalizedText(actual.intro) !== normalizedText(expected.intro)) {
+      throw new Error('Static author Memory Places exhibit does not match runtime data: ' + expected.id);
+    }
+    if (actual.photos.length !== expected.photos.length) {
+      throw new Error('Static author Memory Places photo count does not match runtime data: ' + expected.id);
+    }
+    for (let photoIndex = 0; photoIndex < expected.photos.length; photoIndex += 1) {
+      const expectedPhoto = expected.photos[photoIndex];
+      const actualPhoto = actual.photos[photoIndex];
+      for (const key of ['src', 'alt', 'caption', 'credit', 'source', 'sourceLabel', 'license', 'licenseUrl'] as const) {
+        if (normalizedText(actualPhoto[key]) !== normalizedText(expectedPhoto[key])) {
+          throw new Error('Static author photo provenance mismatch: ' + expected.id + ' ' + expectedPhoto.src + ' (' + key + ')');
+        }
+      }
+    }
+  }
+}
+
+export async function prepareInitialPoetRoute(snapshot: PoetStaticSnapshot, signal: AbortSignal): Promise<void> {
+  const poetId = snapshot.poetId;
+  const path = snapshot.path.replace(/\\/+$/, '');
+  const route = applicationRoutes.find(candidate => candidate.id === 'poet-detail');
+  if (!route || path !== '/poets/' + poetId || !matchPath({ path: route.path, end: true }, path)) {
+    throw new Error('Invalid initial author route');
+  }
+  const module = await route.load();
+  if (signal.aborted) throw new Error('Initial author module load cancelled');
+
+  const revision = memoryPlaceRevisions[poetId];
+  if (!revision) throw new Error('Missing Memory Places revision for author: ' + poetId);
+  const poetPromise = supplementaryPoetIds.includes(poetId)
+    ? loadSupplementaryPoet(poetId, signal)
+    : Promise.resolve(poets.find(poet => poet.id === poetId) ?? null);
+  const [poet, memoryPlaces] = await Promise.all([
+    poetPromise,
+    loadMemoryPlaces(poetId, revision, signal),
+  ]);
+  if (signal.aborted) throw new Error('Initial author payload load cancelled');
+  if (!poet) throw new Error('Missing canonical runtime author: ' + poetId);
+  assertPoetStaticParity(snapshot, poet, memoryPlaces);
+  setPreparedPoetRoute(poetId, { poet, memoryPlaces, revision });
   route.Component = module.default;
 }
 
