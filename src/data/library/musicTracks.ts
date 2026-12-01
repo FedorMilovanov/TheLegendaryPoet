@@ -294,7 +294,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
     audioUrl: '/audio/fet-siyala-noch.tlp-2026.mp3',
     coverUrl: '/images/music/fet-siyala-noch-cover.webp',
     wideCoverUrl: '/images/music/fet-siyala-noch-wide.webp',
-    description: 'Rap-версия Фета (1877): речитатив и рефрен «Что ты одна — любовь».',
+    description: 'Музыкальная версия стихотворения Афанасия Фета «Сияла ночь» (1877): кинематографический нуар-рэп, мужской речитатив, женские вокальные рефрены и гитарное эхо.',
     theme: { accent: '#e5c28a', secondary: '#8fa7c5', surface: '#11131b' },
     credits: [
       'Стихи — А. Фет (1877)',
