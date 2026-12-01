@@ -301,7 +301,6 @@ export const allMusicTracks: readonly MusicTrack[] = [
       'Музыкальная генерация — Suno v6; редакция — The Legendary Poet',
     ],
     rightsNotice: 'Текст Фета (1877) — общественное достояние. Коммерческое использование официальной загрузки при активном Suno Pro — по условиям Suno; охрана ИИ-элементов зависит от юрисдикции.',
-    audioSha256: '2ccd62340d348818c0a886ad640870bfac9e0c408c175156cbe0b0412884b1ca',
 
   },
 ];
