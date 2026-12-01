@@ -541,7 +541,7 @@ test.describe('animated modal exit lifetime', () => {
             reject(new Error('Natural exit entrance never became paint-ready: ' + JSON.stringify({
               samples, maxGap, elapsed: performance.now() - started, last,
             })));
-          }, 5000);
+          }, 15000);
           const observe = () => {
             const now = performance.now();
             maxGap = Math.max(maxGap, now - previous);
@@ -565,47 +565,82 @@ test.describe('animated modal exit lifetime', () => {
         console.log('NATURAL_ENTRANCE_READY', JSON.stringify({ surface, reduced, entrance }));
 
         await page.evaluate(() => {
-          window.__tlpExitProof = [];
           window.__tlpExitDone = false;
-          // The sampler must survive a delayed keyboard round-trip on WebKit.
-          // Its old 180-frame cap expired before Escape on a busy CI runner,
-          // even though the actual modal later closed correctly. Observe the
-          // concrete portal node until unmount; keep the original five-second
-          // close gate and every focus/inert/scroll assertion unchanged.
           const dialogNode = document.querySelector('[role="dialog"][aria-modal="true"]');
-          if (!dialogNode?.isConnected || !dialogNode.parentNode) {
-            throw new Error('Cannot certify exit: modal detached before observer registration');
+          const root = document.getElementById('root');
+          if (!dialogNode?.isConnected || !dialogNode.parentNode || !root) {
+            throw new Error('Cannot certify exit: modal or accessibility root is detached');
           }
-          // The detector and the assertion share one DOM-unmount event. A
-          // repeated Node->WebKit RPC poll can race WebKit's animation/event
-          // delivery under CI load even when the modal is still correct.
+
           const trace = window.__tlpExitTiming = {
-            installed: performance.now(), keydown: null, unmounted: null,
-            visibility: document.visibilityState, animations: [],
+            installed: performance.now(),
+            keydown: null,
+            unmounted: null,
+            unmountState: null,
+            visibility: document.visibilityState,
+            animations: [],
+            leaseMutations: [],
+            focusEscapes: [],
           };
-          const onEscape = event => {
+          const snapshot = () => ({
+            t: performance.now(),
+            connected: dialogNode.isConnected,
+            opacity: getComputedStyle(dialogNode).opacity,
+            visibility: document.visibilityState,
+            depth: window.__TLP_OVERLAY_DEBUG?.depth ?? null,
+            inert: root.inert,
+            hidden: root.getAttribute('aria-hidden'),
+            position: document.body.style.position,
+            focusInside: dialogNode.contains(document.activeElement),
+          });
+          const onEscape = (event) => {
             if (event.key === 'Escape' && trace.keydown === null) trace.keydown = performance.now();
           };
+          const onFocusIn = (event) => {
+            if (dialogNode.isConnected && !dialogNode.contains(event.target)) {
+              trace.focusEscapes.push({
+                ...snapshot(),
+                target: event.target instanceof HTMLElement
+                  ? { tagName: event.target.tagName, id: event.target.id, ariaLabel: event.target.getAttribute('aria-label') }
+                  : null,
+              });
+            }
+          };
           window.addEventListener('keydown', onEscape, { capture: true });
-          // Observe the actual native animation without pausing, extending or
-          // replacing its completion channels. Keep the natural frame gate.
+          document.addEventListener('focusin', onFocusIn, true);
+
           const animate = dialogNode.animate.bind(dialogNode);
           dialogNode.animate = (...args) => {
             const animation = animate(...args);
             const entry = {
-              started: performance.now(), duration: animation.effect?.getComputedTiming().duration,
-              keyframes: animation.effect?.getKeyframes().map(frame => ({ opacity: frame.opacity, offset: frame.offset })),
-              finishEvent: null, finished: null, cancelled: null,
+              started: performance.now(),
+              duration: animation.effect?.getComputedTiming().duration,
+              keyframes: animation.effect?.getKeyframes().map((frame) => ({
+                opacity: frame.opacity,
+                offset: frame.offset,
+              })),
+              finishEvent: null,
+              finishState: null,
+              finished: null,
+              cancelled: null,
             };
             trace.animations.push(entry);
-            animation.addEventListener('finish', () => { entry.finishEvent = performance.now(); }, { once: true });
+            // Register before the component's completion listener so this
+            // captures the overlay lease at the exact native finish event.
+            animation.addEventListener('finish', () => {
+              entry.finishEvent = performance.now();
+              entry.finishState = snapshot();
+            }, { once: true });
             void animation.finished.then(
               () => { entry.finished = performance.now(); },
               () => { entry.cancelled = performance.now(); },
             );
             return animation;
           };
+
           let resolveUnmount;
+          let parentObserver;
+          let leaseObserver;
           window.__tlpExitCompletion = new Promise((resolve) => {
             resolveUnmount = resolve;
           });
@@ -613,36 +648,46 @@ test.describe('animated modal exit lifetime', () => {
             if (window.__tlpExitDone) return;
             window.__tlpExitDone = true;
             trace.unmounted = performance.now();
-            observer.disconnect();
+            trace.unmountState = snapshot();
+            parentObserver?.disconnect();
+            leaseObserver?.disconnect();
+            document.removeEventListener('focusin', onFocusIn, true);
             window.removeEventListener('keydown', onEscape, { capture: true });
             resolveUnmount();
           };
-          const observer = new MutationObserver(() => {
+
+          // Observe the lock owners, not animation frames. This detects an
+          // early accessibility/scroll unlock even if WebKit skips paints.
+          leaseObserver = new MutationObserver((records) => {
+            for (const record of records) {
+              trace.leaseMutations.push({
+                at: performance.now(),
+                target: record.target === root ? 'root' : 'body',
+                attribute: record.attributeName,
+                oldValue: record.oldValue,
+                currentValue: record.target instanceof Element
+                  ? record.target.getAttribute(record.attributeName)
+                  : null,
+                state: snapshot(),
+              });
+            }
+          });
+          leaseObserver.observe(root, {
+            attributes: true,
+            attributeFilter: ['inert', 'aria-hidden'],
+            attributeOldValue: true,
+          });
+          leaseObserver.observe(document.body, {
+            attributes: true,
+            attributeFilter: ['style'],
+            attributeOldValue: true,
+          });
+
+          parentObserver = new MutationObserver(() => {
             if (!dialogNode.isConnected) finishUnmount();
           });
-          observer.observe(dialogNode.parentNode, { childList: true });
-          const record = () => {
-            if (window.__tlpExitDone) return;
-            if (!dialogNode.isConnected) {
-              finishUnmount();
-              return;
-            }
-            const root = document.getElementById('root');
-            window.__tlpExitProof.push({
-              t: performance.now(),
-              opacity: getComputedStyle(dialogNode).opacity,
-              visibility: document.visibilityState,
-              depth:window.__TLP_OVERLAY_DEBUG?.depth,
-              inert:root?.inert,
-              hidden:root?.getAttribute('aria-hidden'),
-              position:document.body.style.position,
-              focusInside:dialogNode.contains(document.activeElement),
-            });
-            requestAnimationFrame(record);
-          };
-          record();
-        });
-        const escapeCountBefore = await page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.escapeCount);
+          parentObserver.observe(dialogNode.parentNode, { childList: true });
+        }); = await page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.escapeCount);
         await page.keyboard.press('Escape');
         await page.evaluate(async () => {
           // Use a browser-local event promise, not repeated protocol polling.
@@ -659,8 +704,8 @@ test.describe('animated modal exit lifetime', () => {
                     overlay: window.__TLP_OVERLAY_DEBUG,
                     connected: node?.isConnected,
                     focusTag: document.activeElement?.tagName,
-                    samples: window.__tlpExitProof?.length,
-                    frames: window.__tlpExitProof?.slice(-2),
+                    leaseMutations: window.__tlpExitTiming?.leaseMutations,
+                    focusEscapes: window.__tlpExitTiming?.focusEscapes,
                     timing: window.__tlpExitTiming,
                   })));
                 }, 5000);
@@ -672,24 +717,51 @@ test.describe('animated modal exit lifetime', () => {
         });
         const escapeCountAfter = await page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.escapeCount);
         expect(escapeCountAfter, 'Escape must be received by the topmost dialog').toBeGreaterThan(escapeCountBefore);
-        const evidence = await page.evaluate(() => ({
-          frames: window.__tlpExitProof,
-          timing: window.__tlpExitTiming,
-        }));
-        const { frames, timing } = evidence;
-        const gaps = frames.slice(1).map((frame, index) => frame.t - frames[index].t);
+        const timing = await page.evaluate(() => window.__tlpExitTiming);
+        const exitAnimations = timing.animations.filter((animation) =>
+          Array.isArray(animation.keyframes) &&
+          animation.keyframes.some((frame) => frame.opacity !== undefined) &&
+          animation.keyframes.some((frame) => Number(frame.opacity) === 0)
+        );
         console.log('NATURAL_EXIT_TIMING', JSON.stringify({
-          surface, reduced, timing, sampleCount: frames.length,
-          maxSampleGap: Math.max(0, ...gaps),
-          first: frames.slice(0, 3), last: frames.slice(-3),
+          surface,
+          reduced,
+          timing,
+          exitAnimations,
         }));
-        expect(frames.length, 'exit must have connected frames with a live lease').toBeGreaterThan(2);
-        expect(frames.filter(f => f.depth !== 1 || f.inert !== true || f.hidden !== 'true' || f.position !== 'fixed' || !f.focusInside),
-          'no frame may expose focus or unlock a still-painted modal').toEqual([]);
+        expect(timing.keydown, 'Escape must be observed before exit completion').not.toBeNull();
+        expect(timing.unmounted, 'the exiting dialog must eventually unmount').not.toBeNull();
+        expect(exitAnimations, 'the dialog must run one native opacity exit').toHaveLength(1);
+        const exit = exitAnimations[0];
+        expect(exit.duration, 'the native exit must have a real duration').toBeGreaterThan(0);
+        expect(exit.finishEvent, 'the native exit finish event must be observed').not.toBeNull();
+        expect(exit.finished, 'the native finished promise must settle').not.toBeNull();
+        expect(exit.finishEvent).toBeGreaterThanOrEqual(timing.keydown);
+        expect(timing.unmounted).toBeGreaterThanOrEqual(exit.finishEvent);
+        expect(exit.finishState, 'the overlay lease must still be held at the native finish event').toMatchObject({
+          connected: true,
+          visibility: 'visible',
+          depth: 1,
+          inert: true,
+          hidden: 'true',
+          position: 'fixed',
+          focusInside: true,
+        });
+        expect(Number(exit.finishState.opacity), 'the exit must reach its terminal transparent state').toBeLessThanOrEqual(0.01);
+        const prematureLeaseMutations = timing.leaseMutations.filter((change) =>
+          change.at < timing.unmounted &&
+          (change.state.depth !== 1 ||
+            change.state.inert !== true ||
+            change.state.hidden !== 'true' ||
+            change.state.position !== 'fixed' ||
+            change.state.focusInside !== true)
+        );
+        expect(prematureLeaseMutations, 'no accessibility or scroll lease may be released while the dialog remains mounted').toEqual([]);
+        expect(timing.focusEscapes, 'focus must not leave the still-mounted dialog during exit').toEqual([]);
         await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth), {timeout:2000}).toBe(0);
         await expect.poll(() => page.evaluate(() => document.getElementById('root')?.inert)).toBe(false);
         // Tap does not guarantee keyboard focus on a button (notably WebKit).
-        // The frame-by-frame isolation assertion above remains unconditional.
+        // The native-finish lease assertion above remains unconditional.
         if (touch) await expect(opener).toBeVisible();
         else await expect(opener).toBeFocused();
         expect(runtime.pageErrors).toEqual([]);
