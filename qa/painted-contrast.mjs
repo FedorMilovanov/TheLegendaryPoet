@@ -198,7 +198,32 @@ const COLLECT_NODES = ({ overlaysOnly = false } = {}) => {
   const runRects = (node, floor = 2) => {
     const range = document.createRange();
     range.selectNodeContents(node);
-    const runs = [...range.getClientRects()].filter((run) => run.width >= floor && run.height >= floor);
+    // Range rectangles include text hidden by line-clamp and overflow clipping.
+    // Score only visible glyphs; otherwise a clamped excerpt is measured across
+    // its hidden tail and sampled against cover artwork behind the clipped text.
+    const clips = [];
+    for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const style = getComputedStyle(ancestor);
+      const clipX = ['hidden', 'clip', 'auto', 'scroll'].includes(style.overflowX);
+      const clipY = ['hidden', 'clip', 'auto', 'scroll'].includes(style.overflowY);
+      if (!clipX && !clipY) continue;
+      const box = ancestor.getBoundingClientRect();
+      const left = box.left + ancestor.clientLeft;
+      const top = box.top + ancestor.clientTop;
+      clips.push({ clipX, clipY, left, top,
+        right: left + ancestor.clientWidth, bottom: top + ancestor.clientHeight });
+    }
+    const runs = [...range.getClientRects()].map((run) => {
+      let left = run.left;
+      let right = run.right;
+      let top = run.top;
+      let bottom = run.bottom;
+      for (const clip of clips) {
+        if (clip.clipX) { left = Math.max(left, clip.left); right = Math.min(right, clip.right); }
+        if (clip.clipY) { top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom); }
+      }
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    }).filter((run) => run.width >= floor && run.height >= floor);
     return mergeRuns(runs);
   };
   const union = (blocks) => {
@@ -687,7 +712,29 @@ export async function paintedSweep(page, options = {}) {
         if (!node) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
-        const runs = [...range.getClientRects()].filter((each) => each.width >= 1 && each.height >= 1);
+        const clips = [];
+        for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
+          const style = getComputedStyle(ancestor);
+          const clipX = ['hidden', 'clip', 'auto', 'scroll'].includes(style.overflowX);
+          const clipY = ['hidden', 'clip', 'auto', 'scroll'].includes(style.overflowY);
+          if (!clipX && !clipY) continue;
+          const box = ancestor.getBoundingClientRect();
+          const left = box.left + ancestor.clientLeft;
+          const top = box.top + ancestor.clientTop;
+          clips.push({ clipX, clipY, left, top,
+            right: left + ancestor.clientWidth, bottom: top + ancestor.clientHeight });
+        }
+        const runs = [...range.getClientRects()].map((each) => {
+          let left = each.left;
+          let right = each.right;
+          let top = each.top;
+          let bottom = each.bottom;
+          for (const clip of clips) {
+            if (clip.clipX) { left = Math.max(left, clip.left); right = Math.min(right, clip.right); }
+            if (clip.clipY) { top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom); }
+          }
+          return { x: left, y: top, width: right - left, height: bottom - top };
+        }).filter((each) => each.width >= 1 && each.height >= 1);
         if (!runs.length) continue;
         blocks = merge(runs);
         rect = bounds(blocks);

@@ -55,6 +55,21 @@ const knownInternalPaths = new Set([
   ...routeContract.routes.map((route) => route.path).filter((routePath) => routePath !== '*'),
   ...redirects.flatMap(([source, target]) => [source, target, canonicalPublicPath(target)]),
 ]);
+function matchesRoutePattern(pattern, pathname) {
+  const expectedSegments = pattern.split('/').filter(Boolean);
+  const actualSegments = pathname.split('/').filter(Boolean);
+  return expectedSegments.length === actualSegments.length
+    && expectedSegments.every((segment, index) => segment.startsWith(':')
+      ? actualSegments[index].length > 0
+      : segment === actualSegments[index]);
+}
+
+function isKnownInternalPath(pathname) {
+  if (knownInternalPaths.has(pathname)) return true;
+  return routeContract.routes.some((route) => route.path.includes(':')
+    && matchesRoutePattern(route.path, pathname));
+}
+
 const auditedRouteCount = renderedRoutes.length + redirects.length + notFoundRoutes.length;
 
 if (auditedRouteCount < MIN_AUDITED_ROUTES) {
@@ -162,7 +177,7 @@ async function inspectRenderedRoute(page, expectedPath, { requireCanonical = tru
   if (requireCanonical) expect(snapshot.canonicalPath).toBe(expectedPath);
 
   const unknownInternalLinks = snapshot.internalLinks.filter((pathname) => {
-    if (knownInternalPaths.has(pathname)) return false;
+    if (isKnownInternalPath(pathname)) return false;
     if (/\.[a-z0-9]{2,5}$/i.test(pathname)) return false;
     return true;
   });
@@ -203,6 +218,26 @@ test('route inventory is generated from production sitemap and covers at least 3
   for (const route of canonicalRoutes) {
     expect(route === '/' || route.endsWith('/'), `canonical sitemap route must already be terminal: ${route}`).toBe(true);
   }
+});
+
+test('Fet upcoming release page stays noindex and links to the already-published video', async ({ page }) => {
+  const response = await page.goto(`${BASE_URL}/music/fet-siyala-noch`, { waitUntil: 'domcontentloaded' });
+  expect(response?.status() ?? 0).toBe(200);
+  await settleRoute(page);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.locator('h2').first()).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex,follow/);
+  await expect(page.locator('video')).toHaveCount(0);
+  const audioState = await page.locator('audio').evaluate((audio) => ({ hasSource: audio.hasAttribute('src'), controls: audio.controls }));
+  expect(audioState).toEqual({ hasSource: false, controls: false });
+  await expect(page.locator('a[href="https://www.youtube.com/watch?v=hCPmW3etxAg"]')).toHaveCount(1);
+});
+
+test('route audit recognizes concrete paths covered by dynamic route contracts', () => {
+  expect(matchesRoutePattern('/music/:id', '/music/fet-siyala-noch')).toBe(true);
+  expect(matchesRoutePattern('/essays/:slug', '/essays/fet-siyala-noch')).toBe(true);
+  expect(matchesRoutePattern('/music/:id', '/music/fet-siyala-noch/extra')).toBe(false);
+  expect(matchesRoutePattern('/music/:id', '/music/')).toBe(false);
 });
 
 for (const route of renderedRoutes) {
