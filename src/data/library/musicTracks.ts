@@ -1,6 +1,6 @@
 import type { MusicTrack } from '../../types/poet';
 import { getPublishedMusicTracks } from '../musicCatalog';
-import { blokRossiyaWaveform, pushkinTuchaWaveform, yeseninYaUstalymWaveform, blokNightVersion1Waveform, blokNightLoopWaveform, blokKulikovoPart1Waveform, blokKulikovoPart2Waveform, blokScythiansV1Waveform, blokScythiansV2Waveform, blokIWantToLiveWaveform, lermontovNivaWaveform, fetSiyalaNochWaveform } from '../musicWaveforms';
+import { blokRossiyaWaveform, pushkinTuchaWaveform, yeseninYaUstalymWaveform, blokNightVersion1Waveform, blokNightLoopWaveform, blokKulikovoPart1Waveform, blokKulikovoPart2Waveform, blokScythiansV1Waveform, blokScythiansV2Waveform, blokIWantToLiveWaveform, lermontovNivaWaveform } from '../musicWaveforms';
 
 const standardRights = '© 2026 The Legendary Poet. Права на музыкальную версию и мастер защищены. Текст стихотворения находится в общественном достоянии. Повторная загрузка и коммерческое распространение мастер-файла без разрешения запрещены.';
 
@@ -282,7 +282,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
   },
   {
     id: 'fet-siyala-noch',
-    title: 'Сияла ночь. Луной был полон сад…',
+    title: 'Сияла ночь',
     poet: 'Афанасий Фет',
     poetId: 'afanasy-fet',
     availability: 'published',
@@ -295,16 +295,12 @@ export const allMusicTracks: readonly MusicTrack[] = [
     coverUrl: '/images/music/fet-siyala-noch-cover.webp',
     wideCoverUrl: '/images/music/fet-siyala-noch-wide.webp',
     videoUrl: 'https://www.youtube.com/watch?v=hCPmW3etxAg',
-    description: 'Тёмная кинематографическая рэп-интерпретация стихотворения Афанасия Фета 1877 года: глубокий мужской речитатив, женские мелодические рефрены, фортепиано, глубокий бас, лаконичный бит и атмосферные синтезаторные подкладки. Пространственное echo поддерживает ночную атмосферу, а финал возвращает к мотиву голоса, который спустя годы снова звучит в ночной тишине.',
+    description: 'Noir-rap версия стихотворения Фета (1877): мужской речитатив и женский рефрен «Что ты одна — любовь».',
     credits: [
-      'Слова — Афанасий Фет, «Сияла ночь. Луной был полон сад…» (1877)',
-      'Текстовая адаптация и музыкальная концепция — The Legendary Poet',
-      'Музыкальная генерация — Suno v6; официальный MP3-экспорт',
-      'Видеоверсия опубликована на канале The Legendary Poet',
+      'Слова — А. Фет (1877)',
+      'Адаптация — The Legendary Poet; Suno v6',
     ],
-    rightsNotice: 'Текст стихотворения Афанасия Фета (1877) находится в общественном достоянии. Музыкальная версия создана The Legendary Poet с использованием Suno v6; подписка Pro и официальный экспорт подтверждены. Коммерческое использование допускается условиями Suno для треков, созданных и скачанных в период платной подписки; охраноспособность AI-generated elements определяется применимым законодательством.',
-    audioSha256: '340bec9ac705885fa1d16ac67e9a8610146e3d29df8e3308ac8154ba48ff0f0e',
-    waveform: fetSiyalaNochWaveform,
+    rightsNotice: 'Стихотворение Фета (1877) — общественное достояние. Условия Suno — по платной лицензии.',
     theme: { accent: '#e5c28a', secondary: '#8fa7c5', surface: '#11131b', heroPosition: '50% center' },
   },
 ];

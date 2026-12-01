@@ -153,7 +153,8 @@
           "downloadedWhilePaid": true,
           "commercialUseGranted": true,
           "termsUrl": "https://help.suno.com/en/articles/9601665"
-        }
+        },
+        "waveformPath": "/data/music/fet-siyala-noch-waveform.json"
       }
     }
   ]

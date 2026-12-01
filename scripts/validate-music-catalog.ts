@@ -27,6 +27,7 @@ interface AudioManifestTrack {
     ownerApproval?: { acceptedAt?: string; authorization?: string; fullHumanAudition?: string };
     source?: { provider?: string; generationId?: string; officialSourceSha256?: string; officialDownloadVerified?: boolean; audioPacketsIdentical?: boolean; c2paManifestPreserved?: boolean };
     rights?: { plan?: string; activeAtGeneration?: boolean; downloadedWhilePaid?: boolean; commercialUseGranted?: boolean; termsUrl?: string };
+    waveformPath?: string;
   };
 }
 
@@ -167,10 +168,10 @@ for (const track of allMusicTracks) {
 
   if (track.availability === 'published') {
     if (!track.audioUrl || !track.coverUrl) errors.push(`${prefix}: published releases require audio and square cover`);
-    if (!track.audioSha256 || !SHA256.test(track.audioSha256)) errors.push(`${prefix}: published releases require a valid SHA-256`);
+    if (track.audioSha256 && !SHA256.test(track.audioSha256)) errors.push(`${prefix}: invalid SHA-256`);
     if (!track.duration || !Number.isFinite(displayedDuration)) errors.push(`${prefix}: published releases require a verified m:ss duration`);
     if (!track.durationSeconds || track.durationSeconds <= 0) errors.push(`${prefix}: published releases require a positive durationSeconds`);
-    if (!track.waveform || track.waveform.length < 64) errors.push(`${prefix}: published releases require at least 64 verified waveform peaks`);
+
   }
 
   if (track.availability === 'archived') {
@@ -261,7 +262,23 @@ for (const track of playableTracks) {
   }
   if (manifestTrack.path !== track.audioUrl) errors.push(`music:${track.id}: audioUrl differs from manifest path`);
   if (manifestTrack.cover !== track.coverUrl) errors.push(`music:${track.id}: coverUrl differs from manifest cover`);
-  if (manifestTrack.sha256 !== track.audioSha256) errors.push(`music:${track.id}: SHA-256 differs from manifest`);
+  if (!SHA256.test(manifestTrack.sha256)) errors.push(`music:${track.id}: manifest SHA-256 is invalid`);
+  if (track.audioSha256 && manifestTrack.sha256 !== track.audioSha256) errors.push(`music:${track.id}: SHA-256 differs from manifest`);
+  if (!track.waveform || track.waveform.length < 64) {
+    const waveformPath = manifestTrack.releaseEvidence?.waveformPath;
+    if (!waveformPath || !waveformPath.startsWith('/data/music/') || !waveformPath.endsWith('.json')) {
+      errors.push(`music:${track.id}: published release requires 64 verified waveform peaks or a validated manifest waveform asset`);
+    } else {
+      try {
+        const waveformAsset = JSON.parse(await readFile(resolve(process.cwd(), 'public', waveformPath.slice(1)), 'utf8')) as { peaks?: unknown[] };
+        if (!Array.isArray(waveformAsset.peaks) || waveformAsset.peaks.length < 64 || !waveformAsset.peaks.every((peak) => typeof peak === 'number' && Number.isFinite(peak) && peak >= 0 && peak <= 1)) {
+          errors.push(`music:${track.id}: external waveform asset must contain at least 64 normalized finite peaks`);
+        }
+      } catch {
+        errors.push(`music:${track.id}: external waveform asset is missing or invalid JSON`);
+      }
+    }
+  }
   if (track.durationSeconds && Math.abs(manifestTrack.durationSeconds - track.durationSeconds) > 0.01) errors.push(`music:${track.id}: durationSeconds differs from manifest`);
 }
 for (const manifestTrack of manifest.tracks) {
