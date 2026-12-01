@@ -7,11 +7,11 @@ import { approvedPoemHref, type PoemPageIndex } from '../../src/data/runtime/poe
 const emptyRoot = '<div id="root"></div>';
 
 function paragraphs(value: string, className: string, dataAttribute?: string): ReactNode[] {
-  return value.split(/\n\s*\n/).map((part, index) => part.trim()).filter(Boolean).map((part, index) =>
+  return value.split(/\n\s*\n/).map(part => part.trim()).filter(Boolean).map((part, index) =>
     createElement('p', {
       key: index,
       className,
-      ...(dataAttribute && index === 0 ? { [dataAttribute]: '' } : {}),
+      ...(dataAttribute ? { [dataAttribute]: '' } : {}),
     }, part),
   );
 }
@@ -136,6 +136,9 @@ export function renderAuthorStaticBody(
   }
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(poet.id)) {
     throw new Error('Author prerender received an invalid canonical id');
+  }
+  if (!poet.shortBio.trim() || !poet.fullBio.trim()) {
+    throw new Error('Author prerender requires canonical short and full biographies');
   }
   if (!memoryPlaces.length || memoryPlaces.some(place => place.poetId !== poet.id || !place.photos.length)) {
     throw new Error('Author prerender requires the canonical Memory Places exhibit and photos');
