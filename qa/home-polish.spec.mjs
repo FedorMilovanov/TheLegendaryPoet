@@ -151,6 +151,7 @@ async function inspectFirstViewport(page) {
       titleAncestors: ancestors(title),
       dock: snapshot(dock),
       titleDockOverlap: Boolean(titleRect && dockRect && titleRect.bottom > dockRect.top && titleRect.top < dockRect.bottom),
+      titleDockClearance: titleRect && dockRect ? Number((dockRect.top - titleRect.bottom).toFixed(2)) : null,
       effectiveTitleOpacity: title ? ancestors(title).reduce((value, item) => value * item.opacity, 1) : null,
       effectivePortraitOpacity: firstWindow ? ancestors(firstWindow).reduce((value, item) => value * item.opacity, 1) : null,
     };
@@ -350,9 +351,12 @@ test('first viewport keeps six decoded portraits, crisp title and usable labels'
   expect(firstViewport.effectiveTitleOpacity).toBeGreaterThan(0.98);
   expect(firstViewport.effectivePortraitOpacity).toBeGreaterThan(0.98);
   expect(firstViewport.titleDockOverlap).toBe(false);
+  expect(firstViewport.title.rect.top).toBeGreaterThanOrEqual(0);
+  expect(firstViewport.title.rect.bottom).toBeLessThanOrEqual(firstViewport.viewport.height);
   if (coarsePointer) {
     expect(firstViewport.pageWipe?.display).toBe('none');
     expect(firstViewport.pageWipe?.rect.height ?? 0).toBeLessThanOrEqual(1);
+    expect(firstViewport.title.rect.bottom).toBeLessThanOrEqual(firstViewport.dock.rect.top - 8);
   }
 
   const firstScreenshot = await page.screenshot({
@@ -530,7 +534,6 @@ test('reduced motion removes title, hero-root, window and decorative movement', 
     };
   });
 
-  fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-reduced-motion.json`), JSON.stringify(state, null, 2));
   expect(state.titleAnimation).toBe('none');
   expect(['none', 'blur(0px)']).toContain(state.titleFilter);
   expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(state.titleWordTransform);
@@ -541,13 +544,92 @@ test('reduced motion removes title, hero-root, window and decorative movement', 
   expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(state.surfaceTransform);
   expect(state.shineDisplay).toBe('none');
 
-  // Yield before the visual artifact. Computed-state assertions above remain
-  // authoritative; no production repaint workaround is required.
   await afterPaint(page);
-  await page.screenshot({
+  const coarsePointer = await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches);
+  const firstViewport = await inspectFirstViewport(page);
+  expect(firstViewport.title.rect.top).toBeGreaterThanOrEqual(0);
+  expect(firstViewport.title.rect.bottom).toBeLessThanOrEqual(firstViewport.viewport.height);
+  expect(firstViewport.effectiveTitleOpacity).toBeGreaterThan(0.98);
+  expect(firstViewport.effectivePortraitOpacity).toBeGreaterThan(0.98);
+  if (coarsePointer) {
+    expect(firstViewport.pageWipe?.display).toBe('none');
+    expect(firstViewport.pageWipe?.rect.height ?? 0).toBeLessThanOrEqual(1);
+    expect(firstViewport.title.rect.bottom).toBeLessThanOrEqual(firstViewport.dock.rect.top - 8);
+  }
+
+  const screenshot = await page.screenshot({
     path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-reduced-motion.png`),
     fullPage: false,
   });
+  const paint = await measurePortraitPaint(page, screenshot, firstViewport.portraits);
+  firstViewport.paint = paint;
+  const evidence = { state, coarsePointer, firstViewport };
+  fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-reduced-motion.json`), JSON.stringify(evidence, null, 2));
+  expect(paint.paintedCount).toBeGreaterThanOrEqual(5);
+});
+
+test('320px compact iPhone keeps six readable portraits and a clear title above the dock', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'home-iphone-safari', '320px narrow-phone layout contract');
+  await page.setViewportSize({ width: 320, height: 659 });
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+  const windows = page.locator('[data-hero-poet-window]');
+  await expect(windows).toHaveCount(6);
+  await waitForImages(page);
+  await waitForHeroReveal(page);
+
+  const firstViewport = await inspectFirstViewport(page);
+  expect(firstViewport.viewport.width).toBe(320);
+  expect(firstViewport.pageWipe?.display).toBe('none');
+  expect(firstViewport.title.rect.top).toBeGreaterThanOrEqual(0);
+  expect(firstViewport.title.rect.bottom).toBeLessThanOrEqual(firstViewport.viewport.height);
+  expect(firstViewport.title.rect.bottom).toBeLessThanOrEqual(firstViewport.dock.rect.top - 8);
+  expect(firstViewport.effectiveTitleOpacity).toBeGreaterThan(0.98);
+  expect(firstViewport.effectivePortraitOpacity).toBeGreaterThan(0.98);
+  expect(new Set(firstViewport.portraits.map((portrait) => Math.round(portrait.y))).size).toBe(2);
+
+  const labels = await windows.locator('.hero-poet-window-label-panel').evaluateAll((panels) => panels.map((panel) => {
+    const name = panel.querySelector('[data-hero-poet-window-name]');
+    const dates = panel.querySelector('.hero-poet-window-dates');
+    return {
+      name: name?.textContent?.trim() || '',
+      nameClientWidth: name?.clientWidth ?? 0,
+      nameScrollWidth: name?.scrollWidth ?? 0,
+      datesClientWidth: dates?.clientWidth ?? 0,
+      datesScrollWidth: dates?.scrollWidth ?? 0,
+    };
+  }));
+  expect(labels).toHaveLength(6);
+  for (const label of labels) {
+    expect(label.name).not.toBe('');
+    expect(label.nameScrollWidth).toBeLessThanOrEqual(label.nameClientWidth + 1);
+    expect(label.datesScrollWidth).toBeLessThanOrEqual(label.datesClientWidth + 1);
+  }
+
+  const screenshot = await page.screenshot({
+    path: path.join(ARTIFACT_DIR, 'home-iphone-safari-320-home-first-viewport.png'),
+    fullPage: false,
+  });
+  const paint = await measurePortraitPaint(page, screenshot, firstViewport.portraits);
+  firstViewport.paint = paint;
+  fs.writeFileSync(path.join(ARTIFACT_DIR, 'home-iphone-safari-320-home-first-viewport.json'), JSON.stringify({ firstViewport, labels }, null, 2));
+  expect(paint.paintedCount).toBeGreaterThanOrEqual(5);
+});
+
+test('fine-pointer desktop retains poet-window hover choreography at 1024px', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'home-desktop', 'compact fine-pointer desktop contract');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+
+  const first = page.locator('[data-hero-poet-window]').first();
+  const glow = first.locator('.hero-poet-window-glow');
+  const before = await glow.evaluate((node) => Number(getComputedStyle(node).opacity));
+  await first.hover();
+  await expect.poll(
+    () => glow.evaluate((node) => Number(getComputedStyle(node).opacity)),
+    { timeout: 3_000, message: 'fine-pointer hover glow should remain active at 1024px' },
+  ).toBeGreaterThan(before + 0.3);
 });
 
 test('desktop keyboard activation opens the exact poet route', async ({ page }, testInfo) => {
