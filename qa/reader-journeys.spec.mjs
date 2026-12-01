@@ -952,6 +952,29 @@ test('immersive root reverses one native entrance without competing opacity writ
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
   const opener = page.getByRole('button', { name: 'Погружение' }).first();
+  await page.evaluate(() => {
+    window.__qaInputTrace = [];
+    for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {
+      document.addEventListener(type, (event) => {
+        if (event.type === 'keydown' && !['Enter', 'Escape'].includes(event.key)) return;
+        const target = event.target instanceof Element ? event.target.closest('button, [role="button"]') : null;
+        window.__qaInputTrace.push({
+          type: event.type,
+          key: event instanceof KeyboardEvent ? event.key : null,
+          pointerType: event instanceof PointerEvent ? event.pointerType : null,
+          time: Math.round(performance.now()),
+          isTrusted: event.isTrusted,
+          defaultPrevented: event.defaultPrevented,
+          target: target ? {
+            tagName: target.tagName,
+            id: target.id,
+            ariaLabel: target.getAttribute('aria-label'),
+            text: (target.textContent ?? '').trim().slice(0, 80),
+          } : null,
+        });
+      }, true);
+    }
+  });
   await opener.press('Enter');
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   await expect(dialog).toBeVisible();
@@ -968,6 +991,7 @@ test('immersive root reverses one native entrance without competing opacity writ
       if (event.key !== 'Escape') return;
       window.__qaEscapeObservation.push({
         defaultPrevented: event.defaultPrevented,
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
         overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
       });
     }, true);
@@ -997,6 +1021,8 @@ test('immersive root reverses one native entrance without competing opacity writ
       return {
         visibilityState: document.visibilityState,
         escapeObservation: window.__qaEscapeObservation ?? [],
+        inputTrace: window.__qaInputTrace ?? [],
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
         overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
         dialog: node ? {
           connected: node.isConnected,
