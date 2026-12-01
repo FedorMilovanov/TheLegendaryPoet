@@ -384,7 +384,7 @@ jobs:
         uses: ./.github/actions/start-preview
         with:
           log-file: premium-iphone-critical-preview.log
-      - name: Run critical iPhone first-viewport and reduced-motion contours on a fresh runner
+      - name: Run critical iPhone first-viewport, reduced-motion and 320px compact-layout contours on a fresh runner
         if: ${{ always() && steps.premium_iphone_critical_build.outcome == 'success' }}
         run: |
           set -o pipefail
