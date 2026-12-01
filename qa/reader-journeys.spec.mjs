@@ -750,8 +750,9 @@ test.describe('animated modal exit lifetime', () => {
         expect(exitAnimations, 'the dialog must run one native opacity exit').toHaveLength(1);
         const exit = exitAnimations[0];
         expect(exit.duration, 'the native exit must have a real duration').toBeGreaterThan(0);
-        expect(timing.frames.length, 'exit must have connected frames with a live lease').toBeGreaterThan(2);
-        expect(timing.frames.every((frame) =>
+        const frames = timing.frames;
+        expect(frames.length, 'exit must have connected frames with a live lease').toBeGreaterThan(2);
+        expect(frames.every((frame) =>
           frame.connected === true &&
           frame.visibility === 'visible' &&
           frame.depth === 1 &&
@@ -760,7 +761,7 @@ test.describe('animated modal exit lifetime', () => {
           frame.position === 'fixed' &&
           frame.focusInside === true
         ), 'no frame may expose focus or unlock a still-painted modal').toBe(true);
-        expect(timing.frames.some((frame) => Number(frame.opacity) > 0.01),
+        expect(frames.some((frame) => Number(frame.opacity) > 0.01),
           'natural exit must include painted frames before terminal opacity').toBe(true);
         const completionEvidence = [
           { at: exit.finishEvent, state: exit.finishState },
