@@ -196,9 +196,10 @@ test.describe('poets result status accessibility', () => {
         await expect(picker).toHaveAttribute('data-reading-visible', 'true');
         await expect(trigger).toBeHidden();
 
-        // Put the prose in the exact viewport band occupied by the fixed
-        // shortcut. Its hidden element still has a layout rect, so this
-        // independently proves that the two boxes would overlap if painted.
+        // Align the prose vertically with the fixed shortcut. The wide lead
+        // must overlap in both axes; a narrow event column can be horizontally
+        // disjoint at desktop widths. In either case the closed control must
+        // yield to the real reading surface.
         await prose.evaluate(node => {
           const trigger = document.querySelector('[data-poem-picker] summary');
           if (!trigger) throw new Error('Poem picker summary is missing');
@@ -218,12 +219,16 @@ test.describe('poets result status accessibility', () => {
           const b = node.getBoundingClientRect();
           const pickerStyle = picker ? getComputedStyle(picker) : null;
           const triggerStyle = trigger ? getComputedStyle(trigger) : null;
-          const rectanglesIntersect = Boolean(a && a.width > 0 && a.height > 0
-            && a.left < b.right && a.right > b.left
-            && a.top < b.bottom && a.bottom > b.top);
+          const hasGeometry = Boolean(a && a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0);
+          const horizontalOverlap = Boolean(hasGeometry && a.left < b.right && a.right > b.left);
+          const verticalOverlap = Boolean(hasGeometry && a.top < b.bottom && a.bottom > b.top);
+          const rectanglesIntersect = horizontalOverlap && verticalOverlap;
           return {
             pickerVisibility: pickerStyle?.visibility ?? 'missing',
             triggerVisibility: triggerStyle?.visibility ?? 'missing',
+            hasGeometry,
+            horizontalOverlap,
+            verticalOverlap,
             rectanglesIntersect,
             textInViewport: b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight,
             triggerRect: a ? { top: a.top, bottom: a.bottom, left: a.left, right: a.right } : null,
@@ -232,7 +237,15 @@ test.describe('poets result status accessibility', () => {
         });
         await expect(picker).toHaveAttribute('data-reading-visible', 'true');
         expect(geometry.textInViewport, JSON.stringify(geometry)).toBe(true);
-        expect(geometry.rectanglesIntersect, JSON.stringify(geometry)).toBe(true);
+        expect(geometry.hasGeometry, JSON.stringify(geometry)).toBe(true);
+        expect(geometry.verticalOverlap, JSON.stringify(geometry)).toBe(true);
+        // A mandatory positive overlap witness for each author and browser:
+        // never let a disjoint event column replace the wide lead proof.
+        if (selector === '.memory-lead' || geometry.horizontalOverlap) {
+          expect(geometry.rectanglesIntersect, JSON.stringify(geometry)).toBe(true);
+        } else {
+          expect(geometry.rectanglesIntersect, JSON.stringify(geometry)).toBe(false);
+        }
         expect(geometry.pickerVisibility, JSON.stringify(geometry)).toBe('hidden');
         expect(geometry.triggerVisibility, JSON.stringify(geometry)).toBe('hidden');
         if (testInfo.project.name === 'webkit-reader-desktop') {
@@ -762,9 +775,11 @@ test.describe('poets result status accessibility', () => {
     await expect(pulse).toBeVisible();
     await expect(pulse.locator('xpath=..')).toContainText(/\d+(?:[.,]\d+)?/);
   });
-  test('Blok contents preserve the complete corpus and five Kulikovo parts and responsive two-column navigation', async ({ page }, testInfo) => {
-    const widths = testInfo.project.name === 'chromium-core' ? [390, 1440] : [390];
-    for (const width of widths) {
+  // Each independent viewport gets the existing 45-second test budget.
+  // Preserve all corpus, focus, contrast and early/late screenshot assertions.
+  for (const width of [390, 1440]) {
+    test(`Blok contents preserve the complete corpus and five Kulikovo parts and responsive two-column navigation at ${width}px`, async ({ page }, testInfo) => {
+      test.skip(width === 1440 && testInfo.project.name !== 'chromium-core', 'Desktop layout is covered by chromium-core');
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${BASE_URL}/poets/alexander-blok`, { waitUntil: 'domcontentloaded' });
 
@@ -892,8 +907,8 @@ test.describe('poets result status accessibility', () => {
         await guide.screenshot({ path: `qa-artifacts/blok-reading-index-${width}-light.png`, style: READING_INDEX_CAPTURE_STYLE });
         await page.evaluate(() => document.documentElement.classList.remove('theme-light'));
       }
-    }
-  });
+    });
+  }
 
 
   test('failed full-corpus request openly labels the legacy fallback', async ({ page }) => {
