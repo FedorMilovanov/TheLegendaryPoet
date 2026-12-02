@@ -673,6 +673,78 @@ test('reading-mode chrome leaves the accessibility tree and restores exact owner
   await expect(header).not.toHaveAttribute('aria-hidden', 'true');
 });
 
+test('reading chrome and command palette keep independent accessibility leases', async ({ page }, testInfo) => {
+  await page.goto(`${BASE_URL}/articles`, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+  const html = page.locator('html');
+  const main = page.locator('#main-content');
+  const header = page.locator('.site-header');
+  const dock = page.locator('.mobile-dock');
+  const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const read = () => page.evaluate(() => {
+    const attributes = selector => {
+      const element = document.querySelector(selector);
+      return element ? { inert: element.inert, ariaHidden: element.getAttribute('aria-hidden') } : null;
+    };
+    return {
+      chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+      overlayOpen: document.documentElement.classList.contains('overlay-open'),
+      bodyPosition: document.body.style.position,
+      header: attributes('.site-header'),
+      dock: attributes('.mobile-dock'),
+      main: attributes('#main-content'),
+    };
+  });
+
+  await expect(header).toBeVisible();
+  await expect(dock).toBeVisible();
+  const baseline = await read();
+  expect(baseline.header).toEqual({ inert: false, ariaHidden: null });
+  expect(baseline.dock).toEqual({ inert: false, ariaHidden: null });
+  await page.evaluate(() => {
+    document.scrollingElement.scrollTop = Math.min(1100, document.scrollingElement.scrollHeight - innerHeight);
+  });
+  await expect(html).toHaveClass(/chrome-hidden/);
+  await expect(header).toHaveJSProperty('inert', true);
+  await expect(dock).toHaveJSProperty('inert', true);
+  const hidden = await read();
+
+  await page.keyboard.press('Control+k');
+  await expect(input).toBeFocused();
+  await expect(html).toHaveClass(/overlay-open/);
+  await expect(html).toHaveClass(/chrome-hidden/);
+  await expect(main).toHaveJSProperty('inert', true);
+  const both = await read();
+
+  // Use the application's existing route/fragment reveal event rather than
+  // writing DOM state. Releasing the chrome owner must not release the modal.
+  await page.evaluate(() => window.dispatchEvent(new Event('tlp-reveal-chrome')));
+  await expect(html).not.toHaveClass(/chrome-hidden/);
+  await expect(html).toHaveClass(/overlay-open/);
+  await expect(header).toHaveJSProperty('inert', true);
+  await expect(header).toHaveAttribute('aria-hidden', 'true');
+  await expect(dock).toHaveJSProperty('inert', true);
+  await expect(dock).toHaveAttribute('aria-hidden', 'true');
+  await expect(input).toBeFocused();
+  const modalOnly = await read();
+
+  await input.press('Escape');
+  await expect(input).toBeHidden();
+  await expect(html).not.toHaveClass(/overlay-open|chrome-hidden/);
+  await expect.poll(read).toEqual(baseline);
+  await expect(header).toHaveJSProperty('inert', false);
+  await expect(dock).toHaveJSProperty('inert', false);
+  await expect(main).toHaveJSProperty('inert', false);
+  const final = await read();
+  await testInfo.attach('chrome-modal-lease-evidence', {
+    body: JSON.stringify({ baseline, hidden, both, modalOnly, final, errors }, null, 2),
+    contentType: 'application/json',
+  });
+  expect(errors).toEqual([]);
+});
+
 test('hash destinations and archive removals keep deterministic focus ownership', async ({ page }) => {
   await page.goto(`${BASE_URL}/essays/yesenin-duncan-first-meeting-documents`, { waitUntil: 'domcontentloaded' });
   await settle(page);
