@@ -4,11 +4,12 @@ import { contrastRatio } from './contrast-helpers.mjs';
 
 const BASE_URL = process.env.QA_BASE_URL || 'http://127.0.0.1:4173';
 
-// Clean component screenshots suppress fixed chrome and animated cursor:
- // a stitched mobile nav screenshot must not have its 3rd row occluded by
- // the live sticky header. Runtime dock/header behavior is tested separately.
+// Element-only index captures suppress fixed chrome, including the independent
+// poem picker. It is certified separately in live viewport geometry tests;
+// including it in a stitched element screenshot makes it appear over content
+// that is not actually under the control in the user's viewport.
 const READING_INDEX_CAPTURE_STYLE = `
-.site-header, .mobile-dock, .scroll-top-btn,
+.site-header, .mobile-dock, .scroll-top-btn, [data-poem-picker],
 [data-custom-cursor-dot], [data-custom-cursor-ring], .cursor-trail { visibility: hidden !important; }
 `;
 
