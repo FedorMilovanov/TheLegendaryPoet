@@ -179,7 +179,7 @@ test.describe('poets result status accessibility', () => {
 
     for (const poetId of ['mikhail-lermontov', 'sergei-yesenin']) {
       await page.setViewportSize(viewport);
-      await page.goto(\`${BASE_URL}/poets/\${poetId}/\`, { waitUntil: 'domcontentloaded' });
+      await page.goto(BASE_URL + '/poets/' + poetId + '/', { waitUntil: 'domcontentloaded' });
       const picker = page.locator('[data-poem-picker]');
       const trigger = picker.locator('summary');
       await expect(trigger).toBeVisible();
