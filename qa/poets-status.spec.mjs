@@ -74,8 +74,14 @@ test.describe('poets result status accessibility', () => {
           visibility: style.visibility, display: style.display, opacity: style.opacity };
       };
       const target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
+      const command = document.querySelector('[role="dialog"][aria-label="Поиск по сайту"]');
+      const commandInput = command?.querySelector('[role="combobox"]');
       return { url: location.href, scrollY, width: innerWidth, height: innerHeight,
         active: document.activeElement?.outerHTML.slice(0, 240),
+        command: { open: Boolean(command), overlayOpen: document.documentElement.classList.contains('overlay-open'),
+          inputFocused: Boolean(commandInput && document.activeElement === commandInput),
+          activeOption: commandInput?.getAttribute('aria-activedescendant'),
+          events: window.__tlpQaCommandEvents ?? [] },
         picker: { open: picker?.open, hero: picker?.dataset.heroVisible,
           index: picker?.dataset.indexVisible, reading: picker?.dataset.readingVisible,
           trigger: read(picker?.querySelector('summary')), menu: read(picker?.querySelector('nav')) },
@@ -1388,6 +1394,8 @@ test.describe('poets result status accessibility', () => {
     }
     const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
     await expect(input).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/overlay-open/);
+    await expect(input).toBeFocused();
     return input;
   }
 
@@ -1407,28 +1415,56 @@ test.describe('poets result status accessibility', () => {
     await expect(page.locator('#poem-blok-11')).toBeVisible();
   });
 
-  // New winter texts must be discoverable before their full author JSON has loaded.
-  // Use the canonical command option ID, not an ambiguous title match.
-  for (const [poetId, poemId, query, firstLine, source] of [
-    ["alexander-blok","blok-21","Вот явилась. Заслонила","Вот явилась. Заслонила","https://rvb.ru/20vek/blok/pss20/vol2/text/0489.html"],
-    ["mikhail-lermontov","lermontov-13","Из-под таинственной холодной полумаски","Из-под таинственной холодной полумаски","https://rvb.ru/19vek/lermontov/ss4/vol1/poems/400.html"],
-    ["sergei-yesenin","yesenin-15","Свищет ветер, серебряный ветер","Свищет ветер, серебряный ветер,","https://rvb.ru/20vek/esenin/pss7/vol1/poems/165.html"],
-  ]) {
-    test(`Winter collection search resolves ${poemId} to the canonical card`, async ({ page }) => {
-      const input = await openPoemSearch(page);
-      await input.fill(query);
-      const option = page.locator('#command-option-poem-' + poetId + '-' + poemId);
-      await expect(option).toHaveAttribute('role', 'option');
-      await expect(option).toBeVisible();
-      await option.click();
-      await expect(page).toHaveURL(new RegExp('/poets/' + poetId + '/?#poem-' + poemId + '$'));
-      const card = page.locator('#poem-' + poemId);
-      await expect(card).toHaveCount(1);
-      await expect(card).toBeVisible();
-      await expect(card.locator('[data-poem-canonical]')).toContainText(firstLine);
-      await expect(card.getByRole('link', { name: 'Источник текста' })).toHaveAttribute('href', source);
-    });
-  }
+  test.describe('winter collection command navigation', () => {
+    // Preserve the initial failure, not only the successful retry.
+    test.use({ trace: 'retain-on-failure' });
+    // New winter texts must be discoverable before their full author JSON has loaded.
+    // Use the canonical command option ID, not an ambiguous title match.
+    for (const [poetId, poemId, query, firstLine, source] of [
+      ["alexander-blok","blok-21","Вот явилась. Заслонила","Вот явилась. Заслонила","https://rvb.ru/20vek/blok/pss20/vol2/text/0489.html"],
+      ["mikhail-lermontov","lermontov-13","Из-под таинственной холодной полумаски","Из-под таинственной холодной полумаски","https://rvb.ru/19vek/lermontov/ss4/vol1/poems/400.html"],
+      ["sergei-yesenin","yesenin-15","Свищет ветер, серебряный ветер","Свищет ветер, серебряный ветер,","https://rvb.ru/20vek/esenin/pss7/vol1/poems/165.html"],
+    ]) {
+      test(`Winter collection search resolves ${poemId} to the canonical card`, async ({ page }) => {
+        // Observe trusted events; do not dispatch an action or alter its target.
+        // This separates a lost native click from a lost router handoff.
+        await page.addInitScript(() => {
+          const events = [];
+          window.__tlpQaCommandEvents = events;
+          const record = (event) => {
+            if (!(event.target instanceof Element)) return;
+            const option = event.target.closest('[id^="command-option-"]');
+            const dialog = event.target.closest('[role="dialog"][aria-label="Поиск по сайту"]');
+            if (!dialog && !option) return;
+            const hit = 'clientX' in event ? document.elementFromPoint(event.clientX, event.clientY) : null;
+            events.push({
+              type: event.type, trusted: event.isTrusted, time: performance.now(),
+              option: option?.id ?? null, target: event.target.tagName,
+              hitOption: hit?.closest('[id^="command-option-"]')?.id ?? null,
+              active: document.activeElement?.getAttribute('role'),
+              url: location.href,
+            });
+            if (events.length > 40) events.shift();
+          };
+          for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'focusin']) {
+            document.addEventListener(type, record, { capture: true, passive: true });
+          }
+        });
+        const input = await openPoemSearch(page);
+        await input.fill(query);
+        const option = page.locator('#command-option-poem-' + poetId + '-' + poemId);
+        await expect(option).toHaveAttribute('role', 'option');
+        await expect(option).toBeVisible();
+        await option.click();
+        await expect(page).toHaveURL(new RegExp('/poets/' + poetId + '/?#poem-' + poemId + '$'));
+        const card = page.locator('#poem-' + poemId);
+        await expect(card).toHaveCount(1);
+        await expect(card).toBeVisible();
+        await expect(card.locator('[data-poem-canonical]')).toContainText(firstLine);
+        await expect(card.getByRole('link', { name: 'Источник текста' })).toHaveAttribute('href', source);
+      });
+    }
+  });
 
   test('Bryusov 1906/1913 full-text editions preserve 12, 20 and 28 lines without clipping', async ({ page }, testInfo) => {
     const widths = testInfo.project.name === 'chromium-core' ? [390, 1440] : [390];
