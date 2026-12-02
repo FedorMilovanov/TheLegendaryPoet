@@ -553,27 +553,24 @@ html.theme-light .tlp-consent-shadow {
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.08);
 }
 
-/* ===== Mobile long-read companion: current-chapter chip + TOC popover =====
-   Appears only while the chrome is hidden (reading mode) — it borrows the
-   space the header vacated instead of adding UI. Hidden ≥1024px (desktop
-   keeps the sticky sidebar TOC). */
+/* ===== Mobile long-read companion: sticky chapter chip + TOC popover =====
+   Remains reachable in both reading-chrome states, follows the article
+   boundary, and stays compact. Hidden ≥1024px (desktop uses the sidebar TOC). */
 .section-chip {
-  position: fixed;
-  top: calc(0.65rem + env(safe-area-inset-top));
-  left: 50%;
-  transform: translate(-50%, -10px);
+  position: sticky;
+  top: calc(var(--tlp-header-row-height, 5rem) + env(safe-area-inset-top) + 0.5rem);
   z-index: 55;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-  max-width: min(86vw, 340px);
+  display: flex;
+  justify-content: center;
+  align-self: flex-start;
+  width: 100%;
+  max-width: 100%;
+  margin-block: 0 1rem;
+  pointer-events: auto;
+  transition: top 0.28s ease;
 }
 html.chrome-hidden .section-chip {
-  visibility: visible;
-  opacity: 1;
-  transform: translate(-50%, 0);
-  pointer-events: auto;
+  top: calc(0.65rem + env(safe-area-inset-top));
 }
 .section-chip-btn {
   display: flex;
@@ -606,10 +603,14 @@ html.chrome-hidden .section-chip {
 .section-chip-pop {
   position: fixed;
   inset: auto;
-  top: calc(3.4rem + env(safe-area-inset-top));
+  top: calc(var(--tlp-header-row-height, 5rem) + env(safe-area-inset-top) + 3.4rem);
   left: 50%;
   transform: translateX(-50%);
   width: min(88vw, 340px);
+  max-height: min(56dvh, 32rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   margin: 0;
   padding: 1rem 1.1rem;
   border-radius: 1.25rem;
@@ -619,6 +620,9 @@ html.chrome-hidden .section-chip {
   border: 1px solid rgba(212, 175, 55, 0.18);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
   color: #fff;
+}
+html.chrome-hidden .section-chip-pop {
+  top: calc(3.4rem + env(safe-area-inset-top));
 }
 .section-chip-pop::backdrop { background: rgba(3, 4, 6, 0.45); backdrop-filter: blur(2px); }
 .section-chip-row {
