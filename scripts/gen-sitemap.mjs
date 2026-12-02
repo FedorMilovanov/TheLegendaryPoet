@@ -235,6 +235,7 @@ const dynamicContentByPath = new Map([
       } : {}),
       ...(standalonePoems.length ? {
         standalonePoems,
+        authorEntryBody: fileHash('scripts/lib/poem-static-document.tsx'),
         authorLink: fileHash('src/components/poet-detail/PoemCard.tsx'),
         authorAdmission: fileHash('src/data/runtime/poemPagePayload.ts'),
       } : {}),
