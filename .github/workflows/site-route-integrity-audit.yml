@@ -130,13 +130,29 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Verify live production Memory Places after Pages deployment
-        run: >-
-          npx playwright test
-          qa/memory-places-production.spec.mjs
-          --config=playwright.config.mjs
-          --project=chromium-core
-          --workers=1
-          --reporter=line
+        env:
+          EXPECTED_SITE_SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SITE_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SITE_SOURCE_SHA"
+          mkdir -p qa-artifacts/museum-production
+          check_site_source() {
+            local phase="$1"
+            local witness="qa-artifacts/museum-production/site-source-${phase}.txt"
+            curl -fsSL --max-time 10 -H 'Cache-Control: no-cache' \
+              "https://thelegendarypoet.ru/site-source.txt?verify=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${phase}" \
+              -o "$witness"
+            if [[ "$(cat "$witness")" != "$EXPECTED_SITE_SOURCE_SHA" ]]; then
+              echo "::error::Live site source mismatch (${phase}); expected $EXPECTED_SITE_SOURCE_SHA"
+              exit 1
+            fi
+            echo "Verified live source (${phase}): $EXPECTED_SITE_SOURCE_SHA"
+          }
+          check_site_source before
+          npx playwright test qa/memory-places-production.spec.mjs \
+            --config=playwright.config.mjs --project=chromium-core --workers=1 --reporter=line
+          check_site_source after
 
       - name: Upload post-deploy museum evidence
         if: ${{ always() }}

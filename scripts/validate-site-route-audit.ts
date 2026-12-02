@@ -8,11 +8,12 @@ const specPath = 'qa/site-route-integrity.spec.mjs';
 const contractPath = 'src/routes/route-contract.json';
 const configPath = 'playwright.route-audit.config.mjs';
 const workflowPath = '.github/workflows/site-route-integrity-audit.yml';
+const deployPath = '.github/workflows/deploy.yml';
 const ciPath = '.github/workflows/ci.yml';
 const vitePath = 'vite.config.ts';
 const seoOutputPath = 'scripts/validate-seo-output.mjs';
 
-for (const file of [specPath, contractPath, configPath, workflowPath, ciPath, vitePath, seoOutputPath]) {
+for (const file of [specPath, contractPath, configPath, workflowPath, deployPath, ciPath, vitePath, seoOutputPath]) {
   assert.ok(fs.existsSync(path.resolve(file)), `${file}: route audit file is missing`);
 }
 
@@ -20,6 +21,7 @@ const spec = read(specPath);
 const contract = JSON.parse(read(contractPath));
 const config = read(configPath);
 const workflow = read(workflowPath);
+const deploy = read(deployPath);
 const ci = read(ciPath);
 const vite = read(vitePath);
 const seoOutput = read(seoOutputPath);
@@ -96,6 +98,21 @@ assert.match(workflow, /public\/discovery-manifest\.json/);
 assert.match(workflow, /public\/feed\.xml/);
 assert.doesNotMatch(workflow, /--retries=0/);
 assert.doesNotMatch(workflow, /webkit|firefox/i);
+
+// The brand's source SHA describes the emblem, not the deployed application.
+// The Pages build owns a separate exact source marker, and the museum smoke
+// must bracket its browser journey with that live identity.
+assert.match(deploy, /EXPECTED_SOURCE_SHA: \$\{\{ inputs\.source_sha \|\| github\.sha \}\}/);
+assert.match(deploy, /site_source_sha: \$\{\{ steps\.provenance\.outputs\.source_sha \}\}/);
+assert.match(deploy, /dist\/site-source\.txt/);
+assert.match(deploy, /EXPECTED_SITE_SOURCE_SHA: \$\{\{ needs\.build\.outputs\.site_source_sha \}\}/);
+assert.match(deploy, /https:\/\/thelegendarypoet\.ru\/site-source\.txt\?verify=/);
+assert.match(deploy, /if \[\[ "\$live_source" == "\$EXPECTED_SITE_SOURCE_SHA" \]\]/);
+const smoke = workflow.slice(workflow.indexOf('  museum-production-smoke:'));
+assert.match(smoke, /EXPECTED_SITE_SOURCE_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
+assert.match(smoke, /check_site_source before\s+npx playwright test qa\/memory-places-production\.spec\.mjs[\s\S]*?check_site_source after/);
+assert.match(smoke, /https:\/\/thelegendarypoet\.ru\/site-source\.txt\?verify=/);
+assert.match(smoke, /if \[\[ "\$\(cat "\$witness"\)" != "\$EXPECTED_SITE_SOURCE_SHA" \]\]/);
 
 assert.match(ci, /Validate site route audit architecture/);
 assert.match(ci, /npm run validate:route-audit/);

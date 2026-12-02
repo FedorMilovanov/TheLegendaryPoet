@@ -41,6 +41,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
+      site_source_sha: ${{ steps.provenance.outputs.source_sha }}
       verify_brand: ${{ steps.release.outputs.verify_brand }}
       release_version: ${{ steps.release.outputs.release_version }}
       source_sha256: ${{ steps.release.outputs.source_sha256 }}
@@ -99,16 +100,18 @@ jobs:
           persist-credentials: false
 
       - name: Verify checked-out provenance
+        id: provenance
         env:
-          EXPECTED_SOURCE_SHA: ${{ inputs.source_sha }}
+          EXPECTED_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
-          if [[ -n "${EXPECTED_SOURCE_SHA}" && "${actual}" != "${EXPECTED_SOURCE_SHA}" ]]; then
+          if [[ ! "${actual}" =~ ^[a-f0-9]{40}$ || "${actual}" != "${EXPECTED_SOURCE_SHA}" ]]; then
             echo "::error::Checked out ${actual}, expected ${EXPECTED_SOURCE_SHA}"
             exit 1
           fi
           echo "Building exact source ${actual}"
+          echo "source_sha=${actual}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -140,6 +143,15 @@ jobs:
 
       - name: Validate production SEO output
         run: npm run validate:seo-output
+
+      - name: Write deployed site source identity
+        env:
+          SITE_SOURCE_SHA: ${{ steps.provenance.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SITE_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SITE_SOURCE_SHA"
+          printf '%s\n' "$SITE_SOURCE_SHA" > dist/site-source.txt
 
       - name: Resolve and verify release proof
         id: release
@@ -230,6 +242,25 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Verify custom domain source identity
+        env:
+          EXPECTED_SITE_SOURCE_SHA: ${{ needs.build.outputs.site_source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SITE_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          for attempt in $(seq 1 24); do
+            nonce="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}"
+            live_source="$(curl -fsSL --max-time 8 -H 'Cache-Control: no-cache' \
+              "https://thelegendarypoet.ru/site-source.txt?verify=${nonce}" || true)"
+            if [[ "$live_source" == "$EXPECTED_SITE_SOURCE_SHA" ]]; then
+              echo "Verified deployed site source $EXPECTED_SITE_SOURCE_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Custom domain did not serve site source $EXPECTED_SITE_SOURCE_SHA"
+          exit 1
 
       - name: Verify custom domain release proof
         if: needs.build.outputs.verify_brand == 'true'
