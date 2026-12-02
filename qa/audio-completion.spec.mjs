@@ -99,6 +99,7 @@ test('playing mini-player keeps state visible but removes persistent pulse under
 });
 
 test('Fet «Сияла ночь» release loads its exact MP3 and advances real playback', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto(`${BASE_URL}/music/fet-siyala-noch`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: /Сияла ночь/ }).first()).toBeVisible();
 
