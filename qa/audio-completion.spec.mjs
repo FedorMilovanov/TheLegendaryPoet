@@ -108,7 +108,10 @@ test('Fet «Сияла ночь» release loads its exact MP3 and advances real 
 
   const audioResponsePromise = page.waitForResponse((response) => {
     try {
-      return new URL(response.url()).pathname.endsWith('/audio/fet-siyala-noch.tlp-2026.mp3');
+      const request = response.request();
+      return request.method() === 'GET'
+        && [200, 206].includes(response.status())
+        && new URL(response.url()).pathname.endsWith('/audio/fet-siyala-noch.tlp-2026.mp3');
     } catch {
       return false;
     }
