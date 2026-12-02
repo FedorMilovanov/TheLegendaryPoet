@@ -83,3 +83,8 @@ The full W05 Cover attempt and a separate plain-text Speech attempt were both re
 Several V6 instrumental covers were tested as possible backing tracks. The source is 130 BPM, 4/4, C minor; generated instrumentals measured approximately 140.5–143.5 BPM and had differing section maps. They are not approved for direct overlay of the original vocal stem without substantial time-stretching and manual alignment.
 
 An official reference-audio remaster test generated unrelated English lyrics rather than preserving the source performance. It is rejected as a remake workflow. No generated take is currently accepted as a finished Borodino remake.
+
+
+## Vocal/instrumental mashup test
+
+An official V6 mashup of the existing vocal and instrumental stems was also tested. It did not preserve the source arrangement: one take was shortened and contained only a brief vocal passage; the longer take retained Russian-sounding lead and wordless choir but lost the first refrain response and reduced the three-part final refrain to one complete delivery. The interlude echo was also absent or unclear. The mashup route is therefore rejected for exact remakes. No generated take is accepted as a finished remake; the original remains the only approved full performance.
