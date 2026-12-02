@@ -177,27 +177,27 @@ try {
   }
 
   const unchanged = fakeManifest([
-    ['https://thelegendarypoet.ru/a', 'a'.repeat(64)],
-    ['https://thelegendarypoet.ru/b', 'b'.repeat(64)],
+    ['https://thelegendarypoet.ru/a/', 'a'.repeat(64)],
+    ['https://thelegendarypoet.ru/b/', 'b'.repeat(64)],
   ]);
   const unchangedDelta = computeIndexNowDelta(unchanged, structuredClone(unchanged));
   expect(unchangedDelta.mode === 'delta' && unchangedDelta.urls.length === 0, 'unchanged manifests must submit no IndexNow URLs');
 
   const previous = fakeManifest([
-    ['https://thelegendarypoet.ru/a', 'a'.repeat(64)],
-    ['https://thelegendarypoet.ru/b', 'b'.repeat(64)],
-    ['https://thelegendarypoet.ru/deleted', 'd'.repeat(64)],
+    ['https://thelegendarypoet.ru/a/', 'a'.repeat(64)],
+    ['https://thelegendarypoet.ru/b/', 'b'.repeat(64)],
+    ['https://thelegendarypoet.ru/deleted/', 'd'.repeat(64)],
   ]);
   const current = fakeManifest([
-    ['https://thelegendarypoet.ru/a', 'a'.repeat(64)],
-    ['https://thelegendarypoet.ru/b', 'c'.repeat(64)],
-    ['https://thelegendarypoet.ru/new', 'e'.repeat(64)],
+    ['https://thelegendarypoet.ru/a/', 'a'.repeat(64)],
+    ['https://thelegendarypoet.ru/b/', 'c'.repeat(64)],
+    ['https://thelegendarypoet.ru/new/', 'e'.repeat(64)],
   ]);
   const delta = computeIndexNowDelta(current, previous);
-  expect(JSON.stringify(delta.added) === JSON.stringify(['https://thelegendarypoet.ru/new']), 'IndexNow delta must identify only added URLs');
-  expect(JSON.stringify(delta.changed) === JSON.stringify(['https://thelegendarypoet.ru/b']), 'IndexNow delta must identify only changed URLs');
-  expect(JSON.stringify(delta.deleted) === JSON.stringify(['https://thelegendarypoet.ru/deleted']), 'IndexNow delta must identify removed URLs');
-  expect(delta.urls.length === 3 && !delta.urls.includes('https://thelegendarypoet.ru/a'), 'IndexNow delta must not resubmit unchanged URLs');
+  expect(JSON.stringify(delta.added) === JSON.stringify(['https://thelegendarypoet.ru/new/']), 'IndexNow delta must identify only added URLs');
+  expect(JSON.stringify(delta.changed) === JSON.stringify(['https://thelegendarypoet.ru/b/']), 'IndexNow delta must identify only changed URLs');
+  expect(JSON.stringify(delta.deleted) === JSON.stringify(['https://thelegendarypoet.ru/deleted/']), 'IndexNow delta must identify removed URLs');
+  expect(delta.urls.length === 3 && !delta.urls.includes('https://thelegendarypoet.ru/a/'), 'IndexNow delta must not resubmit unchanged URLs');
 
   const bootstrap = computeIndexNowDelta(current, null);
   expect(bootstrap.mode === 'bootstrap' && bootstrap.urls.length === current.canonicalUrls.length, 'missing previous manifest must use explicit bootstrap mode');
