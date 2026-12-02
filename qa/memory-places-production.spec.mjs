@@ -128,9 +128,11 @@ test('live production Memory Places imports, hydrates and serves every canonical
       navigationStatus = navigation?.status() ?? null;
       await page.waitForFunction((poetId) => {
         const events = window.__tlpMemoryDiagnostic?.corpusHydratedEvents || [];
-        return events.some((event) => event.poetId === poetId);
+        const section = document.querySelector('#memory-places');
+        return events.some((event) => event.poetId === poetId) &&
+          Boolean(section?.querySelector('article.memory-exhibit')) &&
+          !/Загрузка экспозиции|Не удалось загрузить экспозицию|Дополнительный раздел недоступен/.test(section?.textContent || '');
       }, exhibit.poetId, { timeout: 20_000 }).catch(() => undefined);
-      await page.waitForTimeout(100);
 
       const pageState = await page.evaluate(() => {
         const section = document.querySelector('#memory-places');
@@ -140,6 +142,8 @@ test('live production Memory Places imports, hydrates and serves every canonical
           sectionClass: section?.className || null,
           exhibitCount: section?.querySelectorAll('.memory-exhibit').length || 0,
           articleCount: section?.querySelectorAll('article').length || 0,
+          renderedPlaceIds: [...(section?.querySelectorAll('article.memory-exhibit') || [])].map((article) => article.id),
+          renderedPlaceTitles: [...(section?.querySelectorAll('article.memory-exhibit .memory-title') || [])].map((title) => title.textContent?.trim() || ''),
           fallbackVisible: /Дополнительный раздел недоступен/.test(section?.textContent || ''),
           dataFailureVisible: /Не удалось загрузить экспозицию/.test(section?.textContent || ''),
           loadingVisible: /Загрузка экспозиции/.test(section?.textContent || ''),
@@ -267,30 +271,36 @@ test('live production Memory Places imports, hydrates and serves every canonical
         }
       });
 
-      const runtimeEventsAfterProbe = await page.evaluate(() => window.__tlpMemoryDiagnostic || null);
-      await Promise.all(pendingResponseHeaders);
+      const expectedRenderedIds = exhibit.expectedPlaceIds.map((id) => 'memory-' + id);
+      const expectedRenderedTitles = exhibit.places.map((place) => place.title.trim());
+      const renderedPlaceIdsMatch = JSON.stringify(pageState.renderedPlaceIds) === JSON.stringify(expectedRenderedIds);
+      const renderedPlaceTitlesMatch = JSON.stringify(pageState.renderedPlaceTitles) === JSON.stringify(expectedRenderedTitles);
       const result = {
         poetId: exhibit.poetId,
         revision: exhibit.revision,
         navigationStatus,
         expectedPlaceCount: exhibit.placeCount,
         renderedExhibitCount: pageState.exhibitCount,
-        renderedExhibitParity: pageState.exhibitCount === exhibit.placeCount,
+        renderedExhibitParity: pageState.exhibitCount === exhibit.placeCount &&
+          pageState.articleCount === exhibit.placeCount && renderedPlaceIdsMatch && renderedPlaceTitlesMatch,
+        renderedPlaceIdsMatch,
+        renderedPlaceTitlesMatch,
+        expectedRenderedIds,
+        expectedRenderedTitles,
         hydrationEventReceived: (pageState.corpusHydratedEvents || []).some((event) => event.poetId === exhibit.poetId),
         realExhibit: pageState.exhibitCount === exhibit.placeCount &&
+          pageState.articleCount === exhibit.placeCount && renderedPlaceIdsMatch && renderedPlaceTitlesMatch &&
           (pageState.corpusHydratedEvents || []).some((event) => event.poetId === exhibit.poetId) &&
           !pageState.fallbackVisible && !pageState.dataFailureVisible && !pageState.loadingVisible,
         pageState,
         json,
         moduleProbe,
-        runtimeEventsAfterProbe,
+        runtimeEventsAfterProbe: null,
         consoleErrors,
         pageErrors,
         failedRequests,
         relevantResponses,
       };
-      results.push(result);
-
       const noAnalytics = page.getByRole('button', { name: 'Без аналитики', exact: true });
       if (await noAnalytics.isVisible().catch(() => false)) {
         await noAnalytics.click().catch(() => undefined);
@@ -312,7 +322,6 @@ test('live production Memory Places imports, hydrates and serves every canonical
             style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0',
         };
       }).catch(() => ({ visibleInViewport: false }));
-      const resultIndex = results.findIndex((result) => result.poetId === exhibit.poetId);
       const galleryInteraction = { opened: false, closed: false, error: null };
       const photoTrigger = page.locator('#memory-places .memory-photo-trigger').first();
       try {
@@ -330,18 +339,22 @@ test('live production Memory Places imports, hydrates and serves every canonical
       } catch (error) {
         galleryInteraction.error = String(error);
       }
-      if (resultIndex >= 0) {
-        results[resultIndex].sectionVisibility = sectionVisibility;
-        results[resultIndex].realExhibit = results[resultIndex].realExhibit && sectionVisibility.visibleInViewport;
-        results[resultIndex].galleryInteraction = galleryInteraction;
-      }
+      result.sectionVisibility = sectionVisibility;
+      result.realExhibit = result.realExhibit && sectionVisibility.visibleInViewport;
+      result.galleryInteraction = galleryInteraction;
       if (['mikhail-lermontov', 'sergei-yesenin'].includes(exhibit.poetId)) {
         await page.screenshot({
           path: 'qa-artifacts/museum-production/' + exhibit.poetId + '.png',
           fullPage: false,
         }).catch(() => undefined);
       }
+      // Include errors and responses produced by actual gallery interaction,
+      // not merely those collected before the user journey.
+      result.runtimeEventsAfterProbe = await page.evaluate(() => window.__tlpMemoryDiagnostic || null);
+      await Promise.all(pendingResponseHeaders);
+      results.push(result);
     } catch (error) {
+      await Promise.allSettled(pendingResponseHeaders);
       results.push({
         poetId: exhibit.poetId,
         revision: exhibit.revision,
@@ -419,6 +432,8 @@ test('live production Memory Places imports, hydrates and serves every canonical
     jsonSuccessCount: results.filter((result) => result.json?.ok).length,
     hydrationEventCount: results.filter((result) => result.hydrationEventReceived).length,
     renderedExhibitParityCount: results.filter((result) => result.renderedExhibitParity).length,
+    renderedPlaceIdParityCount: results.filter((result) => result.renderedPlaceIdsMatch).length,
+    renderedPlaceTitleParityCount: results.filter((result) => result.renderedPlaceTitlesMatch).length,
     placeIdParityCount: results.filter((result) => result.json?.placeIdsMatch).length,
     photoRecordParityCount: results.filter((result) => result.json?.photoRecordsMatch).length,
     photoPathParityCount: results.filter((result) => result.json?.expectedPathSetMatch).length,
@@ -445,6 +460,8 @@ test('live production Memory Places imports, hydrates and serves every canonical
     jsonSuccessCount: report.jsonSuccessCount,
     hydrationEventCount: report.hydrationEventCount,
     renderedExhibitParityCount: report.renderedExhibitParityCount,
+    renderedPlaceIdParityCount: report.renderedPlaceIdParityCount,
+    renderedPlaceTitleParityCount: report.renderedPlaceTitleParityCount,
     placeIdParityCount: report.placeIdParityCount,
     photoRecordParityCount: report.photoRecordParityCount,
     photoPathParityCount: report.photoPathParityCount,
@@ -475,6 +492,8 @@ test('live production Memory Places imports, hydrates and serves every canonical
     failedImages: imageResults.filter((result) => !result.ok),
   }));
 
+  expect(report.authorCount, 'the report must contain one result per canonical author').toBe(16);
+  expect(results.map((result) => result.poetId), 'author results must be unique and retain canonical order').toEqual(exhibits.map((exhibit) => exhibit.poetId));
   expect(report.navigationSuccessCount, 'every canonical author route must return HTTP 200').toBe(16);
   expect(report.realExhibitCount, 'every public author page must render its real Memory Places exhibit; see museum-production/report.json').toBe(16);
   expect(report.loadingStateCount, 'no museum page may remain in loading or data-error state').toBe(0);
@@ -485,7 +504,9 @@ test('live production Memory Places imports, hydrates and serves every canonical
   expect(report.moduleImportSuccessCount, 'the deployed MemoryPlaces JavaScript module must import on every author route').toBe(16);
   expect(report.jsonSuccessCount, 'all 16 revisioned museum JSON endpoints must match canonical content').toBe(16);
   expect(report.hydrationEventCount, 'every author page must dispatch its real corpus-hydrated event').toBe(16);
-  expect(report.renderedExhibitParityCount, 'every author page must render the exact canonical exhibit count').toBe(16);
+  expect(report.renderedExhibitParityCount, 'every author page must render the exact canonical exhibits').toBe(16);
+  expect(report.renderedPlaceIdParityCount, 'rendered exhibit IDs and order must match the canonical inventory').toBe(16);
+  expect(report.renderedPlaceTitleParityCount, 'rendered exhibit titles and order must match canonical content').toBe(16);
   expect(report.placeIdParityCount, 'production JSON place IDs and order must match the canonical inventory').toBe(16);
   expect(report.photoRecordParityCount, 'production photo records and per-place ordering must match canonical metadata').toBe(16);
   expect(report.photoPathParityCount, 'production photo and preview paths must match the canonical path set').toBe(16);
