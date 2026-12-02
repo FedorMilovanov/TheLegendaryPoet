@@ -52,6 +52,7 @@ h1, h2, h3, .editorial-title {
 :root {
   --tlp-header-row-height: 5rem;
   --tlp-header-height: calc(var(--tlp-header-row-height) + 1px);
+  --essay-toc-top: calc(var(--tlp-header-height) + 0.5rem);
 }
 
 /* Header responsive helpers (pure CSS - no Tailwind display conflicts) */
@@ -556,7 +557,6 @@ html.theme-light .tlp-consent-shadow {
 /* Mobile chapter disclosure: one sticky owner inside the essay grid.
    The measured header inset is shared with anchor navigation. */
 .section-chip {
-  --essay-toc-top: calc(var(--tlp-header-height) + 0.5rem);
   position: sticky;
   top: var(--essay-toc-top);
   align-self: start;
@@ -575,8 +575,13 @@ html.theme-light .tlp-consent-shadow {
   pointer-events: auto;
   transition: top 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
-html.chrome-hidden .section-chip {
+html.chrome-hidden {
   --essay-toc-top: calc(0.5rem + env(safe-area-inset-top));
+}
+@media (max-width: 1023px) {
+  [data-essay-toc-grid] article h2[id] {
+    scroll-margin-top: calc(var(--essay-toc-top) + 3.25rem);
+  }
 }
 .section-chip-btn {
   display: flex;

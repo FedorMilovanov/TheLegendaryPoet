@@ -41,6 +41,7 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
   const go = (event: MouseEvent<HTMLAnchorElement>, anchor: string) => {
     // Preserve native modified-click behavior (open in a new tab/window).
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    window.dispatchEvent(new Event('tlp-anchor-navigation'));
     popRef.current?.hidePopover?.();
     const hash = "#" + encodeURIComponent(anchor);
     const focusAndAlign = () => {

@@ -405,6 +405,8 @@ test('essay TOC keeps a measured desktop gutter without narrowing the reading co
   await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya', { waitUntil: 'domcontentloaded' });
   const nav = page.locator('aside .reader-sticky-panel nav[aria-label="Разделы статьи"]');
   await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link').first()).toBeVisible();
+  await expect(page.locator('#main-content article p').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const measurements = [];
   for (const width of [1024, 1280, 1440, 1920]) {
@@ -423,6 +425,7 @@ test('essay TOC keeps a measured desktop gutter without narrowing the reading co
         actualGap: articleBox.left - navBox.right,
         tocWidth: navBox.width,
         articleWidth: articleBox.width,
+        articleTextWidth: article.querySelector('p')?.getBoundingClientRect().width ?? 0,
         tocRight: navBox.right,
         articleLeft: articleBox.left,
         articleRight: articleBox.right,
@@ -432,12 +435,25 @@ test('essay TOC keeps a measured desktop gutter without narrowing the reading co
     });
     expect(geometry.actualGap).toBeGreaterThanOrEqual(width >= 1280 ? 80 : 64);
     expect(geometry.articleWidth).toBeGreaterThanOrEqual(660);
+    expect(geometry.articleTextWidth).toBeGreaterThanOrEqual(420);
     expect(geometry.tocWidth).toBeGreaterThanOrEqual(200);
     expect(geometry.tocRight).toBeLessThan(geometry.articleLeft);
     expect(geometry.articleRight).toBeLessThanOrEqual(geometry.gridRight + 1);
     expect(geometry.horizontalOverflow).toBeLessThanOrEqual(2);
     measurements.push(geometry);
     if (width === 1440) {
+      await page.evaluate(() => {
+        const grid = document.querySelector('[data-essay-toc-grid]');
+        if (grid) window.scrollTo({ top: grid.getBoundingClientRect().top + scrollY - 112, behavior: 'instant' });
+      });
+      await expect.poll(() => page.locator('#main-content article p').first().evaluate(element => {
+        const article = element.closest('article');
+        let opacity = 1;
+        for (let node = element; node && node !== article; node = node.parentElement) {
+          opacity = Math.min(opacity, Number.parseFloat(getComputedStyle(node).opacity));
+        }
+        return opacity;
+      })).toBeGreaterThan(0.98);
       await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-toc-gutter-1440.png'), fullPage: false });
     }
   }
@@ -506,12 +522,14 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
   await row.click();
   await expect(panel).toBeHidden();
   await expect(page.locator(`[id="${targetId}"]`)).toBeFocused();
+  await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
   await expect.poll(() => page.evaluate(() => {
     const id = decodeURIComponent(location.hash.slice(1)), target = document.getElementById(id);
     const chip = document.querySelector('.section-chip').getBoundingClientRect();
     const header = document.querySelector('.site-header').getBoundingClientRect();
-    return !!target && target.getBoundingClientRect().top >= Math.max(chip.bottom, header.bottom) - 1
-      && target.getBoundingClientRect().top < innerHeight;
+    const top = target?.getBoundingClientRect().top ?? Number.NaN;
+    const clearance = top - Math.max(chip.bottom, header.bottom);
+    return !!target && clearance >= 6 && clearance <= 16 && top < innerHeight;
   })).toBe(true);
   const final = await witness();
   await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-hash.png'), fullPage:false});
@@ -554,4 +572,87 @@ test('essay TOC reflows tablet to desktop without losing active chapter or inner
     const a=row.getBoundingClientRect(), b=node.getBoundingClientRect();
     return a.top>=b.top-1 && a.bottom<=b.bottom+1 && b.top>=0 && b.bottom<=innerHeight+1;
   })).toBe(true);
+});
+
+test('essay TOC anchor clearance follows visible and hidden reading chrome', async ({ page }, testInfo) => {
+  test.skip(!['android-pixel7', 'iphone-safari'].includes(testInfo.project.name), 'mobile anchor clearance');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 659 });
+  await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya', { waitUntil: 'domcontentloaded' });
+  const button = page.getByRole('button', { name: 'Оглавление статьи' });
+  const panel = page.locator('#essay-toc-popover');
+  await expect(button).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const links = page.locator('aside .reader-sticky-panel nav a');
+  const firstHref = await links.first().getAttribute('href');
+  const lastHref = await links.last().getAttribute('href');
+  expect(firstHref).toBeTruthy();
+  expect(lastHref).toBeTruthy();
+  await page.evaluate(hash => {
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!target) throw new Error('Missing first TOC target ' + hash);
+    window.scrollTo({ top: target.getBoundingClientRect().top + scrollY - 180, behavior: 'instant' });
+  }, firstHref);
+  await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
+
+  const measure = () => page.evaluate(() => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const target = document.getElementById(id);
+    const chip = document.querySelector('.section-chip').getBoundingClientRect();
+    const header = document.querySelector('.site-header').getBoundingClientRect();
+    const targetTop = target?.getBoundingClientRect().top ?? Number.NaN;
+    return {
+      hidden: document.documentElement.classList.contains('chrome-hidden'),
+      targetTop,
+      chipBottom: chip.bottom,
+      headerBottom: header.bottom,
+      clearance: targetTop - Math.max(chip.bottom, header.bottom),
+    };
+  });
+  const assertTightClearance = async (hidden) => {
+    await expect.poll(async () => (await measure()).hidden).toBe(hidden);
+    await expect.poll(async () => (await measure()).clearance).toBeGreaterThanOrEqual(6);
+    await expect.poll(async () => (await measure()).clearance).toBeLessThanOrEqual(16);
+  };
+
+  // A chapter selection is deliberate navigation: reveal the chrome and keep
+  // it visible throughout the programmatic anchor scroll, regardless of direction.
+  await button.click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole('link').last().click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(lastHref);
+  await assertTightClearance(false);
+
+  await button.click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole('link').first().click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(firstHref);
+  await assertTightClearance(false);
+  // Android's touch profile provides a scroll-capable gesture here. The iPhone
+  // WebKit profile still certifies both anchor paths and exact clearance below;
+  // its emulated touch/keyboard scroll is not a reliable native swipe witness.
+  if (testInfo.project.name === 'android-pixel7') {
+    await page.touchscreen.tap(350, 300);
+    await page.evaluate(() => window.scrollBy({ top: 360, behavior: 'instant' }));
+    await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
+  }
+
+  // Direct hash entry uses a fresh document, so BrowserRouter and SmoothScroll
+  // exercise their real initial-location path rather than a same-document hashchange.
+  const directPage = await page.context().newPage();
+  await directPage.setViewportSize({ width: 390, height: 659 });
+  await directPage.emulateMedia({ reducedMotion: 'reduce' });
+  await directPage.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya' + lastHref, { waitUntil: 'domcontentloaded' });
+  await expect(directPage.locator('.section-chip-btn')).toBeVisible();
+  await expect.poll(() => directPage.evaluate(() => Boolean(document.getElementById(decodeURIComponent(location.hash.slice(1)))))).toBe(true);
+  await expect(directPage.locator('html')).not.toHaveClass(/chrome-hidden/);
+  const directClearance = () => directPage.evaluate(() => {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const chip = document.querySelector('.section-chip').getBoundingClientRect();
+    const header = document.querySelector('.site-header').getBoundingClientRect();
+    return (target?.getBoundingClientRect().top ?? Number.NaN) - Math.max(chip.bottom, header.bottom);
+  });
+  await expect.poll(directClearance).toBeGreaterThanOrEqual(6);
+  await expect.poll(directClearance).toBeLessThanOrEqual(16);
+  await directPage.close();
 });

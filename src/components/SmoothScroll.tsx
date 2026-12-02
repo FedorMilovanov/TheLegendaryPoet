@@ -131,6 +131,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     };
 
     const scrollToHashTarget = (target: HTMLElement) => {
+      window.dispatchEvent(new Event('tlp-anchor-navigation'));
       const top = target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target);
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;

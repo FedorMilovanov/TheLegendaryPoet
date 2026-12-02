@@ -41,9 +41,12 @@ export function anchorScrollOffset(target: HTMLElement) {
   const grid = target.closest('[data-essay-toc-grid]');
   const chip = grid?.querySelector<HTMLElement>('.section-chip');
   if (!chip?.offsetHeight) return FIXED_HEADER_OFFSET;
-  const headerHeight = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 80;
-  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  return Math.max(FIXED_HEADER_OFFSET, Math.ceil(headerHeight + chip.offsetHeight + rootFontSize));
+  // The target's computed scroll margin is the single CSS-owned clearance
+  // contract for native fragment navigation and our programmatic hash owner.
+  // Unlike the chip's animated top, scroll-margin-top changes immediately
+  // when reading chrome is revealed or tucked away.
+  const offset = Number.parseFloat(getComputedStyle(target).scrollMarginTop);
+  return Number.isFinite(offset) ? offset : FIXED_HEADER_OFFSET;
 }
 
 export function scrollToId(id: string) {
