@@ -11,7 +11,7 @@
 - одно основное движение и максимум одно вторичное;
 - движение камеры;
 - неизменные личность, костюм, реквизит, монстр и фон;
-- ограничения: нет новых людей, предметов, текста и морфинга лиц.
+- ограничения: нет новых людей/предметов, незапрошенных надписей/логотипов и морфинга лиц; существующие и прямо заказанные элементы сохраняются.
 
 Если аудио ещё не выбрано, не выдумывай таймкоды и не утверждай синхронизацию с песней.
 
@@ -49,9 +49,10 @@
 ## 4. Шаблон motion-промта
 
 ```text
-Use the supplied ACCEPTED 16:9 still as the exact first-frame visual reference.
+Use the supplied ACCEPTED still as the exact first-frame visual reference.
+Preserve its exact project aspect ratio and orientation; do not crop, stretch or letterbox.
 Preserve the same person/creature identity, facial proportions, hairstyle, costume,
-props, weapon count, environment, lighting, colour and physical materials.
+props and their count, environment, lighting, colour and physical materials.
 
 SHOT PURPOSE: [story beat and place in the sequence].
 DURATION: [only if set by the project/tool].
@@ -62,8 +63,11 @@ END STATE: [what is true in the final frame].
 
 Motion must have physical weight and consistent direction. Do not redesign the face,
 change age, add fingers/claws, melt props, morph weapons, introduce people/creatures,
-change the location or add text/logos. No rubbery roots, plastic skin or unrequested
-camera shake. Preserve 16:9 without letterboxing.
+change the location or add unrequested people, props, text, logos or particles. Preserve
+existing and explicitly requested wording/branding; do not redraw or alter its spelling.
+If exact lettering cannot remain stable in motion, keep it as a separate static overlay.
+No rubbery roots, plastic skin or unrequested camera shake. Preserve the accepted still's
+exact project aspect ratio without letterboxing.
 ```
 
 ## 5. Правила движения по типам
@@ -122,6 +126,25 @@ camera shake. Preserve 16:9 without letterboxing.
 На музыкальном акценте выбирай выразительное действие или склейку, а не постоянную
 тряску, стробоскоп или универсальный зум.
 
+### Музыкальные инструменты и физический контакт
+
+Для шота исполнения сохраняй тот же инструмент/установку, число и расположение
+видимых компонентов, масштаб относительно музыканта и точку опоры. Движение должно
+показывать реальное действие, а не случайное размахивание рядом с инструментом.
+Не добавляй новых музыкантов, палочек, барабанов, тарелок, стоек, клавиш, кабелей
+или надписей, если их нет в принятом кадре/брифе.
+
+Для барабанщика: палочки остаются в руках, хват и запястья не ломаются, удар
+заканчивается на заданной мембране/тарелке; палочка не проходит сквозь пластик,
+не размножается и не превращается в другой предмет. Мембрана, тарелки, стойки
+и педали сохраняют форму и положение. Не создавать пыль, песок, искры или
+частицы от каждого удара; чистая мембрана остаётся чистой, если эффект не заказан.
+
+Для любого инструмента проверяй контакт рук с клавишами/струнами/клапанами/
+рукоятками, соответствие движения звучащему действию и отсутствие лишних
+пальцев/конечностей. Не менять музыкальную установку ради движения камеры.
+Камера может двигаться только в пределах географии и масштаба принятого кадра.
+
 Перед полной сборкой сложного клипа покажи репрезентативный короткий фрагмент
 с музыкой и реальными эффектами. Не выдавай панорамирование плоской фотографии,
 движение двух независимых картинок или статичный HTML за нейросетевое оживление,
@@ -136,7 +159,9 @@ camera shake. Preserve 16:9 without letterboxing.
 - [ ] Первый кадр соответствует accepted still.
 - [ ] Лицо и силуэт не плывут; реквизит не меняет форму и количество.
 - [ ] Движение имеет начало, развитие и конец, без случайного зацикливания.
-- [ ] Сохранены 16:9, свет, география и стадия трансформации.
+- [ ] Сохранены точное соотношение сторон и ориентация проекта, свет, география и стадия трансформации; полос и незапрошенного crop нет.
+- [ ] Инструменты, руки, хват, количество предметов и физические точки контакта не дрейфуют.
+- [ ] Нет незапрошенных надписей, пыли, песка, зерна, частиц и декоративных эффектов.
 - [ ] Длительность и таймкоды сверены с реальным аудио, если оно используется.
 - [ ] Видеофайл фактически существует и просмотрен перед статусом `approved`.
 
