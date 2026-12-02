@@ -193,31 +193,63 @@ test.describe('poets result status accessibility', () => {
         await expect(picker).toHaveAttribute('data-reading-visible', 'true');
         await expect(trigger).toBeHidden();
 
-        const geometry = await prose.evaluate(node => {
+        // Put the prose in the exact viewport band occupied by the fixed
+        // shortcut. Its hidden element still has a layout rect, so this
+        // independently proves that the two boxes would overlap if painted.
+        await prose.evaluate(node => {
           const trigger = document.querySelector('[data-poem-picker] summary');
+          if (!trigger) throw new Error('Poem picker summary is missing');
+          const triggerRect = trigger.getBoundingClientRect();
+          const proseRect = node.getBoundingClientRect();
+          const delta = proseRect.top + proseRect.height / 2
+            - (triggerRect.top + triggerRect.height / 2);
+          const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+          const targetScroll = Math.min(maxScroll, Math.max(0, scrollY + delta));
+          window.scrollTo({ top: targetScroll, behavior: 'instant' });
+        });
+
+        const geometry = await prose.evaluate(node => {
+          const picker = document.querySelector('[data-poem-picker]');
+          const trigger = picker?.querySelector('summary');
           const a = trigger?.getBoundingClientRect();
           const b = node.getBoundingClientRect();
-          const visibility = trigger ? getComputedStyle(trigger).visibility : 'missing';
-          const intersects = Boolean(a && a.width > 0 && a.height > 0
+          const pickerStyle = picker ? getComputedStyle(picker) : null;
+          const triggerStyle = trigger ? getComputedStyle(trigger) : null;
+          const rectanglesIntersect = Boolean(a && a.width > 0 && a.height > 0
             && a.left < b.right && a.right > b.left
             && a.top < b.bottom && a.bottom > b.top);
           return {
-            triggerVisibility: visibility,
+            pickerVisibility: pickerStyle?.visibility ?? 'missing',
+            triggerVisibility: triggerStyle?.visibility ?? 'missing',
+            rectanglesIntersect,
             textInViewport: b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight,
-            paintedOverlap: visibility !== 'hidden' && intersects,
             triggerRect: a ? { top: a.top, bottom: a.bottom, left: a.left, right: a.right } : null,
             textRect: { top: b.top, bottom: b.bottom, left: b.left, right: b.right },
           };
         });
+        await expect(picker).toHaveAttribute('data-reading-visible', 'true');
         expect(geometry.textInViewport, JSON.stringify(geometry)).toBe(true);
+        expect(geometry.rectanglesIntersect, JSON.stringify(geometry)).toBe(true);
+        expect(geometry.pickerVisibility, JSON.stringify(geometry)).toBe('hidden');
         expect(geometry.triggerVisibility, JSON.stringify(geometry)).toBe('hidden');
-        expect(geometry.paintedOverlap, JSON.stringify(geometry)).toBe(false);
       }
 
-      // Once the reader leaves the exhibit, the shortcut returns in biography.
+      // Leaving the exhibit restores the shortcut in biography.
       await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
       await expect(picker).toHaveAttribute('data-reading-visible', 'false');
       await expect(trigger).toBeVisible();
+
+      // A reader who deliberately opened the menu before scrolling keeps an
+      // operable control; the closed-menu yield rule must not hide an open menu.
+      await trigger.click();
+      await expect(picker).toHaveAttribute('open', '');
+      const lead = memoryPlaces.locator('.memory-lead').first();
+      await lead.scrollIntoViewIfNeeded();
+      await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+      await expect(picker).toHaveAttribute('open', '');
+      await expect(trigger).toBeVisible();
+      await expect(picker.locator('.poet-poem-picker-menu')).toBeVisible();
+      await expect(picker.locator('.poet-poem-picker-menu a').first()).toBeVisible();
     }
   });
 
