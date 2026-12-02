@@ -10,6 +10,10 @@ function assertManifest(manifest, label) {
     }
     const url = new URL(record.url);
     if (url.origin !== manifest.site) throw new Error(`IndexNow: ${label} URL outside manifest site: ${record.url}`);
+    if (url.protocol !== 'https:' || record.url !== url.origin + url.pathname ||
+        !/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)*$/.test(url.pathname)) {
+      throw new Error(`IndexNow: noncanonical ${label} URL: ${record.url}`);
+    }
     if (seen.has(record.url)) throw new Error(`IndexNow: duplicate ${label} URL: ${record.url}`);
     seen.add(record.url);
   }

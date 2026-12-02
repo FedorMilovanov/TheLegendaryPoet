@@ -57,11 +57,11 @@ function fakeManifest(records) {
 }
 
 try {
-  const poemFixtures = spawnSync(process.execPath, ['--test', 'scripts/tests/poem-discovery.test.mjs', 'scripts/tests/poem-output.test.mjs'], {
+  const poemFixtures = spawnSync(process.execPath, ['--test', 'scripts/tests/poem-discovery.test.mjs', 'scripts/tests/poem-output.test.mjs', 'scripts/tests/indexnow-canonical.test.mjs'], {
     cwd: root, encoding: 'utf8',
   });
   if (poemFixtures.status !== 0) {
-    throw new Error('Poem discovery contract fixtures failed:\n' + [poemFixtures.stdout, poemFixtures.stderr].filter(Boolean).join('\n'));
+    throw new Error('Discovery contract fixtures failed:\n' + [poemFixtures.stdout, poemFixtures.stderr].filter(Boolean).join('\n'));
   }
   console.log(poemFixtures.stdout.trim());
   const readingFixtures = spawnSync(process.execPath, ['--import', 'tsx', '--test', 'scripts/tests/poem-reading-page.test.tsx'], {
