@@ -65,7 +65,10 @@ Motion must have physical weight and consistent direction. Do not redesign the f
 change age, add fingers/claws, melt props, morph weapons, introduce people/creatures,
 change the location or add unrequested people, props, text, logos or particles. Preserve
 existing and explicitly requested wording/branding; do not redraw or alter its spelling.
-If exact lettering cannot remain stable in motion, keep it as a separate static overlay.
+If exact lettering cannot remain stable in motion, use only a surface-locked, perspective-
+tracked overlay that follows the object's plane/curvature, camera movement, lighting and
+occlusion. Never use screen-fixed text that floats over the object. If tracking/compositing
+is unavailable, report the limitation and keep the shot on HOLD rather than claiming success.
 No rubbery roots, plastic skin or unrequested camera shake. Preserve the accepted still's
 exact project aspect ratio without letterboxing.
 ```
