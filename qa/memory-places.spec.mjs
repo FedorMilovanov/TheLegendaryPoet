@@ -329,7 +329,10 @@ test('cutout reveals its documentary original and falls back without a second ga
   expect(framed.height).toBeLessThanOrEqual(481);
   expect(framed.scrollLeft).toBe(0);
   expect(framed.scrollTop).toBe(0);
-  const sample = locator => locator.evaluate(node => {
+  const sample = locator => locator.evaluate(async node => {
+    // The app's loaded state guarantees a native source, not that Safari has
+    // completed decoding its WebP alpha plane before canvas pixel inspection.
+    await node.decode();
     const canvas = document.createElement('canvas');
     canvas.width = node.naturalWidth; canvas.height = node.naturalHeight;
     const ctx = canvas.getContext('2d'); ctx.drawImage(node, 0, 0);
