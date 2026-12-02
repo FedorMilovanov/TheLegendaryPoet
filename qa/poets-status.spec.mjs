@@ -41,6 +41,31 @@ const BLOK_POEM_IDS = ['blok-1', 'blok-2', 'blok-3', 'blok-4', 'blok-5', 'blok-6
 const BLOK_LAST_ANCHOR = '#poem-' + BLOK_POEM_IDS.at(-1);
 
 test.describe('poets result status accessibility', () => {
+  test.afterEach(async ({ page }, testInfo) => {
+    if (testInfo.status === testInfo.expectedStatus || page.isClosed()) return;
+    const evidence = await page.evaluate(() => {
+      const picker = document.querySelector('[data-poem-picker]');
+      const read = node => {
+        if (!node) return null;
+        const r = node.getBoundingClientRect(), style = getComputedStyle(node);
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+          visibility: style.visibility, display: style.display, opacity: style.opacity };
+      };
+      const target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
+      return { url: location.href, scrollY, width: innerWidth, height: innerHeight,
+        active: document.activeElement?.outerHTML.slice(0, 240),
+        picker: { open: picker?.open, hero: picker?.dataset.heroVisible,
+          index: picker?.dataset.indexVisible, reading: picker?.dataset.readingVisible,
+          trigger: read(picker?.querySelector('summary')), menu: read(picker?.querySelector('nav')) },
+        target: read(target), dock: read(document.querySelector('.mobile-dock')),
+        header: read(document.querySelector('.site-header')), scrollTop: read(document.querySelector('.scroll-top-btn')) };
+    }).catch(error => ({ unavailable: String(error) }));
+    const body = JSON.stringify({ test: testInfo.title, project: testInfo.project.name,
+      retry: testInfo.retry, evidence }, null, 2);
+    console.log('POET_PICKER_FAILURE_GEOMETRY', body);
+    await testInfo.attach('picker-failure-geometry', { body, contentType: 'application/json' });
+  });
+
   // The hero shortcut remains available through the biography, then yields to
   // the canonical inline index and poem text so it cannot cover verse lines.
   for (const [poetId, total] of [['alexander-pushkin', 10], ['alexander-blok', BLOK_POEM_IDS.length]]) {
@@ -56,6 +81,10 @@ test.describe('poets result status accessibility', () => {
         const sheet = picker.locator('nav.poet-poem-picker-menu');
         await expect(sheet).toBeHidden();
         expect(await sheet.boundingBox()).toBeNull();
+        const position = await trigger.boundingBox();
+        expect(position, 'Hero shortcut must have visible geometry').not.toBeNull();
+        expect(position.y).toBeGreaterThanOrEqual(0);
+        expect(position.y + position.height).toBeLessThanOrEqual(901);
         if (width === 390) {
           await expect(picker).toHaveAttribute('data-hero-visible', 'true');
           const clearHero = await page.evaluate(() => {
@@ -88,6 +117,11 @@ test.describe('poets result status accessibility', () => {
         await expect(page).toHaveURL(new RegExp(hash + '$'));
         await expect(picker).not.toHaveAttribute('open', '');
         await expect(page.locator(hash)).toBeVisible();
+        if (width === 390) await expect(picker).toHaveAttribute('data-hero-visible', 'false');
+        await expect.poll(() => page.locator(hash).evaluate(node => {
+          const { top } = node.getBoundingClientRect();
+          return top >= 0 && top < 300;
+        }), { message: 'Chosen poem must land in the actual reading viewport' }).toBe(true);
         await expect(picker).toHaveAttribute('data-reading-visible', 'true');
         await expect(trigger).toBeHidden();
 
@@ -310,6 +344,25 @@ test.describe('poets result status accessibility', () => {
       const scrollTop = page.locator('.scroll-top-btn');
       const lastPoem = page.locator('.luxury-card[id^="poem-"]').last();
       await expect(page.locator('.luxury-card[id^="poem-"]')).toHaveCount(10);
+      // The biography is now the shared-controls surface, not the poem text.
+      await page.locator('.poet-bio-intro').evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+      await expect(trigger).toBeVisible();
+      await expect(scrollTop).toBeVisible();
+      await expect.poll(() => page.evaluate(() => {
+        const a = document.querySelector('[data-poem-picker] summary')?.getBoundingClientRect();
+        const b = document.querySelector('.scroll-top-btn')?.getBoundingClientRect();
+        return Boolean(a && b && a.top < b.bottom && a.bottom > b.top && b.left - a.right >= 8);
+      }), { message: 'Both biography controls must remain reachable with an 8px gap' }).toBe(true);
+      await trigger.click();
+      await expect(picker).toHaveAttribute('open', '');
+      await expect(picker.locator('nav')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(picker).not.toHaveAttribute('open', '');
+      await expect(trigger).toBeFocused();
+      // Move focus into the real reading target before scrolling; an intentionally
+      // focused shortcut is required to remain visible by the accessibility test.
+      await page.locator('.poet-contents-jump[href="#poem-contents"]').focus();
       await lastPoem.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await expect(picker).toHaveAttribute('data-reading-visible', 'true');
       await expect(trigger).toBeHidden();
