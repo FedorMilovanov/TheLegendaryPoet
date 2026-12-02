@@ -37,6 +37,28 @@ async function assertReachableBeyondDock(entry) {
   }, { message: 'Contents entry must be visible and unobscured by the mobile dock' }).toBe(true);
 }
 
+// The closed shortcut yields to the reading surface. Exercise that real state
+// before returning to the biography, where its non-hero geometry is relevant.
+async function preparePickerPhase(page, picker, phase) {
+  const trigger = picker.locator('summary');
+  if (phase === 'scrolled') {
+    const firstPoem = page.locator('.luxury-card[id^="poem-"]').first();
+    await expect(firstPoem).toBeAttached();
+    await firstPoem.scrollIntoViewIfNeeded();
+    await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+    await expect(trigger).toBeHidden();
+    await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+    await expect.poll(() => page.locator('.poet-hero-surface').evaluate(
+      hero => hero.getBoundingClientRect().bottom,
+    )).toBeLessThan(0);
+    await expect(picker).toHaveAttribute('data-hero-visible', 'false');
+  } else {
+    await expect(picker).toHaveAttribute('data-hero-visible', 'true');
+  }
+  await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+  await expect(trigger).toBeVisible();
+}
+
 const BLOK_POEM_IDS = ['blok-1', 'blok-2', 'blok-3', 'blok-4', 'blok-5', 'blok-6', 'blok-7', 'blok-9', 'blok-10', 'blok-11', 'blok-8', 'blok-12', 'blok-13', 'blok-14', 'blok-15', 'blok-16', 'blok-17', 'blok-18', 'blok-19', 'blok-20', 'blok-21'];
 const BLOK_LAST_ANCHOR = '#poem-' + BLOK_POEM_IDS.at(-1);
 
@@ -439,14 +461,7 @@ test.describe('poets result status accessibility', () => {
         await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
         const picker = page.locator('[data-poem-picker]');
         const trigger = picker.locator('summary');
-        await expect(trigger).toBeVisible();
-        if (phase === 'scrolled') {
-          await page.locator('.luxury-card[id^="poem-"]').first().scrollIntoViewIfNeeded();
-          await expect.poll(() => page.locator('.poet-hero-surface').evaluate(
-            (hero) => hero.getBoundingClientRect().bottom,
-          )).toBeLessThan(0);
-          await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-        }
+        await preparePickerPhase(page, picker, phase);
         const closed = await page.evaluate(() => {
           const button = document.querySelector('[data-poem-picker] summary')?.getBoundingClientRect();
           const header = document.querySelector('.site-header')?.getBoundingClientRect();
@@ -493,13 +508,7 @@ test.describe('poets result status accessibility', () => {
       await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
       await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
       const picker = page.locator('[data-poem-picker]');
-      if (phase === 'scrolled') {
-        await page.locator('.luxury-card[id^="poem-"]').first().scrollIntoViewIfNeeded();
-        await expect.poll(() => page.locator('.poet-hero-surface').evaluate(
-          (hero) => hero.getBoundingClientRect().bottom,
-        )).toBeLessThan(0);
-        await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-      }
+      await preparePickerPhase(page, picker, phase);
       await picker.locator('summary').click();
       await expect(picker).toHaveAttribute('open', '');
       await page.setViewportSize({ width: 568, height: 320 });
@@ -530,10 +539,10 @@ test.describe('poets result status accessibility', () => {
   // reader journey, rather than interrupting a previous long hash scroll.
   for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 667 }]) {
     for (const scale of [1.5, 2]) {
-      test('resized poem picker ' + viewport.width + 'px at ' + scale * 100 + '% text', async ({ page }, testInfo) => {
-        test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name),
-          'Text-resize geometry belongs to Chromium and Safari');
-        for (const phase of ['hero', 'scrolled']) {
+      for (const phase of ['hero', 'scrolled']) {
+        test('resized poem picker ' + viewport.width + 'px at ' + scale * 100 + '% text: ' + phase, async ({ page }, testInfo) => {
+          test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name),
+            'Text-resize geometry belongs to Chromium and Safari');
           await page.setViewportSize(viewport);
           await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
           await page.evaluate((value) => {
@@ -542,18 +551,7 @@ test.describe('poets result status accessibility', () => {
           }, scale);
           const picker = page.locator('[data-poem-picker]');
           const trigger = picker.locator('summary');
-          await expect(trigger).toBeVisible();
-          if (phase === 'scrolled') {
-            // The full poem corpus loads asynchronously and changes document height.
-            // Scroll to a real reading card rather than assuming 4000px clears the hero.
-            const firstPoem = page.locator('.luxury-card[id^="poem-"]').first();
-            await expect(firstPoem).toBeAttached();
-            await firstPoem.scrollIntoViewIfNeeded();
-            await expect.poll(() => page.locator('.poet-hero-surface').evaluate(
-              (hero) => hero.getBoundingClientRect().bottom,
-            )).toBeLessThan(0);
-            await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-          }
+          await preparePickerPhase(page, picker, phase);
           await trigger.click();
           const nav = picker.getByRole('navigation', { name: 'Быстрый выбор стихотворения' });
           await expect(nav).toBeVisible();
@@ -613,8 +611,8 @@ test.describe('poets result status accessibility', () => {
             await testInfo.attach('resized-picker-' + phase, { path, contentType: 'application/json' });
             throw error;
           }
-        }
-      });
+        });
+      }
     }
   }
 
