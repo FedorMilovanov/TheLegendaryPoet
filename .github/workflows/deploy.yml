@@ -251,11 +251,12 @@ jobs:
           [[ "$EXPECTED_SITE_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           for attempt in $(seq 1 24); do
             nonce="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}"
-            live_source="$(curl -fsSL --max-time 8 -H 'Cache-Control: no-cache' \
-              "https://thelegendarypoet.ru/site-source.txt?verify=${nonce}" || true)"
-            if [[ "$live_source" == "$EXPECTED_SITE_SOURCE_SHA" ]]; then
-              echo "Verified deployed site source $EXPECTED_SITE_SOURCE_SHA"
-              exit 0
+            if live_source="$(curl -fsSL --max-time 8 -H 'Cache-Control: no-cache' \
+              "https://thelegendarypoet.ru/site-source.txt?verify=${nonce}")"; then
+              if [[ "$live_source" == "$EXPECTED_SITE_SOURCE_SHA" ]]; then
+                echo "Verified deployed site source $EXPECTED_SITE_SOURCE_SHA"
+                exit 0
+              fi
             fi
             sleep 5
           done

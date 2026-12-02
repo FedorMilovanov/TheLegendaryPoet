@@ -107,6 +107,7 @@ assert.match(deploy, /site_source_sha: \$\{\{ steps\.provenance\.outputs\.source
 assert.match(deploy, /dist\/site-source\.txt/);
 assert.match(deploy, /EXPECTED_SITE_SOURCE_SHA: \$\{\{ needs\.build\.outputs\.site_source_sha \}\}/);
 assert.match(deploy, /https:\/\/thelegendarypoet\.ru\/site-source\.txt\?verify=/);
+assert.match(deploy, /if live_source="\$\(curl -fsSL/);
 assert.match(deploy, /if \[\[ "\$live_source" == "\$EXPECTED_SITE_SOURCE_SHA" \]\]/);
 const smoke = workflow.slice(workflow.indexOf('  museum-production-smoke:'));
 assert.match(smoke, /EXPECTED_SITE_SOURCE_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
