@@ -603,7 +603,6 @@ test.describe('animated modal exit lifetime', () => {
           const onEscape = (event) => {
             if (event.key === 'Escape' && trace.keydown === null) {
               trace.keydown = performance.now();
-              frameHandle = requestAnimationFrame(sampleExitFrame);
             }
           };
           const onFocusIn = (event) => {
@@ -702,6 +701,17 @@ test.describe('animated modal exit lifetime', () => {
             if (!dialogNode.isConnected) finishUnmount();
           });
           parentObserver.observe(dialogNode.parentNode, { childList: true });
+
+          // Match the established lifetime contour: observe the already-open
+          // dialog before sending Escape, then sample the same node until
+          // unmount. The baseline must be a real rAF callback, not a synthetic
+          // sample added after the fact. Do not pause or extend the animation.
+          return new Promise(resolve => {
+            frameHandle = requestAnimationFrame(() => {
+              sampleExitFrame();
+              resolve();
+            });
+          });
         });
         const escapeCountBefore = await page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.escapeCount);
         await page.keyboard.press('Escape');
@@ -739,19 +749,28 @@ test.describe('animated modal exit lifetime', () => {
           animation.keyframes.some((frame) => frame.opacity !== undefined) &&
           animation.keyframes.some((frame) => Number(frame.opacity) === 0)
         );
+        const frames = timing.frames;
+        const beforeEscape = frames.filter(frame => frame.t < timing.keydown);
+        const afterEscape = frames.filter(frame => frame.t >= timing.keydown);
+        const exitGaps = afterEscape.slice(1).map((frame, i) => frame.t - afterEscape[i].t);
         console.log('NATURAL_EXIT_TIMING', JSON.stringify({
           surface,
           reduced,
           timing,
           exitAnimations,
+          beforeEscapeSamples: beforeEscape.length,
+          afterEscapeSamples: afterEscape.length,
+          maxAfterEscapeGap: Math.max(0, ...exitGaps),
         }));
         expect(timing.keydown, 'Escape must be observed before exit completion').not.toBeNull();
         expect(timing.unmounted, 'the exiting dialog must eventually unmount').not.toBeNull();
         expect(exitAnimations, 'the dialog must run one native opacity exit').toHaveLength(1);
         const exit = exitAnimations[0];
         expect(exit.duration, 'the native exit must have a real duration').toBeGreaterThan(0);
-        const frames = timing.frames;
         expect(frames.length, 'exit must have connected frames with a live lease').toBeGreaterThan(2);
+        expect(beforeEscape.some(frame => Number(frame.opacity) >= 0.99),
+          'a real pre-Escape frame must establish the fully open dialog baseline').toBe(true);
+        expect(afterEscape.length, 'at least two real frame observations must follow Escape').toBeGreaterThan(1);
         expect(frames.every((frame) =>
           frame.connected === true &&
           frame.visibility === 'visible' &&
@@ -761,7 +780,7 @@ test.describe('animated modal exit lifetime', () => {
           frame.position === 'fixed' &&
           frame.focusInside === true
         ), 'no frame may expose focus or unlock a still-painted modal').toBe(true);
-        expect(frames.some((frame) => Number(frame.opacity) > 0.01),
+        expect(afterEscape.some((frame) => Number(frame.opacity) > 0.01),
           'natural exit must include painted frames before terminal opacity').toBe(true);
         const completionEvidence = [
           { at: exit.finishEvent, state: exit.finishState },
