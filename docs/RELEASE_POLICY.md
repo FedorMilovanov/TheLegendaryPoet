@@ -35,6 +35,8 @@ Promotion requires:
 
 GitHub Pages or another deployment may publish only a verified `main` commit. A successful deployment does not retroactively validate an unverified source head.
 
+The Pages build emits `dist/site-source.txt` from the exact checked-out Git commit, not the brand source digest. The deployment verifies this marker on the custom domain with cache-busting requests. Automatic Memory Places smoke checks require the same deployed source identity before and after the browser journey. A source mismatch is not a successful smoke result. The marker is generated during deployment, never checked in as a mutable public-source file.
+
 ## Licensing status
 
 The repository and package are `UNLICENSED`.
