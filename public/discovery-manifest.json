@@ -128,7 +128,19 @@
       "routeId": "home",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "9316fa1c731eb90ed53e72a399639d6f790f12fd2b123f9a4ff1ea7688eefed8"
+      "fingerprint": "9316fa1c731eb90ed53e72a399639d6f790f12fd2b123f9a4ff1ea7688eefed8",
+      "image": {
+        "loc": "/og-image.jpg",
+        "title": "THE LEGENDARY POET",
+        "caption": "Поэзия, анализ и история русской литературы"
+      },
+      "images": [
+        {
+          "loc": "/og-image.jpg",
+          "title": "THE LEGENDARY POET",
+          "caption": "Поэзия, анализ и история русской литературы"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/",
@@ -136,7 +148,9 @@
       "routeId": "poets",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "a1b2d81908e7cad109783fb16380aa194f95c840534b60a53654e0c6f7a0d8fe"
+      "fingerprint": "a1b2d81908e7cad109783fb16380aa194f95c840534b60a53654e0c6f7a0d8fe",
+      "image": null,
+      "images": []
     },
     {
       "url": "https://thelegendarypoet.ru/ratings/",
@@ -144,7 +158,9 @@
       "routeId": "ratings",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "5f5030b00a573f7247e4d912a010e438d2a5c77bc034141ae3f094e82c8bad42"
+      "fingerprint": "5f5030b00a573f7247e4d912a010e438d2a5c77bc034141ae3f094e82c8bad42",
+      "image": null,
+      "images": []
     },
     {
       "url": "https://thelegendarypoet.ru/articles/",
@@ -152,7 +168,9 @@
       "routeId": "articles",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "a2bd5c830f2ea044ecd21d733644b56d56ceb0b192f33d6b4db79a9082ab89cd"
+      "fingerprint": "a2bd5c830f2ea044ecd21d733644b56d56ceb0b192f33d6b4db79a9082ab89cd",
+      "image": null,
+      "images": []
     },
     {
       "url": "https://thelegendarypoet.ru/music/",
@@ -160,7 +178,9 @@
       "routeId": "music",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "5746e59989773bab3ba6999f3e9e6c23274ff6a26ea28b446cb96bd83b9dcc5e"
+      "fingerprint": "5746e59989773bab3ba6999f3e9e6c23274ff6a26ea28b446cb96bd83b9dcc5e",
+      "image": null,
+      "images": []
     },
     {
       "url": "https://thelegendarypoet.ru/about/",
@@ -168,7 +188,9 @@
       "routeId": "about",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "df8a08b6e1591c9005feddd01363bbae2a1dadfabe65e47f86036b229cc3091c"
+      "fingerprint": "df8a08b6e1591c9005feddd01363bbae2a1dadfabe65e47f86036b229cc3091c",
+      "image": null,
+      "images": []
     },
     {
       "url": "https://thelegendarypoet.ru/editorial-policy/",
@@ -176,7 +198,9 @@
       "routeId": "editorial-policy",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "9b91603e3b09c408363b7a6921711c14ad73e9ed25aebda1604cb33b9da499dc"
+      "fingerprint": "9b91603e3b09c408363b7a6921711c14ad73e9ed25aebda1604cb33b9da499dc",
+      "image": null,
+      "images": []
     },
     {
       "url": "https://thelegendarypoet.ru/privacy/",
@@ -184,7 +208,9 @@
       "routeId": "privacy",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "341aad6dd711f08283d88918cfceb0f1c8f56777567484b8d50a85d17d9872bc"
+      "fingerprint": "341aad6dd711f08283d88918cfceb0f1c8f56777567484b8d50a85d17d9872bc",
+      "image": null,
+      "images": []
     },
     {
       "url": "https://thelegendarypoet.ru/essays/fet-perepletis-novyi-god/",
@@ -192,7 +218,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-11-27",
-      "fingerprint": "0807ad31181420ae8c6f9ace3885a534ac6a4721461217938d1b1949ffb9b308"
+      "fingerprint": "0807ad31181420ae8c6f9ace3885a534ac6a4721461217938d1b1949ffb9b308",
+      "image": {
+        "loc": "/images/essays/fet/fet-new-year-ball.webp",
+        "title": "«Переплетись, Новый Год!»: Зимняя Поэзия Афанасия Фета",
+        "caption": "Золотые люстры, новогодняя ёлка и синяя лента в воображаемом дворцовом зале"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/fet/fet-new-year-ball.webp",
+          "title": "«Переплетись, Новый Год!»: Зимняя Поэзия Афанасия Фета",
+          "caption": "Золотые люстры, новогодняя ёлка и синяя лента в воображаемом дворцовом зале"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/simonov-syn-artillerista-realnaya-istoriya/",
@@ -200,7 +238,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-10-15",
-      "fingerprint": "c78857c7c0c33244468c9c9a8b6a88e722ed48c0da2200ca93c90c9038f6dbcb"
+      "fingerprint": "c78857c7c0c33244468c9c9a8b6a88e722ed48c0da2200ca93c90c9038f6dbcb",
+      "image": {
+        "loc": "/images/essays/simonov/simonov-son-artillerista-hero.webp",
+        "title": "«Огонь!» Реальная история «Сына артиллериста» Константина Симонова",
+        "caption": "Молодой советский артиллерийский разведчик среди холодных камней у полевой радиостанции — редакционная реконструкция сцены по мотивам «Сына артиллериста»"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/simonov/simonov-son-artillerista-hero.webp",
+          "title": "«Огонь!» Реальная история «Сына артиллериста» Константина Симонова",
+          "caption": "Молодой советский артиллерийский разведчик среди холодных камней у полевой радиостанции — редакционная реконструкция сцены по мотивам «Сына артиллериста»"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/galina-benislavskaya-yesenin-manuscripts-publishing-archive/",
@@ -208,7 +258,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-09-06",
-      "fingerprint": "b56d517caf883524bdc937767ba9b721bdb40c98144ab9546edb61158a3de73d"
+      "fingerprint": "b56d517caf883524bdc937767ba9b721bdb40c98144ab9546edb61158a3de73d",
+      "image": {
+        "loc": "/images/essays/benislavskaya/benislavskaya-editorial-hero.webp",
+        "title": "Галина Бениславская: рукописи, издательские дела и архив Есенина",
+        "caption": "Галина Бениславская за столом с письмами и рукописями — редакционная кинематографическая реконструкция"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/benislavskaya/benislavskaya-editorial-hero.webp",
+          "title": "Галина Бениславская: рукописи, издательские дела и архив Есенина",
+          "caption": "Галина Бениславская за столом с письмами и рукописями — редакционная кинематографическая реконструкция"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/vykhozhu-odin-ya-na-dorogu-lermontov/",
@@ -216,7 +278,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-04",
-      "fingerprint": "73d8fe62c37b2ff02651c3b8220bff62087f2c7f83994c49f5eac4ab01789dda"
+      "fingerprint": "73d8fe62c37b2ff02651c3b8220bff62087f2c7f83994c49f5eac4ab01789dda",
+      "image": {
+        "loc": "/images/essays/lermontov/lermontov-road-hero.webp",
+        "title": "«Выхожу один я на дорогу…»: свобода, покой и живая тишина Лермонтова",
+        "caption": "Михаил Лермонтов на одинокой ночной дороге — редакционная кинематографическая реконструкция образного мира стихотворения"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/lermontov/lermontov-road-hero.webp",
+          "title": "«Выхожу один я на дорогу…»: свобода, покой и живая тишина Лермонтова",
+          "caption": "Михаил Лермонтов на одинокой ночной дороге — редакционная кинематографическая реконструкция образного мира стихотворения"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/pushkin-lermontov-dva-proroka/",
@@ -224,7 +298,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-11-05",
-      "fingerprint": "0296d316f81f37caa78ac49e1404e9a546092e57bbf94be2f8372b981da98ef4"
+      "fingerprint": "0296d316f81f37caa78ac49e1404e9a546092e57bbf94be2f8372b981da98ef4",
+      "image": {
+        "loc": "/images/essays/pushkin-lermontov/two-prophets-hero.webp",
+        "title": "Пушкин и Лермонтов: два образа поэтического призвания",
+        "caption": "Пушкин и Лермонтов у Невы — художественная реконструкция воображаемой совместной сцены, не историческая фотография"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/pushkin-lermontov/two-prophets-hero.webp",
+          "title": "Пушкин и Лермонтов: два образа поэтического призвания",
+          "caption": "Пушкин и Лермонтов у Невы — художественная реконструкция воображаемой совместной сцены, не историческая фотография"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/yesenin-kutezhi/",
@@ -232,7 +318,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-07-12",
-      "fingerprint": "195c7b8d51fad825922a3ac8a4abe1532f7db5833ba51dcfb70337f06c4c781b"
+      "fingerprint": "195c7b8d51fad825922a3ac8a4abe1532f7db5833ba51dcfb70337f06c4c781b",
+      "image": {
+        "loc": "/images/essays/yesenin-kutezhi.jpg",
+        "title": "Есенин: маска «Москвы кабацкой» и цена саморазрушения",
+        "caption": "Сергей Есенин в дыму кабака — тёмный портрет в сине-золотых тонах"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/yesenin-kutezhi.jpg",
+          "title": "Есенин: маска «Москвы кабацкой» и цена саморазрушения",
+          "caption": "Сергей Есенин в дыму кабака — тёмный портрет в сине-золотых тонах"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/sergei-yesenin-1895-1921/",
@@ -240,7 +338,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-10-15",
-      "fingerprint": "8b57db69c1adc1cde61fd0e45f742f0d70f1a6c9563e36d022d3b9e2b66508b8"
+      "fingerprint": "8b57db69c1adc1cde61fd0e45f742f0d70f1a6c9563e36d022d3b9e2b66508b8",
+      "image": {
+        "loc": "/images/essays/yesenin/yesenin-part-1-editorial.webp",
+        "title": "Сергей Есенин. Часть I: 1895–1921",
+        "caption": "Молодой Сергей Есенин среди берёз у воды, на фоне далёкого города — редакционная реконструкция периода 1895–1921 годов"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/yesenin/yesenin-part-1-editorial.webp",
+          "title": "Сергей Есенин. Часть I: 1895–1921",
+          "caption": "Молодой Сергей Есенин среди берёз у воды, на фоне далёкого города — редакционная реконструкция периода 1895–1921 годов"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/sergei-yesenin-1921-1925/",
@@ -248,7 +358,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-10-24",
-      "fingerprint": "1ff32b36299340a463257868412c2d70d9f38124fdf3271df518c3276372b4a7"
+      "fingerprint": "1ff32b36299340a463257868412c2d70d9f38124fdf3271df518c3276372b4a7",
+      "image": {
+        "loc": "/images/essays/yesenin/yesenin-part-2-editorial.webp",
+        "title": "Сергей Есенин. Часть II: 1921–1925",
+        "caption": "Сергей Есенин за письменным столом — редакционная кинематографическая реконструкция зрелого периода 1921–1925 годов"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/yesenin/yesenin-part-2-editorial.webp",
+          "title": "Сергей Есенин. Часть II: 1921–1925",
+          "caption": "Сергей Есенин за письменным столом — редакционная кинематографическая реконструкция зрелого периода 1921–1925 годов"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/yesenin-duncan-first-meeting-documents/",
@@ -256,7 +378,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-05",
-      "fingerprint": "6606d078d07f1395d986ac9e40deff0ee9e7c85a4162943805bb4a1fde6c83c4"
+      "fingerprint": "6606d078d07f1395d986ac9e40deff0ee9e7c85a4162943805bb4a1fde6c83c4",
+      "image": {
+        "loc": "/images/essays/yesenin/yesenin-duncan-first-meeting-editorial.webp",
+        "title": "Есенин и Айседора Дункан: что документы говорят о первой встрече",
+        "caption": "Сергей Есенин и Айседора Дункан в мастерской московского художника — редакционная реконструкция первой встречи"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/yesenin/yesenin-duncan-first-meeting-editorial.webp",
+          "title": "Есенин и Айседора Дункан: что документы говорят о первой встрече",
+          "caption": "Сергей Есенин и Айседора Дункан в мастерской московского художника — редакционная реконструкция первой встречи"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/mayakovsky-before-revolution/",
@@ -264,7 +398,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-04",
-      "fingerprint": "afdb2109c03119a520e612dd2425f165e57fed7f5741384fbe324ef7bcaf9eac"
+      "fingerprint": "afdb2109c03119a520e612dd2425f165e57fed7f5741384fbe324ef7bcaf9eac",
+      "image": {
+        "loc": "/images/essays/mayakovsky/mayakovsky-part-1-hero.webp",
+        "title": "Маяковский. Часть I: бунтарь, футурист, влюблённый",
+        "caption": "Молодой Владимир Маяковский читает стихи со сцены в жёлто-чёрной футуристической кофте — редакционная реконструкция"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/mayakovsky/mayakovsky-part-1-hero.webp",
+          "title": "Маяковский. Часть I: бунтарь, футурист, влюблённый",
+          "caption": "Молодой Владимир Маяковский читает стихи со сцены в жёлто-чёрной футуристической кофте — редакционная реконструкция"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/mayakovsky-gromovoy/",
@@ -272,7 +418,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-04",
-      "fingerprint": "e709ac835bccc888d95e5970b73107b41bd275323e22573d82ed169a0cff4714"
+      "fingerprint": "e709ac835bccc888d95e5970b73107b41bd275323e22573d82ed169a0cff4714",
+      "image": {
+        "loc": "/images/essays/mayakovsky/mayakovsky-part-2-hero.webp",
+        "title": "Маяковский. Часть II: революция, ЛЕФ и последний кризис",
+        "caption": "Зрелый Владимир Маяковский в тёмном костюме на фоне города и конструктивистской графики — редакционная реконструкция позднего периода"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/mayakovsky/mayakovsky-part-2-hero.webp",
+          "title": "Маяковский. Часть II: революция, ЛЕФ и последний кризис",
+          "caption": "Зрелый Владимир Маяковский в тёмном костюме на фоне города и конструктивистской графики — редакционная реконструкция позднего периода"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/essays/brik-case/",
@@ -280,7 +438,19 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-04",
-      "fingerprint": "ebffbd4a593889b583b6a51ffa77ce6352c228f28118f59f8150a42e0ae82e4e"
+      "fingerprint": "ebffbd4a593889b583b6a51ffa77ce6352c228f28118f59f8150a42e0ae82e4e",
+      "image": {
+        "loc": "/images/essays/briks/brik-triangle-hero.webp",
+        "title": "Маяковский и Брики: любовь, союз и зависимость",
+        "caption": "Осип Брик, Лиля Брик и Владимир Маяковский в напряжённой интерьерной композиции — редакционная реконструкция"
+      },
+      "images": [
+        {
+          "loc": "/images/essays/briks/brik-triangle-hero.webp",
+          "title": "Маяковский и Брики: любовь, союз и зависимость",
+          "caption": "Осип Брик, Лиля Брик и Владимир Маяковский в напряжённой интерьерной композиции — редакционная реконструкция"
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/yesenin-ya-ustalym-takim-eshche-ne-byl/",
@@ -288,7 +458,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "d2b70d6d2267ed08f8fb533fd4b946212a4f797ae1beb0d495f15c18be539c6c"
+      "fingerprint": "d2b70d6d2267ed08f8fb533fd4b946212a4f797ae1beb0d495f15c18be539c6c",
+      "image": {
+        "loc": "/images/music/yesenin-ya-ustalym-wide.webp",
+        "title": "Я усталым таким ещё не был — Сергей Есенин",
+        "caption": "Первая официальная музыкальная публикация проекта — тёмная кинематографическая интерпретация исповедальной лирики Сергея Есенина."
+      },
+      "images": [
+        {
+          "loc": "/images/music/yesenin-ya-ustalym-wide.webp",
+          "title": "Я усталым таким ещё не был — Сергей Есенин",
+          "caption": "Первая официальная музыкальная публикация проекта — тёмная кинематографическая интерпретация исповедальной лирики Сергея Есенина."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/pushkin-tucha/",
@@ -296,7 +478,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "67493fd740cddbce42ab606723fee8b50f92edabcc85d088d5bf212f25c18ad8"
+      "fingerprint": "67493fd740cddbce42ab606723fee8b50f92edabcc85d088d5bf212f25c18ad8",
+      "image": {
+        "loc": "/images/music/pushkin-tucha-wide.webp",
+        "title": "Туча — Александр Пушкин",
+        "caption": "Грозовая электронно-симфоническая интерпретация пушкинской «Тучи»: от напряжения последней бури к ясному, освобождённому небу."
+      },
+      "images": [
+        {
+          "loc": "/images/music/pushkin-tucha-wide.webp",
+          "title": "Туча — Александр Пушкин",
+          "caption": "Грозовая электронно-симфоническая интерпретация пушкинской «Тучи»: от напряжения последней бури к ясному, освобождённому небу."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-rossiya/",
@@ -304,7 +498,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "ec4b152fdd7ff5020eb7681f4926cf3c399ab9086096d3ae8aae561cfdbbc33b"
+      "fingerprint": "ec4b152fdd7ff5020eb7681f4926cf3c399ab9086096d3ae8aae561cfdbbc33b",
+      "image": {
+        "loc": "/images/music/blok-rossiya-wide.webp",
+        "title": "Россия — Александр Блок",
+        "caption": "Тёмная атмосферная версия блоковской «России», в которой дорожная тоска, бедность и любовь к родине проходят через электронный шум и кинематографический размах."
+      },
+      "images": [
+        {
+          "loc": "/images/music/blok-rossiya-wide.webp",
+          "title": "Россия — Александр Блок",
+          "caption": "Тёмная атмосферная версия блоковской «России», в которой дорожная тоска, бедность и любовь к родине проходят через электронный шум и кинематографический размах."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-night-pharmacy-version-1/",
@@ -312,7 +518,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "b9eff2e4083598f36ddc3aa8b9a7a41cf53f42f944bb821f9e268f876d97bd1c"
+      "fingerprint": "b9eff2e4083598f36ddc3aa8b9a7a41cf53f42f944bb821f9e268f876d97bd1c",
+      "image": {
+        "loc": "/images/music/blok-night-version-1-cover.webp",
+        "title": "Ночь, улица, фонарь, аптека… — ВЕРСИЯ 1 — Александр Блок",
+        "caption": "Первая самостоятельная музыкальная версия стихотворения «Ночь, улица, фонарь, аптека…»: тревожный ночной Петербург и замкнутый круг судьбы. Звучание «Пульса Мёртвого Города», отличное от более поздней версии Night Loop."
+      },
+      "images": [
+        {
+          "loc": "/images/music/blok-night-version-1-cover.webp",
+          "title": "Ночь, улица, фонарь, аптека… — ВЕРСИЯ 1 — Александр Блок",
+          "caption": "Первая самостоятельная музыкальная версия стихотворения «Ночь, улица, фонарь, аптека…»: тревожный ночной Петербург и замкнутый круг судьбы. Звучание «Пульса Мёртвого Города», отличное от более поздней версии Night Loop."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-night-pharmacy-night-loop/",
@@ -320,7 +538,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "7b26a764f010fdf2cc3fe1f847b65a3358c48ce8ce42ae6e60359ccafb0fb3c4"
+      "fingerprint": "7b26a764f010fdf2cc3fe1f847b65a3358c48ce8ce42ae6e60359ccafb0fb3c4",
+      "image": {
+        "loc": "/images/music/blok-night-loop-cover.webp",
+        "title": "Ночь, улица, фонарь, аптека… — ВЕРСИЯ 2 (Night Loop) — Александр Блок",
+        "caption": "Кинематографический дабстеп, мрачный эмбиент и даб: ночной Петербург, одинокий фонарь и бесконечное повторение в музыкальной версии стихотворения Блока."
+      },
+      "images": [
+        {
+          "loc": "/images/music/blok-night-loop-cover.webp",
+          "title": "Ночь, улица, фонарь, аптека… — ВЕРСИЯ 2 (Night Loop) — Александр Блок",
+          "caption": "Кинематографический дабстеп, мрачный эмбиент и даб: ночной Петербург, одинокий фонарь и бесконечное повторение в музыкальной версии стихотворения Блока."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-kulikovo-part-1/",
@@ -328,7 +558,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "79ab2f70a764cd7d6af19b8e2256a08d9984a91d166bf98a464df681c71e841c"
+      "fingerprint": "79ab2f70a764cd7d6af19b8e2256a08d9984a91d166bf98a464df681c71e841c",
+      "image": {
+        "loc": "/images/music/blok-kulikovo-part-1-cover.webp",
+        "title": "На поле Куликовом — ЧАСТЬ 1. Река раскинулась… — Александр Блок",
+        "caption": "Первая часть поэтического цикла «На поле Куликовом»: река, степь, стремительная кобылица и трагическое ощущение исторического пути."
+      },
+      "images": [
+        {
+          "loc": "/images/music/blok-kulikovo-part-1-cover.webp",
+          "title": "На поле Куликовом — ЧАСТЬ 1. Река раскинулась… — Александр Блок",
+          "caption": "Первая часть поэтического цикла «На поле Куликовом»: река, степь, стремительная кобылица и трагическое ощущение исторического пути."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-kulikovo-part-2/",
@@ -336,7 +578,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "9ff6bc7ad8e13b161a4bc847d62ccf36b5b786dd51b93a85d6eae725d71f91ad"
+      "fingerprint": "9ff6bc7ad8e13b161a4bc847d62ccf36b5b786dd51b93a85d6eae725d71f91ad",
+      "image": {
+        "loc": "/images/music/blok-kulikovo-part-2-cover.webp",
+        "title": "На поле Куликовом — ЧАСТЬ 2. За Непрядвой… — Александр Блок",
+        "caption": "Вторая часть поэтического цикла «На поле Куликовом»: ночная Непрядва, лебеди и тревожное ожидание. Это самостоятельная часть авторского цикла."
+      },
+      "images": [
+        {
+          "loc": "/images/music/blok-kulikovo-part-2-cover.webp",
+          "title": "На поле Куликовом — ЧАСТЬ 2. За Непрядвой… — Александр Блок",
+          "caption": "Вторая часть поэтического цикла «На поле Куликовом»: ночная Непрядва, лебеди и тревожное ожидание. Это самостоятельная часть авторского цикла."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-scythians-version-1/",
@@ -344,7 +598,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "1151d20454947948963ea6295cc3d59023067deec63cab30f91670aec52650a5"
+      "fingerprint": "1151d20454947948963ea6295cc3d59023067deec63cab30f91670aec52650a5",
+      "image": {
+        "loc": "/images/music/blok-scythians-version-1-cover.webp",
+        "title": "Скифы — ВЕРСИЯ 1 — Александр Блок",
+        "caption": "Первая самостоятельная музыкальная интерпретация полного текста стихотворения Блока «Скифы»: необъятная степь, напряжение эпохи и драматическое движение."
+      },
+      "images": [
+        {
+          "loc": "/images/music/blok-scythians-version-1-cover.webp",
+          "title": "Скифы — ВЕРСИЯ 1 — Александр Блок",
+          "caption": "Первая самостоятельная музыкальная интерпретация полного текста стихотворения Блока «Скифы»: необъятная степь, напряжение эпохи и драматическое движение."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-scythians-version-2/",
@@ -352,7 +618,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "96a7b5b262dd8f612bc0c7aa15753f7f9d2fcc16e017a439fe79e2050ac95b89"
+      "fingerprint": "96a7b5b262dd8f612bc0c7aa15753f7f9d2fcc16e017a439fe79e2050ac95b89",
+      "image": {
+        "loc": "/images/music/blok-scythians-version-2-cover.webp",
+        "title": "Скифы — ВЕРСИЯ 2 — Александр Блок",
+        "caption": "Вторая самостоятельная музыкальная интерпретация полного текста стихотворения Блока «Скифы». Другая редакция звучания, но не вторая часть стихотворения."
+      },
+      "images": [
+        {
+          "loc": "/images/music/blok-scythians-version-2-cover.webp",
+          "title": "Скифы — ВЕРСИЯ 2 — Александр Блок",
+          "caption": "Вторая самостоятельная музыкальная интерпретация полного текста стихотворения Блока «Скифы». Другая редакция звучания, но не вторая часть стихотворения."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-oh-i-want-to-live/",
@@ -360,7 +638,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "bf74d90175495a5ad2208000fbf1ac9dd11bd4533bb69dce2d2a21f18feb4f8a"
+      "fingerprint": "bf74d90175495a5ad2208000fbf1ac9dd11bd4533bb69dce2d2a21f18feb4f8a",
+      "image": {
+        "loc": "/images/music/blok-oh-i-want-to-live-cover.webp",
+        "title": "О, я хочу безумно жить… — Александр Блок",
+        "caption": "Музыкальная интерпретация стихотворения Александра Блока о жажде жизни, творчестве и надежде оставить после себя свет и добро."
+      },
+      "images": [
+        {
+          "loc": "/images/music/blok-oh-i-want-to-live-cover.webp",
+          "title": "О, я хочу безумно жить… — Александр Блок",
+          "caption": "Музыкальная интерпретация стихотворения Александра Блока о жажде жизни, творчестве и надежде оставить после себя свет и добро."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/music/lermontov-kogda-volnuetsya-zhelteyushchaya-niva/",
@@ -368,7 +658,19 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "65f59f873b5fdca42a4123720e8177aeb4d4810860d278c02fb1443dc947c709"
+      "fingerprint": "65f59f873b5fdca42a4123720e8177aeb4d4810860d278c02fb1443dc947c709",
+      "image": {
+        "loc": "/images/music/lermontov-niva-wide.webp",
+        "title": "Когда волнуется желтеющая нива… — Михаил Лермонтов",
+        "caption": "Кинематографическое музыкальное прочтение лермонтовского стихотворения 1837 года: золотая нива, лес, ландыш и студёный ключ ведут от душевной тревоги к покою и образу Бога."
+      },
+      "images": [
+        {
+          "loc": "/images/music/lermontov-niva-wide.webp",
+          "title": "Когда волнуется желтеющая нива… — Михаил Лермонтов",
+          "caption": "Кинематографическое музыкальное прочтение лермонтовского стихотворения 1837 года: золотая нива, лес, ландыш и студёный ключ ведут от душевной тревоги к покою и образу Бога."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/fyodor-tyutchev/",
@@ -376,7 +678,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "12cb0d9abdddf888d6cf5c415e6b553bfca2a050fc7872cb5392fd6c2f5a5114"
+      "fingerprint": "12cb0d9abdddf888d6cf5c415e6b553bfca2a050fc7872cb5392fd6c2f5a5114",
+      "image": {
+        "loc": "/images/tyutchev.jpg",
+        "title": "Фёдор Иванович Тютчев",
+        "caption": "Дипломат и поэт философской лирики, у которого природа открывается то как гармония, то как древний хаос. Тютчев поздно получил широкое признание; его любовная поэзия сохранила беспощадное свидетельство о цене собственной двойной жизни."
+      },
+      "images": [
+        {
+          "loc": "/images/tyutchev.jpg",
+          "title": "Фёдор Иванович Тютчев",
+          "caption": "Дипломат и поэт философской лирики, у которого природа открывается то как гармония, то как древний хаос. Тютчев поздно получил широкое признание; его любовная поэзия сохранила беспощадное свидетельство о цене собственной двойной жизни."
+        },
+        {
+          "loc": "/images/memory-places/tyutchev-ovstug/estate.webp",
+          "title": "Главный дом музея-заповедника Тютчева",
+          "caption": "Воссозданный главный дом усадьбы в Овстуге. 26 мая 2012 года. Автор фото: Vlad-Mier. Лицензия: CC BY-SA 3.0."
+        },
+        {
+          "loc": "/images/memory-places/tyutchev-ovstug/house.webp",
+          "title": "Воссозданный господский дом в Овстуге",
+          "caption": "Воссозданный господский дом со стороны парка. Июнь 2006 года. Автор фото: София Юрашевич. Лицензия: Public domain."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/vladimir-mayakovsky/",
@@ -384,7 +708,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "3158c0e55ef288096007b8fd882c6c94e774c9b77f584c4798b4f4a02443c425"
+      "fingerprint": "3158c0e55ef288096007b8fd882c6c94e774c9b77f584c4798b4f4a02443c425",
+      "image": {
+        "loc": "/images/mayakovsky.jpg",
+        "title": "Владимир Владимирович Маяковский",
+        "caption": "Футуристический оратор и один из самых ранимых лириков своего поколения. Маяковский добровольно связал поэзию с Революцией, годами жил в мучительной любовной зависимости и весной 1930 года оказался в узле личного, творческого и духовного кризиса."
+      },
+      "images": [
+        {
+          "loc": "/images/mayakovsky.jpg",
+          "title": "Владимир Владимирович Маяковский",
+          "caption": "Футуристический оратор и один из самых ранимых лириков своего поколения. Маяковский добровольно связал поэзию с Революцией, годами жил в мучительной любовной зависимости и весной 1930 года оказался в узле личного, творческого и духовного кризиса."
+        },
+        {
+          "loc": "/images/memory-places/mayakovsky-baghdati/house.webp",
+          "title": "Дом, где родился Маяковский, в Багдати",
+          "caption": "Дом, где родился Маяковский, в Багдати. 13 мая 2017 года. Автор фото: Yasuhiro Kojima. Лицензия: CC BY-SA 4.0."
+        },
+        {
+          "loc": "/images/memory-places/mayakovsky-baghdati/view.webp",
+          "title": "Другой ракурс дома-музея Маяковского",
+          "caption": "Дом-музей Маяковского с другого ракурса. 13 мая 2017 года. Автор фото: Yasuhiro Kojima. Лицензия: CC BY-SA 4.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/alexander-pushkin/",
@@ -392,7 +738,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "8df73c7625bd29f64099b6d69225f8cd5445bc37ad103f020f4b56c2a5bfa03b"
+      "fingerprint": "8df73c7625bd29f64099b6d69225f8cd5445bc37ad103f020f4b56c2a5bfa03b",
+      "image": {
+        "loc": "/images/pushkin.jpg",
+        "title": "Александр Сергеевич Пушкин",
+        "caption": "Создатель современного русского литературного языка, поэт, прозаик и историк. Пушкин прошёл через ссылку, надзор, светскую славу и многолетний конфликт с двором; погиб на дуэли в тридцать семь лет, а в поздних произведениях всё серьёзнее писал о милости, совести и молитве."
+      },
+      "images": [
+        {
+          "loc": "/images/pushkin.jpg",
+          "title": "Александр Сергеевич Пушкин",
+          "caption": "Создатель современного русского литературного языка, поэт, прозаик и историк. Пушкин прошёл через ссылку, надзор, светскую славу и многолетний конфликт с двором; погиб на дуэли в тридцать семь лет, а в поздних произведениях всё серьёзнее писал о милости, совести и молитве."
+        },
+        {
+          "loc": "/images/memory-places/pushkin-mikhailovskoye/house.webp",
+          "title": "Дом-музей Пушкина в Михайловском",
+          "caption": "Михайловское, 5 октября 2013 года. Главный дом усадьбы. Автор фото: GAlexandrova. Лицензия: CC BY-SA 4.0."
+        },
+        {
+          "loc": "/images/memory-places/pushkin-mikhailovskoye/house-2020.webp",
+          "title": "Вид из окна дома-музея Пушкина на окрестности Михайловского",
+          "caption": "Вид из окна главного дома в Михайловском. 22 августа 2020 года. Автор фото: AnnaMalceva. Лицензия: CC BY-SA 4.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/mikhail-lermontov/",
@@ -400,7 +768,34 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "34aa299379e084d1994289e72afa49ca000cd7ecd19531236241ce3385bba1fb"
+      "fingerprint": "34aa299379e084d1994289e72afa49ca000cd7ecd19531236241ce3385bba1fb",
+      "image": {
+        "loc": "/images/lermontov.jpg",
+        "title": "Михаил Юрьевич Лермонтов",
+        "caption": "Поэт мятежного одиночества и автор «Героя нашего времени». Лермонтов соединял редкую психологическую зоркость с язвительностью и дуэльной культурой своего круга; погиб у Машука в двадцать шесть лет на дуэли с Николаем Мартыновым, вызову которого предшествовали публичные насмешки поэта."
+      },
+      "images": [
+        {
+          "loc": "/images/lermontov.jpg",
+          "title": "Михаил Юрьевич Лермонтов",
+          "caption": "Поэт мятежного одиночества и автор «Героя нашего времени». Лермонтов соединял редкую психологическую зоркость с язвительностью и дуэльной культурой своего круга; погиб у Машука в двадцать шесть лет на дуэли с Николаем Мартыновым, вызову которого предшествовали публичные насмешки поэта."
+        },
+        {
+          "loc": "/images/memory-places/lermontov-pyatigorsk/square.webp",
+          "title": "Памятник Лермонтову в сквере на фоне Машука",
+          "caption": "Пятигорск, 12 октября 2023 года. Городской сквер и Машук. Автор фото: Vyacheslav Bukharov. Лицензия: CC BY-SA 4.0."
+        },
+        {
+          "loc": "/images/memory-places/lermontov-pyatigorsk/figure.webp",
+          "title": "Бронзовая фигура Лермонтова на скале, вид снизу",
+          "caption": "Фигура поэта, 8 января 2015 года. Видны офицерский сюртук, шинель и книга. Автор фото: Алексей Трубин. Лицензия: CC BY-SA 4.0."
+        },
+        {
+          "loc": "/images/memory-places/lermontov-pyatigorsk/lyre.webp",
+          "title": "Лира, венок и дата открытия на гранитном пьедестале",
+          "caption": "Деталь пьедестала, 8 июля 2017 года. Лира, венок и надпись «16 августа 1889 года». Автор фото: AlixSaz. Лицензия: CC BY-SA 4.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/boris-pasternak/",
@@ -408,7 +803,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "69db9e24ebd73e48b84a8436cb47d22444e5214a0fbd2c011c8b30e1555df50b"
+      "fingerprint": "69db9e24ebd73e48b84a8436cb47d22444e5214a0fbd2c011c8b30e1555df50b",
+      "image": {
+        "loc": "/images/pasternak.jpg",
+        "title": "Борис Леонидович Пастернак",
+        "caption": "Поэт, прозаик и переводчик, автор «Доктора Живаго». Пастернак пережил сталинский террор, принудительный отказ от Нобелевской премии и последние годы травли; его позднее творчество всё настойчивее обращалось к Евангелию, не превращаясь в простую исповедальную схему."
+      },
+      "images": [
+        {
+          "loc": "/images/pasternak.jpg",
+          "title": "Борис Леонидович Пастернак",
+          "caption": "Поэт, прозаик и переводчик, автор «Доктора Живаго». Пастернак пережил сталинский террор, принудительный отказ от Нобелевской премии и последние годы травли; его позднее творчество всё настойчивее обращалось к Евангелию, не превращаясь в простую исповедальную схему."
+        },
+        {
+          "loc": "/images/memory-places/pasternak-peredelkino/house.webp",
+          "title": "Дом Пастернака в Переделкине",
+          "caption": "Дом-музей, улица Павленко, 3. 15 сентября 2011 года. Автор фото: Liza vetta. Лицензия: CC BY-SA 4.0."
+        },
+        {
+          "loc": "/images/memory-places/pasternak-peredelkino/house-autumn.webp",
+          "title": "Дом Пастернака поздней осенью",
+          "caption": "Переделкино. 24 ноября 2013 года. Автор фото: Артём Белевич. Лицензия: CC BY-SA 4.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/afanasy-fet/",
@@ -416,7 +833,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "0e6c0b77437daa4f9130084508e84a941f0ce426ba754c05a5ea1ef5817d08af"
+      "fingerprint": "0e6c0b77437daa4f9130084508e84a941f0ce426ba754c05a5ea1ef5817d08af",
+      "image": {
+        "loc": "/images/fet.jpg",
+        "title": "Афанасий Афанасьевич Фет",
+        "caption": "Поэт музыкального мгновения и один из главных защитников «чистого искусства». Лишённый в юности имени и дворянства, Фет десятилетиями добивался их возвращения; в частной жизни практический расчёт соседствовал с лирикой редкой нежности и памятью о погибшей Марии Лазич."
+      },
+      "images": [
+        {
+          "loc": "/images/fet.jpg",
+          "title": "Афанасий Афанасьевич Фет",
+          "caption": "Поэт музыкального мгновения и один из главных защитников «чистого искусства». Лишённый в юности имени и дворянства, Фет десятилетиями добивался их возвращения; в частной жизни практический расчёт соседствовал с лирикой редкой нежности и памятью о погибшей Марии Лазич."
+        },
+        {
+          "loc": "/images/memory-places/fet-vorobyovka/house.webp",
+          "title": "Главный дом усадьбы Фета с юго-запада",
+          "caption": "Воробьёвка. 12 сентября 2021 года. Автор фото: Alexander Grebenkov. Лицензия: CC BY 3.0."
+        },
+        {
+          "loc": "/images/memory-places/fet-vorobyovka/library.webp",
+          "title": "Музейная библиотека в усадьбе Фета",
+          "caption": "Воссозданная обстановка библиотеки. 12 сентября 2021 года. Автор фото: Alexander Grebenkov. Лицензия: CC BY 3.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/nikolay-gumilev/",
@@ -424,7 +863,24 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "2e084765bd3b84717781c41b92e62e3dc2f0a8a9ea49554e344e42a0fb613120"
+      "fingerprint": "2e084765bd3b84717781c41b92e62e3dc2f0a8a9ea49554e344e42a0fb613120",
+      "image": {
+        "loc": "/images/gumilev.jpg",
+        "title": "Николай Степанович Гумилёв",
+        "caption": "Основатель акмеизма, африканский путешественник и дважды награждённый Георгиевским крестом фронтовик. Гумилёв вернулся в революционный Петроград, открыто сохранял монархические убеждения и был расстрелян ЧК по сфабрикованному политическому делу."
+      },
+      "images": [
+        {
+          "loc": "/images/gumilev.jpg",
+          "title": "Николай Степанович Гумилёв",
+          "caption": "Основатель акмеизма, африканский путешественник и дважды награждённый Георгиевским крестом фронтовик. Гумилёв вернулся в революционный Петроград, открыто сохранял монархические убеждения и был расстрелян ЧК по сфабрикованному политическому делу."
+        },
+        {
+          "loc": "/images/memory-places/gumilev-gradnitsy/house.webp",
+          "title": "Перенесённый из Слепнёва дом поэтов в Градницах",
+          "caption": "2016 год. Снимок музея в Градницах, не на прежнем месте усадьбы. Автор фото: Rubets (Victor Rubtsov). Лицензия: CC BY-SA 3.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/sergei-yesenin/",
@@ -432,7 +888,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "b0b49bf983224bddf650079cdcd6bd5333a2609948c9b7bde8b26df0d7bcb248"
+      "fingerprint": "b0b49bf983224bddf650079cdcd6bd5333a2609948c9b7bde8b26df0d7bcb248",
+      "image": {
+        "loc": "/images/yesenin.jpg",
+        "title": "Сергей Александрович Есенин",
+        "caption": "Поэт русской деревни, соединивший песенную простоту с редкой силой исповеди. Имажинистская бравада, алкогольная зависимость и духовный разрыв вошли в позднюю лирику и стали частью трагической биографии, завершившейся самоубийством в тридцать лет."
+      },
+      "images": [
+        {
+          "loc": "/images/yesenin.jpg",
+          "title": "Сергей Александрович Есенин",
+          "caption": "Поэт русской деревни, соединивший песенную простоту с редкой силой исповеди. Имажинистская бравада, алкогольная зависимость и духовный разрыв вошли в позднюю лирику и стали частью трагической биографии, завершившейся самоубийством в тридцать лет."
+        },
+        {
+          "loc": "/images/memory-places/yesenin-konstantinovo/house-2023.webp",
+          "title": "Родительский дом Есенина с резными наличниками и мемориальной доской",
+          "caption": "Родительский дом Есенина со стороны фасада. 22 апреля 2023 года. Автор фото: Bogdanov-62. Лицензия: CC BY 4.0."
+        },
+        {
+          "loc": "/images/memory-places/yesenin-konstantinovo/house.webp",
+          "title": "Боковой вид деревянного дома усадьбы Есениных",
+          "caption": "Боковой вид дома усадьбы Есениных, 5 сентября 2016 года. Автор фото: Shade Of Stalker. Лицензия: CC BY-SA 4.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/anna-akhmatova/",
@@ -440,7 +918,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "bbd78dfcbcfd426ff25fef56bcf88d189dae2570641687d287b84ea0ce43779f"
+      "fingerprint": "bbd78dfcbcfd426ff25fef56bcf88d189dae2570641687d287b84ea0ce43779f",
+      "image": {
+        "loc": "/images/akhmatova.jpg",
+        "title": "Анна Андреевна Ахматова (Горенко)",
+        "caption": "Поэт акмеизма, автор книг «Вечер», «Чётки», «Белая стая», поэмы «Реквием» и «Поэмы без героя». Её путь — от психологически точной лирической миниатюры к свидетельству о репрессиях, войне и памяти; биография включает трагические утраты, сложные личные решения и десятилетия ограничений печати."
+      },
+      "images": [
+        {
+          "loc": "/images/akhmatova.jpg",
+          "title": "Анна Андреевна Ахматова (Горенко)",
+          "caption": "Поэт акмеизма, автор книг «Вечер», «Чётки», «Белая стая», поэмы «Реквием» и «Поэмы без героя». Её путь — от психологически точной лирической миниатюры к свидетельству о репрессиях, войне и памяти; биография включает трагические утраты, сложные личные решения и десятилетия ограничений печати."
+        },
+        {
+          "loc": "/images/memory-places/akhmatova-fountain-house/museum.webp",
+          "title": "Музей Анны Ахматовой в Фонтанном доме",
+          "caption": "Фонтанный дом. 27 июня 2014 года. Автор фото: Olgvasil. Лицензия: CC BY-SA 3.0."
+        },
+        {
+          "loc": "/images/memory-places/akhmatova-fountain-house/garden.webp",
+          "title": "Сад Фонтанного дома",
+          "caption": "Шереметевский сад. 27 июня 2014 года. Автор фото: Olgvasil. Лицензия: CC BY-SA 3.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/alexander-blok/",
@@ -448,7 +948,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "9573d35354333d5fece84c83d42db0572422476ec33d3b2cf773dbb9d5d75def"
+      "fingerprint": "9573d35354333d5fece84c83d42db0572422476ec33d3b2cf773dbb9d5d75def",
+      "image": {
+        "loc": "/images/blok.jpg",
+        "title": "Александр Александрович Блок",
+        "caption": "Крупнейший лирик русского символизма. Блок прошёл путь от мистики Прекрасной Дамы к «страшному миру», принял революцию как историческую стихию и в последние годы оказался в тяжёлом творческом и физическом кризисе."
+      },
+      "images": [
+        {
+          "loc": "/images/blok.jpg",
+          "title": "Александр Александрович Блок",
+          "caption": "Крупнейший лирик русского символизма. Блок прошёл путь от мистики Прекрасной Дамы к «страшному миру», принял революцию как историческую стихию и в последние годы оказался в тяжёлом творческом и физическом кризисе."
+        },
+        {
+          "loc": "/images/memory-places/blok-shakhmatovo/house.webp",
+          "title": "Воссозданный главный дом усадьбы Шахматово",
+          "caption": "Главный дом, 10 ноября 2007 года. Автор фото: Zac allan. Лицензия: Public domain."
+        },
+        {
+          "loc": "/images/memory-places/blok-shakhmatovo/interior.webp",
+          "title": "Интерьер дома-музея Блока в Шахматове",
+          "caption": "Музейный интерьер, 10 ноября 2007 года. Автор фото: Zac allan. Лицензия: Public domain."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/marina-tsvetaeva/",
@@ -456,7 +978,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "5cd61aa01d9f58ba46ddfc1b4d171c9decda3d21c356d7de651ac940191c3347"
+      "fingerprint": "5cd61aa01d9f58ba46ddfc1b4d171c9decda3d21c356d7de651ac940191c3347",
+      "image": {
+        "loc": "/images/poets/marina-tsvetaeva.webp",
+        "title": "Марина Ивановна Цветаева",
+        "caption": "Поэт резкой, исповедальной интонации и исключительной ритмической свободы. В стихах Марины Цветаевой любовь, родина, поэтическое призвание и человеческая несвобода становятся вопросами предельной внутренней честности."
+      },
+      "images": [
+        {
+          "loc": "/images/poets/marina-tsvetaeva.webp",
+          "title": "Марина Ивановна Цветаева",
+          "caption": "Поэт резкой, исповедальной интонации и исключительной ритмической свободы. В стихах Марины Цветаевой любовь, родина, поэтическое призвание и человеческая несвобода становятся вопросами предельной внутренней честности."
+        },
+        {
+          "loc": "/images/memory-places/tsvetaeva-borisoglebsky/house.webp",
+          "title": "Дом-музей Цветаевой в Борисоглебском переулке",
+          "caption": "Дом-музей Марины Цветаевой в Борисоглебском переулке. 17 апреля 2011 года. Автор фото: Vladimir OKC. Лицензия: CC0 1.0."
+        },
+        {
+          "loc": "/images/memory-places/tsvetaeva-borisoglebsky/facade.webp",
+          "title": "Фасад дома Цветаевой в Москве",
+          "caption": "Фасад московского дома Цветаевой. 24 июля 2008 года. Автор фото: Eden87. Лицензия: CC BY-SA 3.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/osip-mandelstam/",
@@ -464,7 +1008,24 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "e382db3e5033f1f6c40a09ac95f343823361b606635e609f99473873afdb9460"
+      "fingerprint": "e382db3e5033f1f6c40a09ac95f343823361b606635e609f99473873afdb9460",
+      "image": {
+        "loc": "/images/poets/osip-mandelstam.webp",
+        "title": "Осип Эмильевич Мандельштам",
+        "caption": "Один из главных поэтов русского XX века, создатель плотной и музыкальной поэтической речи. Для Мандельштама слово связано с культурной памятью, личным достоинством и трагическим опытом эпохи."
+      },
+      "images": [
+        {
+          "loc": "/images/poets/osip-mandelstam.webp",
+          "title": "Осип Эмильевич Мандельштам",
+          "caption": "Один из главных поэтов русского XX века, создатель плотной и музыкальной поэтической речи. Для Мандельштама слово связано с культурной памятью, личным достоинством и трагическим опытом эпохи."
+        },
+        {
+          "loc": "/images/memory-places/mandelstam-voronezh/house.webp",
+          "title": "Дом № 13 на улице Фридриха Энгельса в Воронеже",
+          "caption": "Дом № 13 на улице Фридриха Энгельса, Воронеж. 25 сентября 2015 года. Объект культурного наследия 3630227000. Автор фото: Insider. Лицензия: CC BY-SA 4.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/valery-bryusov/",
@@ -472,7 +1033,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "f0c63859d13a7c5e518af51dc1bb420a79514459c30e94523a6b3c22d7741cb7"
+      "fingerprint": "f0c63859d13a7c5e518af51dc1bb420a79514459c30e94523a6b3c22d7741cb7",
+      "image": {
+        "loc": "/images/poets/valery-bryusov.webp",
+        "title": "Валерий Яковлевич Брюсов",
+        "caption": "Поэт, переводчик и организатор русского символизма. Валерий Брюсов добивался точности формы, расширял тематический круг поэзии и последовательно размышлял о предназначении искусства."
+      },
+      "images": [
+        {
+          "loc": "/images/poets/valery-bryusov.webp",
+          "title": "Валерий Яковлевич Брюсов",
+          "caption": "Поэт, переводчик и организатор русского символизма. Валерий Брюсов добивался точности формы, расширял тематический круг поэзии и последовательно размышлял о предназначении искусства."
+        },
+        {
+          "loc": "/images/memory-places/bryusov-mira/house.webp",
+          "title": "Фасад дома Брюсова на проспекте Мира",
+          "caption": "Москва, 24 июля 2011 года. Автор фото: Vladimir OKC. Лицензия: CC BY-SA 3.0."
+        },
+        {
+          "loc": "/images/memory-places/bryusov-mira/plaque.webp",
+          "title": "Мемориальная доска Брюсову",
+          "caption": "Мемориальная доска Валерию Брюсову. 10 января 2024 года. Автор фото: Vesan99. Лицензия: CC0 1.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/nikolay-nekrasov/",
@@ -480,7 +1063,24 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c72ca9be82b067e897e0d180f52f6bc4fb12dc940f5e38a761e43efbee28ca1d"
+      "fingerprint": "c72ca9be82b067e897e0d180f52f6bc4fb12dc940f5e38a761e43efbee28ca1d",
+      "image": {
+        "loc": "/images/poets/nikolay-nekrasov.webp",
+        "title": "Николай Алексеевич Некрасов",
+        "caption": "Поэт общественного сострадания и издатель, преобразивший язык русской гражданской лирики. Некрасов умел услышать в стихах голоса крестьян, женщин и тех, кого обычно не замечала литература."
+      },
+      "images": [
+        {
+          "loc": "/images/poets/nikolay-nekrasov.webp",
+          "title": "Николай Алексеевич Некрасов",
+          "caption": "Поэт общественного сострадания и издатель, преобразивший язык русской гражданской лирики. Некрасов умел услышать в стихах голоса крестьян, женщин и тех, кого обычно не замечала литература."
+        },
+        {
+          "loc": "/images/memory-places/nekrasov-karabikha/house.webp",
+          "title": "Большой дом усадьбы Карабиха",
+          "caption": "Большой дом усадьбы Карабиха, не Восточный флигель. 12 сентября 2015 года. Автор фото: Ирина Ярославль. Лицензия: CC BY-SA 4.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/konstantin-simonov/",
@@ -488,7 +1088,24 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "70001b35014b8d49ea8724d4e19f66a8e80d553bdbc161e209ad267d907e35f1"
+      "fingerprint": "70001b35014b8d49ea8724d4e19f66a8e80d553bdbc161e209ad267d907e35f1",
+      "image": {
+        "loc": "/images/poets/konstantin-simonov.webp",
+        "title": "Константин Михайлович Симонов",
+        "caption": "Военный корреспондент и поэт, чьи стихи 1941 года звучали среди отступлений, разлуки и надежды. «Жди меня» обращено к одному человеку, но стало частью общего военного опыта; «Ты помнишь, Алёша…» соединяет разговор фронтовых товарищей с голосами жителей оставляемых деревень. За этим голосом — писатель и редактор со сложной общественной судьбой."
+      },
+      "images": [
+        {
+          "loc": "/images/poets/konstantin-simonov.webp",
+          "title": "Константин Михайлович Симонов",
+          "caption": "Военный корреспондент и поэт, чьи стихи 1941 года звучали среди отступлений, разлуки и надежды. «Жди меня» обращено к одному человеку, но стало частью общего военного опыта; «Ты помнишь, Алёша…» соединяет разговор фронтовых товарищей с голосами жителей оставляемых деревень. За этим голосом — писатель и редактор со сложной общественной судьбой."
+        },
+        {
+          "loc": "/images/memory-places/simonov-buinichi/stone.webp",
+          "title": "Мемориальный камень Симонова на Буйничском поле",
+          "caption": "Мемориальный камень Константина Симонова на Буйничском поле. 27 июля 2013 года. Автор фото: Сугакевіч А.Г.. Лицензия: CC BY-SA 3.0."
+        }
+      ]
     },
     {
       "url": "https://thelegendarypoet.ru/poets/aleksey-konstantinovich-tolstoy/",
@@ -496,7 +1113,29 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "75bccd44ce9b10309f1045925cb6aa9421a437d8962b78eb039c7d2764bbf02d"
+      "fingerprint": "75bccd44ce9b10309f1045925cb6aa9421a437d8962b78eb039c7d2764bbf02d",
+      "image": {
+        "loc": "/images/poets/aleksey-tolstoy.webp",
+        "title": "Алексей Константинович Толстой",
+        "caption": "Поэт, драматург и автор исторической прозы, соединявший музыкальную лирику с интересом к русской старине. А. К. Толстой создал одну из наиболее своеобразных поэтических интонаций XIX века."
+      },
+      "images": [
+        {
+          "loc": "/images/poets/aleksey-tolstoy.webp",
+          "title": "Алексей Константинович Толстой",
+          "caption": "Поэт, драматург и автор исторической прозы, соединявший музыкальную лирику с интересом к русской старине. А. К. Толстой создал одну из наиболее своеобразных поэтических интонаций XIX века."
+        },
+        {
+          "loc": "/images/memory-places/ak-tolstoy-krasny-rog/house.webp",
+          "title": "Воссозданный главный дом Красного Рога",
+          "caption": "Воссозданный главный дом усадьбы Красный Рог. 17 июля 2012 года. Автор фото: Alexey Gomankov. Лицензия: CC BY-SA 3.0."
+        },
+        {
+          "loc": "/images/memory-places/ak-tolstoy-krasny-rog/grave.webp",
+          "title": "Усыпальница Алексея Константиновича Толстого",
+          "caption": "Усыпальница Алексея Константиновича Толстого. Сентябрь 2009 года. Автор фото: София Юрашевич. Лицензия: Public domain."
+        }
+      ]
     }
   ]
 }
