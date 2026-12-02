@@ -541,7 +541,7 @@ test.describe('animated modal exit lifetime', () => {
             reject(new Error('Natural exit entrance never became paint-ready: ' + JSON.stringify({
               samples, maxGap, elapsed: performance.now() - started, last,
             })));
-          }, 15000);
+          }, 5000);
           const observe = () => {
             const now = performance.now();
             maxGap = Math.max(maxGap, now - previous);
