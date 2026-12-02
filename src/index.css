@@ -892,7 +892,7 @@ html.theme-light .track-cover-bar { background-color: rgba(255, 250, 240, 0.82);
   opacity: 0.022;
   z-index: 100;
   /* Precomputed neutral grain; never rasterize an SVG filter over the viewport. */
-  background-image: url("./assets/shell-grain.png");
+  background-image: url("/shell-grain.png");
   background-size: 128px 128px;
 }
 
