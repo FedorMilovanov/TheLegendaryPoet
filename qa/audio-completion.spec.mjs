@@ -97,3 +97,44 @@ test('playing mini-player keeps state visible but removes persistent pulse under
   await expect(audio).toHaveCount(1);
   await expect.poll(() => audio.evaluate((element) => !element.paused)).toBe(true);
 });
+
+test('Fet «Сияла ночь» release loads its exact MP3 and advances real playback', async ({ page }) => {
+  await page.goto(`${BASE_URL}/music/fet-siyala-noch`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: /Сияла ночь/ }).first()).toBeVisible();
+
+  const playControl = page.getByRole('button', { name: /воспроизвести трек/i }).first();
+  await expect(playControl).toBeEnabled();
+
+  const audioResponsePromise = page.waitForResponse((response) => {
+    try {
+      return new URL(response.url()).pathname.endsWith('/audio/fet-siyala-noch.tlp-2026.mp3');
+    } catch {
+      return false;
+    }
+  });
+  await playControl.click();
+
+  const audioResponse = await audioResponsePromise;
+  expect([200, 206]).toContain(audioResponse.status());
+  expect(audioResponse.headers()['content-type'] || '').toMatch(/^audio\/(mpeg|mp3)/i);
+
+  const audio = page.locator('audio');
+  await expect(audio).toHaveCount(1);
+  await expect.poll(
+    () => audio.evaluate((element) => new URL(element.currentSrc).pathname),
+    { timeout: 20_000 },
+  ).toBe('/audio/fet-siyala-noch.tlp-2026.mp3');
+
+  await expect.poll(
+    () => audio.evaluate((element) => Number.isFinite(element.duration) ? element.duration : 0),
+    { timeout: 20_000 },
+  ).toBeGreaterThan(190);
+
+  await expect.poll(
+    () => audio.evaluate((element) => !element.paused && element.currentTime >= 0.5),
+    { timeout: 20_000 },
+  ).toBe(true);
+
+  await audio.evaluate((element) => element.pause());
+});
+
