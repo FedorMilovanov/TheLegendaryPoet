@@ -386,6 +386,51 @@ for (const profile of [
   });
 }
 
+
+test('essay TOC keeps a measured desktop gutter without narrowing the reading column', async ({ page }, testInfo) => {
+  test.skip(!['chromium-core', 'webkit-reader-desktop'].includes(testInfo.project.name), 'desktop TOC geometry');
+  await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya', { waitUntil: 'domcontentloaded' });
+  const nav = page.locator('aside .reader-sticky-panel nav[aria-label="Разделы статьи"]');
+  await expect(nav).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const measurements = [];
+  for (const width of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await page.evaluate(() => {
+      const grid = document.querySelector('[data-essay-toc-grid]');
+      const nav = document.querySelector('aside .reader-sticky-panel nav[aria-label="Разделы статьи"]');
+      const article = document.querySelector('#main-content article');
+      if (!grid || !nav || !article) throw new Error('Missing desktop TOC geometry owner');
+      const gridBox = grid.getBoundingClientRect();
+      const navBox = nav.getBoundingClientRect();
+      const articleBox = article.getBoundingClientRect();
+      return {
+        viewport: innerWidth,
+        columnGap: getComputedStyle(grid).columnGap,
+        actualGap: articleBox.left - navBox.right,
+        tocWidth: navBox.width,
+        articleWidth: articleBox.width,
+        tocRight: navBox.right,
+        articleLeft: articleBox.left,
+        articleRight: articleBox.right,
+        gridRight: gridBox.right,
+        horizontalOverflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth,
+      };
+    });
+    expect(geometry.actualGap).toBeGreaterThanOrEqual(width >= 1280 ? 80 : 64);
+    expect(geometry.articleWidth).toBeGreaterThanOrEqual(660);
+    expect(geometry.tocWidth).toBeGreaterThanOrEqual(200);
+    expect(geometry.tocRight).toBeLessThan(geometry.articleLeft);
+    expect(geometry.articleRight).toBeLessThanOrEqual(geometry.gridRight + 1);
+    expect(geometry.horizontalOverflow).toBeLessThanOrEqual(2);
+    measurements.push(geometry);
+    if (width === 1440) {
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-toc-gutter-1440.png'), fullPage: false });
+    }
+  }
+  fs.writeFileSync(path.join(ARTIFACT_DIR, 'desktop-toc-gutter.json'), JSON.stringify(measurements, null, 2));
+});
+
 test('essay TOC stays reachable with both mobile chrome states, keyboard and hash landing', async ({ page }, testInfo) => {
   test.skip(!['android-pixel7', 'iphone-safari'].includes(testInfo.project.name), 'mobile chapter disclosure');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -440,9 +485,14 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
 
   await button.click();
   await expect(panel).toBeVisible();
-  const row = panel.getByRole('button').nth(3);
+  const row = panel.getByRole('link').nth(3);
+  const text = (await row.textContent())?.trim() ?? '';
+  const targetHref = await row.getAttribute('href');
+  const targetId = targetHref ? decodeURIComponent(targetHref.slice(1)) : '';
+  expect(targetId).toBeTruthy();
   await row.click();
   await expect(panel).toBeHidden();
+  await expect(page.locator(`[id="${targetId}"]`)).toBeFocused();
   await expect.poll(() => page.evaluate(() => {
     const id = decodeURIComponent(location.hash.slice(1)), target = document.getElementById(id);
     const chip = document.querySelector('.section-chip').getBoundingClientRect();
@@ -459,9 +509,10 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
     window.scrollTo({top:grid.getBoundingClientRect().bottom+scrollY-40,behavior:'instant'});
   });
   await expect.poll(() => chip.evaluate(node => {
-    const r=node.getBoundingClientRect(), grid=node.closest('[data-essay-toc-grid]').getBoundingClientRect();
-    const next=grid.parentElement.querySelector(':scope > section.mt-16')?.getBoundingClientRect();
-    return r.bottom <= grid.bottom+1 && (!next || r.bottom <= next.top+1);
+    const r=node.getBoundingClientRect(), grid=node.closest('[data-essay-toc-grid]');
+    const gridRect=grid?.getBoundingClientRect();
+    const next=grid?.parentElement?.querySelector(':scope > section.mt-16')?.getBoundingClientRect();
+    return Boolean(gridRect) && r.bottom <= gridRect.bottom+1 && (!next || r.bottom <= next.top+1);
   })).toBe(true);
   fs.writeFileSync(path.join(ARTIFACT_DIR,name + '.json'),JSON.stringify({text,final,footerBoundary:'pass'},null,2));
 });
@@ -479,7 +530,7 @@ test('essay TOC reflows tablet to desktop without losing active chapter or inner
     const el = document.getElementById(decodeURIComponent(hash.slice(1)));
     window.scrollTo({top:el.getBoundingClientRect().top+scrollY-180,behavior:'instant'});
   },anchor);
-  await expect(chip.locator('.section-chip-num')).toHaveText('09');
+  await expect(chip.locator('.section-chip-btn .section-chip-num')).toHaveText('09');
   await page.setViewportSize({width:1440,height:900});
   const rail = page.locator('aside .reader-sticky-panel');
   await expect(rail).toBeVisible();

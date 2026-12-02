@@ -208,7 +208,7 @@ export default function EssayPage() {
 
         <EssayHero essay={essay} />
 
-        <div data-essay-toc-grid className="mx-auto mt-14 grid max-w-6xl gap-4 lg:grid-cols-[220px_1fr] lg:gap-10">
+        <div data-essay-toc-grid className="mx-auto mt-14 grid max-w-6xl gap-4 lg:grid-cols-[220px_1fr] lg:gap-12 xl:gap-16">
           <SectionChip toc={toc} current={currentSection} />
           <aside aria-label="Оглавление и источники статьи" className="hidden lg:block">
             <div ref={tocRailRef} className="reader-sticky-panel sticky top-28 [--reader-sticky-top:7rem]">

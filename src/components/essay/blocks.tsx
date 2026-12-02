@@ -58,7 +58,8 @@ function SectionBlock({ block, number }: { block: Block<'section'>; number?: num
   return (
     <h2
       id={anchor}
-      className="scroll-mt-28 mt-16 mb-8 flex items-baseline gap-4 font-serif text-3xl md:text-4xl font-bold text-white text-balance"
+      tabIndex={-1}
+      className="scroll-mt-28 mt-16 mb-8 flex items-baseline gap-4 font-serif text-3xl md:text-4xl font-bold text-white text-balance focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--tlp-focus-ring)]"
     >
       {number != null && (
         <span className="essay-section-number" aria-hidden="true">

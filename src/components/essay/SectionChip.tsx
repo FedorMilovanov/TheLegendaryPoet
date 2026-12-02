@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { TocEntry } from './ArticleRenderer';
 import { scrollToId } from '../../utils/smoothScroll';
@@ -38,14 +38,25 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
     });
   };
 
-  const go = (anchor: string) => {
+  const go = (event: MouseEvent<HTMLAnchorElement>, anchor: string) => {
+    // Preserve native modified-click behavior (open in a new tab/window).
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     popRef.current?.hidePopover?.();
     const hash = "#" + encodeURIComponent(anchor);
-    if (window.location.hash !== hash) {
-      window.location.hash = hash;
-    } else {
+    const focusAndAlign = () => {
+      document.getElementById(anchor)?.focus({ preventScroll: true });
       scrollToId(anchor);
+    };
+    if (window.location.hash === hash) {
+      event.preventDefault();
+      focusAndAlign();
+      return;
     }
+    // Keep the real fragment link/history, then apply measured clearance for
+    // the revealed header and sticky chapter control after native navigation.
+    window.addEventListener('hashchange', () => {
+      window.requestAnimationFrame(focusAndAlign);
+    }, { once: true });
   };
 
   return (
@@ -75,15 +86,15 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
           <ul>
             {toc.map((s) => (
               <li key={s.anchor}>
-                <button
-                  type="button"
-                  onClick={() => go(s.anchor)}
+                <a
+                  href={`#${encodeURIComponent(s.anchor)}`}
+                  onClick={(event) => go(event, s.anchor)}
                   aria-current={current?.anchor === s.anchor ? 'location' : undefined}
                   className={`section-chip-row min-h-11 ${current?.anchor === s.anchor ? 'is-current' : ''}`}
                 >
                   <span className="section-chip-num">{String(s.number).padStart(2, '0')}</span>
                   <span>{s.heading}</span>
-                </button>
+                </a>
               </li>
             ))}
           </ul>
