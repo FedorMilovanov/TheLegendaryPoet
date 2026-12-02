@@ -386,8 +386,9 @@ for (const profile of [
   });
 }
 
-test('essay TOC stays reachable with both mobile chrome states and hash landing', async ({ page }, testInfo) => {
+test('essay TOC stays reachable with both mobile chrome states, keyboard and hash landing', async ({ page }, testInfo) => {
   test.skip(!['android-pixel7', 'iphone-safari'].includes(testInfo.project.name), 'mobile chapter disclosure');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 659 });
   await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya', { waitUntil: 'domcontentloaded' });
   const button = page.getByRole('button', { name: 'Оглавление статьи' });
@@ -395,14 +396,14 @@ test('essay TOC stays reachable with both mobile chrome states and hash landing'
   const panel = page.locator('#essay-toc-popover');
   await expect(button).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const activeTarget = await page.locator('aside .reader-sticky-panel nav a').nth(3).getAttribute('href');
+  const activeTarget = await page.locator('aside .reader-sticky-panel nav a').last().getAttribute('href');
   await page.evaluate(hash => {
     const target = document.getElementById(decodeURIComponent(hash.slice(1)));
     if (!target) throw new Error('Missing mobile TOC target ' + hash);
     window.scrollTo({top:target.getBoundingClientRect().top+scrollY-180,behavior:'instant'});
   }, activeTarget);
   await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
-  await expect.poll(() => chip.locator('.section-chip-num').textContent()).toBe('04');
+  await expect.poll(() => chip.locator('.section-chip-btn .section-chip-num').textContent()).toBe('11');
   const witness = () => chip.evaluate(node => {
     const rect = node.getBoundingClientRect(), header = document.querySelector('.site-header').getBoundingClientRect();
     const owner = document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
@@ -418,11 +419,28 @@ test('essay TOC stays reachable with both mobile chrome states and hash landing'
   }).toBe(true);
   const name = testInfo.project.name + '-essay-toc-mobile';
   await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-chrome-shown.png'), fullPage:false});
+  const pageYBeforeOpen = await page.evaluate(() => scrollY);
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('nav[aria-label="Разделы статьи"] [aria-current="location"]')).toHaveCount(1);
+  await expect.poll(() => panel.evaluate(node => {
+    const active = node.querySelector('[aria-current="location"]');
+    if (!active) return false;
+    const box = node.getBoundingClientRect(), row = active.getBoundingClientRect();
+    return row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+  })).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(pageYBeforeOpen);
+  expect(await panel.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-popover-open.png'), fullPage:false});
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(button).toBeFocused();
+
   await button.click();
   await expect(panel).toBeVisible();
-  await expect(panel.locator('[aria-current="location"]')).toHaveCount(1);
   const row = panel.getByRole('button').nth(3);
-  const text = (await row.textContent()).trim();
   await row.click();
   await expect(panel).toBeHidden();
   await expect.poll(() => page.evaluate(() => {
