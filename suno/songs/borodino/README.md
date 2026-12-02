@@ -67,3 +67,19 @@
 - [Малый академический словарь: карте́чь](https://my-dict.ru/dic/malyy-akademicheskiy-slovar/).
 
 Точные приватные Lyrics, Suno IDs, stems и полный аудио-журнал в публичный Git не переносить.
+
+
+## Pronunciation experiments and Suno moderation
+
+A controlled V6 test on short, newly written Russian diagnostic lines compared ordinary Cyrillic with selective phonetic respelling. The tests did **not** justify a full phonetic rewrite:
+
+- Ordinary spelling with a stress mark was sometimes followed and sometimes ignored in a short two-take sample.
+- Respelling unstressed vowels could make reductions more explicit, but did not consistently improve natural Russian diction; one take showed non-native consonant coloring.
+- A one-word `Масква́` test produced the expected final stress, but ordinary `Москва́` also worked in a control take. No reliable improvement was established.
+- Keep the MASTER in standard Cyrillic. Add acute marks only where a genuine lexical-stress risk is established. Consider a nonstandard spelling only after a repeated, audio-confirmed error and a controlled A/B proves a stable improvement. Never use respelling, homoglyphs, inserted symbols or phonetic cloaking to evade moderation.
+
+The full W05 Cover attempt and a separate plain-text Speech attempt were both rejected by Suno's copyright moderation with the same message. This shows the issue is not simply the Cover endpoint or accent marks. The poem is public domain, but the platform's filter is still blocking it; do not disguise the text to force acceptance.
+
+Several V6 instrumental covers were tested as possible backing tracks. The source is 130 BPM, 4/4, C minor; generated instrumentals measured approximately 140.5–143.5 BPM and had differing section maps. They are not approved for direct overlay of the original vocal stem without substantial time-stretching and manual alignment.
+
+An official reference-audio remaster test generated unrelated English lyrics rather than preserving the source performance. It is rejected as a remake workflow. No generated take is currently accepted as a finished Borodino remake.
