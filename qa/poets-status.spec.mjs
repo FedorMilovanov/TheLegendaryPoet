@@ -4,6 +4,9 @@ import { contrastRatio } from './contrast-helpers.mjs';
 
 const BASE_URL = process.env.QA_BASE_URL || 'http://127.0.0.1:4173';
 
+// Trace is worker-scoped; keep it at file scope rather than inside a nested describe.
+test.use({ trace: 'retain-on-failure' });
+
 // Clean component screenshots suppress fixed chrome and animated cursor:
  // a stitched mobile nav screenshot must not have its 3rd row occluded by
  // the live sticky header. Runtime dock/header behavior is tested separately.
@@ -1499,8 +1502,6 @@ test.describe('poets result status accessibility', () => {
   });
 
   test.describe('winter collection command navigation', () => {
-    // Preserve the initial failure, not only the successful retry.
-    test.use({ trace: 'retain-on-failure' });
     // New winter texts must be discoverable before their full author JSON has loaded.
     // Use the canonical command option ID, not an ambiguous title match.
     for (const [poetId, poemId, query, firstLine, source] of [
