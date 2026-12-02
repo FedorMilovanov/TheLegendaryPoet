@@ -368,6 +368,19 @@ for (const profile of [
     }, hash);
     await expect(link).toHaveAttribute('aria-current', 'location');
     await expect(nav.locator('[aria-current="location"]')).toHaveCount(1);
+    // aria-current is committed before the passive rail-scroll effect settles.
+    // Wait for the active row's actual geometry rather than sampling mid-frame.
+    await expect.poll(() => rail.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const active = node.querySelector('[aria-current="location"]');
+      if (!active) return 'missing-active';
+      const rect = active.getBoundingClientRect();
+      return rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
+        ? 'visible'
+        : JSON.stringify({ top: rect.top, bottom: rect.bottom, railTop: box.top, railBottom: box.bottom,
+          scrollTop: node.scrollTop, hovered: node.matches(':hover'), focused: node.contains(document.activeElement),
+          hasOffsetParent: Boolean(node.offsetParent) });
+    })).toBe('visible');
     const geometry = await rail.evaluate(node => {
       const box = node.getBoundingClientRect();
       const active = node.querySelector('[aria-current="location"]').getBoundingClientRect();
