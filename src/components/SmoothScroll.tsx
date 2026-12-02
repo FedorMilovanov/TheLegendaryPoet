@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
-import { decodeHash, isSmoothScrollPaused } from '../utils/smoothScroll';
+import { anchorScrollOffset, decodeHash, isSmoothScrollPaused } from '../utils/smoothScroll';
 
 const HASH_OBSERVER_TIMEOUT_MS = 15_000;
-const FIXED_HEADER_OFFSET = 96;
 
 function prefersReducedMotion() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -132,7 +131,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     };
 
     const scrollToHashTarget = (target: HTMLElement) => {
-      const top = target.getBoundingClientRect().top + window.scrollY - FIXED_HEADER_OFFSET;
+      const top = target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target);
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;
       cancelHashFocus?.();
@@ -160,7 +159,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       const id = decodeHash(location.hash);
       const target = document.getElementById(id);
       if (!target) return;
-      const delta = target.getBoundingClientRect().top - FIXED_HEADER_OFFSET;
+      const delta = target.getBoundingClientRect().top - anchorScrollOffset(target);
       if (Math.abs(delta) < 1) return;
       window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;

@@ -553,33 +553,37 @@ html.theme-light .tlp-consent-shadow {
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.08);
 }
 
-/* ===== Mobile long-read companion: current-chapter chip + TOC popover =====
-   Appears only while the chrome is hidden (reading mode) — it borrows the
-   space the header vacated instead of adding UI. Hidden ≥1024px (desktop
-   keeps the sticky sidebar TOC). */
+/* Mobile chapter disclosure: one sticky owner inside the essay grid.
+   The measured header inset is shared with anchor navigation. */
 .section-chip {
-  position: fixed;
-  top: calc(0.65rem + env(safe-area-inset-top));
-  left: 50%;
-  transform: translate(-50%, -10px);
-  z-index: 55;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-  max-width: min(86vw, 340px);
+  --essay-toc-top: calc(var(--tlp-header-height) + 0.5rem);
+  position: sticky;
+  top: var(--essay-toc-top);
+  align-self: start;
+  justify-self: center;
+  z-index: 20;
+  width: min(100%, 340px);
+  min-width: 0;
+  /* Explicitly clear the former fixed-centred chip geometry. */
+  left: auto;
+  right: auto;
+  transform: none;
+  margin-inline: 0;
+  max-width: 100%;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: top 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
 html.chrome-hidden .section-chip {
-  visibility: visible;
-  opacity: 1;
-  transform: translate(-50%, 0);
-  pointer-events: auto;
+  --essay-toc-top: calc(0.5rem + env(safe-area-inset-top));
 }
 .section-chip-btn {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   padding: 0.45rem 0.9rem;
   border-radius: 9999px;
   background: rgba(10, 11, 15, 0.82);
@@ -606,10 +610,13 @@ html.chrome-hidden .section-chip {
 .section-chip-pop {
   position: fixed;
   inset: auto;
-  top: calc(3.4rem + env(safe-area-inset-top));
+  top: calc(var(--essay-toc-top) + 3.5rem);
   left: 50%;
   transform: translateX(-50%);
   width: min(88vw, 340px);
+  max-height: max(1px, calc(100dvh - var(--essay-toc-top) - 4.25rem - env(safe-area-inset-bottom)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 1rem 1.1rem;
   border-radius: 1.25rem;
@@ -632,7 +639,11 @@ html.chrome-hidden .section-chip {
   color: rgba(233, 240, 255, 0.72);
   border-radius: 0.5rem;
 }
-.section-chip-row.is-current { color: #f5d87f; }
+.section-chip-row.is-current {
+  color: var(--tlp-control-selected);
+  background: var(--tlp-surface-elevated);
+  font-weight: 600;
+}
 .section-chip-row:active { background: rgba(255, 255, 255, 0.05); }
 
 html.theme-light .section-chip-btn,
@@ -653,7 +664,7 @@ html.theme-light .essay-cover-frame {
 }
 
 html.theme-light .section-chip-row { color: rgba(58, 51, 36, 0.78); }
-html.theme-light .section-chip-row.is-current { color: #8a6d1d; }
+html.theme-light .section-chip-row.is-current { color: var(--tlp-control-selected); }
 
 @media (pointer: fine) {
   body.custom-cursor-ready,
