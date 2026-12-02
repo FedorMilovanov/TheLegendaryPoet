@@ -237,7 +237,7 @@ test.describe('poets result status accessibility', () => {
         expect(geometry.triggerVisibility, JSON.stringify(geometry)).toBe('hidden');
         if (testInfo.project.name === 'webkit-reader-desktop') {
           await testInfo.attach(
-            'memory-places-picker-' + poetId + '-' + selector.replace(/^\\./, ''),
+            'memory-places-picker-' + poetId + '-' + selector.slice(1),
             { body: await page.screenshot({ fullPage: false }), contentType: 'image/png' },
           );
         }
