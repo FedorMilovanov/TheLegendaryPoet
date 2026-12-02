@@ -168,12 +168,11 @@
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-/* Touch devices prioritize an immediately readable first viewport.
-   Fine-pointer desktops keep the full entrance and hover choreography even
-   when their browser window is narrower than the desktop breakpoint. The shell
-   selectors cover Framer inline styles and title keyframes so a delayed WebKit
+/* Touch and compact layouts prioritize an immediately readable first viewport.
+   Wider fine-pointer desktops retain the full entrance and hover choreography.
+   The shell selectors cover Framer inline styles and title keyframes so a delayed
    animation clock cannot hide navigation-critical content. */
-@media (hover: none) and (pointer: coarse) {
+@media (hover: none) and (pointer: coarse), (max-width: 1024px) {
   .w-full:has(> .hero-title-lockup),
   [data-hero-poet-window-shell],
   .hero-blur-reveal,
@@ -240,8 +239,9 @@
 }
 
 
-/* Compact the complete six-poet hero for short mobile viewports. The portraits
-   remain a two-row gallery; the title is kept fully above the fixed dock. */
+/* Compact the mobile hero without bypassing the root-relative gallery column
+   thresholds: normal 390px viewports fit three columns, while narrower or
+   text-enlarged layouts retain the intrinsic two/one-column reflow. */
 @media (max-width: 767px) {
   .home-hero-section {
     padding-top: 4.75rem;
@@ -249,23 +249,20 @@
 
   .home-hero-content {
     min-height: calc(100svh - 4.75rem);
-    padding-top: 3.5rem;
-    padding-bottom: calc(var(--tlp-mobile-dock-clearance, 4.75rem) + env(safe-area-inset-bottom) + 1.25rem);
+    padding-block: 3.5rem calc(var(--tlp-mobile-dock-clearance, 4.75rem) + env(safe-area-inset-bottom) + 1.25rem);
     justify-content: flex-start;
   }
 
-  .home-hero-content .hero-poet-gallery {
-    width: 100%;
+  .hero-poet-gallery {
     max-width: 21.25rem;
     margin-bottom: 1rem;
   }
 
-  .home-hero-content .hero-poet-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .hero-poet-grid {
     gap: 0.75rem;
   }
 
-  .home-hero-content .hero-title-lockup {
+  .hero-title-lockup {
     margin-bottom: 1.5rem;
     font-size: clamp(2.3rem, 10vw, 3rem);
   }
