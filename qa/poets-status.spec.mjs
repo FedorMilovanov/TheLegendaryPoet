@@ -174,11 +174,11 @@ test.describe('poets result status accessibility', () => {
   }
 
   test('closed floating picker yields to Memory Places prose on Lermontov and Yesenin', async ({ page }, testInfo) => {
-    test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name),
-      'Memory Places overlap is owned by Chromium and iPhone Safari');
-    const viewport = testInfo.project.name === 'chromium-core'
-      ? { width: 1280, height: 720 }
-      : { width: 390, height: 844 };
+    test.skip(!['chromium-core', 'iphone-safari', 'webkit-reader-desktop'].includes(testInfo.project.name),
+      'Memory Places overlap is certified in Chromium, iPhone Safari, and desktop WebKit');
+    const viewport = testInfo.project.name === 'iphone-safari'
+      ? { width: 390, height: 844 }
+      : { width: 1280, height: 720 };
 
     for (const poetId of ['mikhail-lermontov', 'sergei-yesenin']) {
       await page.setViewportSize(viewport);
@@ -235,6 +235,12 @@ test.describe('poets result status accessibility', () => {
         expect(geometry.rectanglesIntersect, JSON.stringify(geometry)).toBe(true);
         expect(geometry.pickerVisibility, JSON.stringify(geometry)).toBe('hidden');
         expect(geometry.triggerVisibility, JSON.stringify(geometry)).toBe('hidden');
+        if (testInfo.project.name === 'webkit-reader-desktop') {
+          await testInfo.attach(
+            'memory-places-picker-' + poetId + '-' + selector.replace(/^\\./, ''),
+            { body: await page.screenshot({ fullPage: false }), contentType: 'image/png' },
+          );
+        }
       }
 
       // Leaving the exhibit restores the shortcut in biography.
@@ -257,9 +263,11 @@ test.describe('poets result status accessibility', () => {
   });
 
   test('closed floating picker yields to the inline index and poem text, then returns in biography', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name === 'webkit-reader-desktop', 'Core and mobile index visibility coverage');
-    const viewports = [{ width: 390, height: 844 }];
-    if (testInfo.project.name === 'chromium-core') viewports.push({ width: 1440, height: 900 });
+    test.skip(!['chromium-core', 'iphone-safari', 'webkit-reader-desktop'].includes(testInfo.project.name),
+      'Inline index and poem-text overlap is certified in Chromium, iPhone Safari, and desktop WebKit');
+    const viewports = testInfo.project.name === 'iphone-safari'
+      ? [{ width: 390, height: 844 }]
+      : [{ width: 390, height: 844 }, { width: 1440, height: 900 }];
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
@@ -298,6 +306,12 @@ test.describe('poets result status accessibility', () => {
         await expect(picker).toHaveAttribute('data-index-visible', 'true');
         await expect(picker).toHaveAttribute('data-reading-visible', 'true');
         await expect(trigger).toBeHidden();
+        if (testInfo.project.name === 'webkit-reader-desktop' && viewport.width === 1440) {
+          await testInfo.attach('inline-index-picker-overlap-1440', {
+            body: await page.screenshot({ fullPage: false }),
+            contentType: 'image/png',
+          });
+        }
 
         await index.locator('a[href="#poem-blok-11"]').click();
         await expect(page).toHaveURL(/#poem-blok-11$/);
