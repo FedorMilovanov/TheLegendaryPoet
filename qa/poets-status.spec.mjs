@@ -170,6 +170,57 @@ test.describe('poets result status accessibility', () => {
     }
   }
 
+  test('closed floating picker yields to Memory Places prose on Lermontov and Yesenin', async ({ page }, testInfo) => {
+    test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name),
+      'Memory Places overlap is owned by Chromium and iPhone Safari');
+    const viewport = testInfo.project.name === 'chromium-core'
+      ? { width: 1280, height: 720 }
+      : { width: 390, height: 844 };
+
+    for (const poetId of ['mikhail-lermontov', 'sergei-yesenin']) {
+      await page.setViewportSize(viewport);
+      await page.goto(\`${BASE_URL}/poets/\${poetId}/\`, { waitUntil: 'domcontentloaded' });
+      const picker = page.locator('[data-poem-picker]');
+      const trigger = picker.locator('summary');
+      await expect(trigger).toBeVisible();
+
+      const memoryPlaces = page.locator('#memory-places');
+      await expect(memoryPlaces).toBeAttached({ timeout: 20000 });
+      for (const selector of ['.memory-lead', '.memory-event-text']) {
+        const prose = memoryPlaces.locator(selector).first();
+        await expect(prose).toBeVisible({ timeout: 20000 });
+        await prose.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+        await expect(trigger).toBeHidden();
+
+        const geometry = await prose.evaluate(node => {
+          const trigger = document.querySelector('[data-poem-picker] summary');
+          const a = trigger?.getBoundingClientRect();
+          const b = node.getBoundingClientRect();
+          const visibility = trigger ? getComputedStyle(trigger).visibility : 'missing';
+          const intersects = Boolean(a && a.width > 0 && a.height > 0
+            && a.left < b.right && a.right > b.left
+            && a.top < b.bottom && a.bottom > b.top);
+          return {
+            triggerVisibility: visibility,
+            textInViewport: b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight,
+            paintedOverlap: visibility !== 'hidden' && intersects,
+            triggerRect: a ? { top: a.top, bottom: a.bottom, left: a.left, right: a.right } : null,
+            textRect: { top: b.top, bottom: b.bottom, left: b.left, right: b.right },
+          };
+        });
+        expect(geometry.textInViewport, JSON.stringify(geometry)).toBe(true);
+        expect(geometry.triggerVisibility, JSON.stringify(geometry)).toBe('hidden');
+        expect(geometry.paintedOverlap, JSON.stringify(geometry)).toBe(false);
+      }
+
+      // Once the reader leaves the exhibit, the shortcut returns in biography.
+      await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+      await expect(trigger).toBeVisible();
+    }
+  });
+
   test('closed floating picker yields to the inline index and poem text, then returns in biography', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === 'webkit-reader-desktop', 'Core and mobile index visibility coverage');
     const viewports = [{ width: 390, height: 844 }];
