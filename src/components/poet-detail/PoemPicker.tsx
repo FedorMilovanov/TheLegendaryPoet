@@ -27,21 +27,47 @@ export default function PoemPicker({ poems }: PoemPickerProps) {
     return () => observer.disconnect();
   }, []);
 
-  // The poem-reading column is a long-form reading surface. The inline index
-  // and per-poem return links own navigation there, so the floating control
-  // yields while that surface is in view instead of covering verse lines.
+  // Long-form poem text and Memory Places both own the reading surface.
+  // Keep the closed floating shortcut out of either section so it cannot cover
+  // verse or exhibit prose. Memory Places is lazy-loaded, so discover its
+  // section once without polling or touching the shared page shell.
   useEffect(() => {
-    const heading = document.querySelector('.poet-lyric-heading');
-    const readingSurface = heading?.parentElement;
-    if (!readingSurface || typeof IntersectionObserver === 'undefined') {
+    if (typeof IntersectionObserver === 'undefined') {
       setReadingVisible(false);
       return;
     }
-    const observer = new IntersectionObserver(([entry]) => {
-      setReadingVisible(Boolean(entry?.isIntersecting));
+    const intersecting = new Set<Element>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) intersecting.add(entry.target);
+        else intersecting.delete(entry.target);
+      }
+      setReadingVisible(intersecting.size > 0);
     }, { rootMargin: '80px 0px 80px 0px' });
-    observer.observe(readingSurface);
-    return () => observer.disconnect();
+
+    const heading = document.querySelector('.poet-lyric-heading');
+    const readingSurface = heading?.parentElement;
+    if (readingSurface) observer.observe(readingSurface);
+
+    let mutationObserver: MutationObserver | undefined;
+    const observeMemoryPlaces = () => {
+      const memoryPlaces = document.querySelector('#memory-places');
+      if (!memoryPlaces) return false;
+      observer.observe(memoryPlaces);
+      mutationObserver?.disconnect();
+      return true;
+    };
+
+    if (!observeMemoryPlaces() && typeof MutationObserver !== 'undefined' && document.body) {
+      mutationObserver = new MutationObserver(() => { observeMemoryPlaces(); });
+      mutationObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    return () => {
+      mutationObserver?.disconnect();
+      observer.disconnect();
+      intersecting.clear();
+    };
   }, [poems.length]);
 
   // The inline index already provides the same navigation. Suppress the
