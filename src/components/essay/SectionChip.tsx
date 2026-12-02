@@ -74,17 +74,17 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
         <nav aria-label="Разделы статьи">
           <ul>
             {toc.map((s) => (
-            <li key={s.anchor}>
-              <button
-                type="button"
-                onClick={() => go(s.anchor)}
-                aria-current={current?.anchor === s.anchor ? 'location' : undefined}
-                className={`section-chip-row min-h-11 ${current?.anchor === s.anchor ? 'is-current' : ''}`}
-              >
-                <span className="section-chip-num">{String(s.number).padStart(2, '0')}</span>
-                <span>{s.heading}</span>
-              </button>
-            </li>
+              <li key={s.anchor}>
+                <button
+                  type="button"
+                  onClick={() => go(s.anchor)}
+                  aria-current={current?.anchor === s.anchor ? 'location' : undefined}
+                  className={`section-chip-row min-h-11 ${current?.anchor === s.anchor ? 'is-current' : ''}`}
+                >
+                  <span className="section-chip-num">{String(s.number).padStart(2, '0')}</span>
+                  <span>{s.heading}</span>
+                </button>
+              </li>
             ))}
           </ul>
         </nav>
