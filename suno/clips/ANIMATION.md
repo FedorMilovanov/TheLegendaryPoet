@@ -67,7 +67,8 @@ change the location or add unrequested people, props, text, logos or particles. 
 existing and explicitly requested wording/branding; do not redraw or alter its spelling.
 If exact lettering cannot remain stable in motion, use only a surface-locked, perspective-
 tracked overlay that follows the object's plane/curvature, camera movement, lighting and
-occlusion. Never use screen-fixed text that floats over the object. If tracking/compositing
+occlusion. Preserve the accepted material treatment (for example, engraved/etched lettering)
+instead of turning it into a flat sticker. Never use screen-fixed text that floats over the object. If tracking/compositing
 is unavailable, report the limitation and keep the shot on HOLD rather than claiming success.
 No rubbery roots, plastic skin or unrequested camera shake. Preserve the accepted still's
 exact project aspect ratio without letterboxing.
