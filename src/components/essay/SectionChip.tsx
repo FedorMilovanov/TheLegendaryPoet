@@ -21,6 +21,23 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
 
   if (toc.length === 0) return null;
 
+  const revealCurrentSection = () => {
+    // The native popover opens after the click default action; reveal the
+    // current row on the next frame, scrolling only this menu, never the page.
+    window.requestAnimationFrame(() => {
+      const panel = popRef.current;
+      const active = panel?.querySelector<HTMLElement>('[aria-current="location"]');
+      if (!panel || !active || !panel.matches(':popover-open')) return;
+      const panelBox = panel.getBoundingClientRect();
+      const activeBox = active.getBoundingClientRect();
+      if (activeBox.top < panelBox.top + 8) {
+        panel.scrollTop += activeBox.top - panelBox.top - 8;
+      } else if (activeBox.bottom > panelBox.bottom - 8) {
+        panel.scrollTop += activeBox.bottom - panelBox.bottom + 8;
+      }
+    });
+  };
+
   const go = (anchor: string) => {
     popRef.current?.hidePopover?.();
     const hash = "#" + encodeURIComponent(anchor);
@@ -37,6 +54,7 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
         type="button"
         popoverTarget="essay-toc-popover"
         aria-controls="essay-toc-popover"
+        onClick={revealCurrentSection}
         className="section-chip-btn min-h-11"
         aria-label="Оглавление статьи"
       >
@@ -53,8 +71,9 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
 
       <div ref={popRef} id="essay-toc-popover" popover="auto" className="section-chip-pop">
         <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action">Оглавление</div>
-        <ul>
-          {toc.map((s) => (
+        <nav aria-label="Разделы статьи">
+          <ul>
+            {toc.map((s) => (
             <li key={s.anchor}>
               <button
                 type="button"
@@ -66,8 +85,9 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
                 <span>{s.heading}</span>
               </button>
             </li>
-          ))}
-        </ul>
+            ))}
+          </ul>
+        </nav>
       </div>
     </div>
   );
