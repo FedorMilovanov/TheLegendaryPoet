@@ -18,7 +18,7 @@ export default function ReadingProgress({ articleRef, onActiveSectionChange }: R
   useEffect(() => {
     let frame = 0;
     const article = articleRef.current;
-    const headings = article?.querySelectorAll<HTMLElement>('h2[id]');
+    const headings = article?.querySelectorAll<HTMLElement>('.essay-body h2[id]');
     let lastActive: string | null | undefined;
 
     const update = () => {
@@ -63,7 +63,6 @@ export default function ReadingProgress({ articleRef, onActiveSectionChange }: R
       if (!frame) frame = window.requestAnimationFrame(update);
     };
 
-    const article = articleRef.current;
     const resizeObserver = article && typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(scheduleUpdate)
       : null;

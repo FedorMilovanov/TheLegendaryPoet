@@ -23,7 +23,12 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
 
   const revealCurrentSection = () => {
     window.requestAnimationFrame(() => {
-      popRef.current?.querySelector<HTMLElement>('[aria-current="location"]')?.scrollIntoView({ block: 'nearest' });
+      const panel = popRef.current;
+      const row = panel?.querySelector<HTMLElement>('[aria-current="location"]');
+      if (!panel || !row || !panel.matches(':popover-open')) return;
+      const box = panel.getBoundingClientRect(), active = row.getBoundingClientRect();
+      if (active.top < box.top) panel.scrollTop += active.top - box.top;
+      else if (active.bottom > box.bottom) panel.scrollTop += active.bottom - box.bottom;
     });
   };
 

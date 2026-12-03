@@ -111,7 +111,7 @@ assertContract(scrollTopAst.hasEventListener('scroll', { options: { passive: tru
 // Reading progress is one article-bounded authority. The explicit EssayPage ref
 // owns its semantic start/end; post-article community/footer geometry must never
 // re-enter through document/root scroll height or a second CSS scroll timeline.
-assertContract(essayPageSource.includes('<ReadingProgress articleRef={articleRef} />'), 'EssayPage must pass its explicit semantic article ref to ReadingProgress');
+assertContract(essayPageSource.includes('articleRef={articleRef} onActiveSectionChange={setActiveAnchor}') && essayPageSource.includes('<ReadingProgress '), 'EssayPage must pass its explicit semantic article ref to ReadingProgress');
 assertContract(readingProgressSource.includes('articleRef.current'), 'reading progress must resolve geometry from the explicit article ref');
 assertContract(readingProgressSource.includes('article.getBoundingClientRect()'), 'reading progress must derive its boundaries from article geometry');
 assertContract(readingProgressSource.includes('articleBottom - viewportHeight'), 'reading progress must complete when the article bottom reaches the viewport bottom');

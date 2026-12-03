@@ -43,7 +43,7 @@ function coordinator() {
   };
   const document = {
     documentElement: { classList: { remove() {} } },
-    getElementById: (id) => id === 'target' && anchorAvailable ? { isConnected: true, getBoundingClientRect: () => ({ top: anchorDocumentY - window.scrollY }) } : null,
+    getElementById: (id) => id === 'target' && anchorAvailable ? { isConnected: true, closest: () => null, getBoundingClientRect: () => ({ top: anchorDocumentY - window.scrollY }) } : null,
   };
   const exports = {};
   vm.runInNewContext(compiled, {
@@ -135,7 +135,7 @@ test('same-path hash transition requests the universal chrome reveal event', () 
   app.render(); app.frame();
   app.render({ key: 'poem', pathname: '/essay', hash: '#target' }, 'PUSH');
   app.frame();
-  assert.equal(app.events.at(-1), 'tlp-reveal-chrome');
+  assert.deepEqual(app.events.slice(-2), ['tlp-reveal-chrome', 'tlp-anchor-navigation']);
 });
 
 test('late full-corpus hydration corrects a hash without overriding reader scroll', () => {
