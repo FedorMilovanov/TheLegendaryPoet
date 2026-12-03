@@ -97,3 +97,11 @@ An official V6 mashup of the existing vocal and instrumental stems was also test
 - Новые звуковые акценты привязывать к смыслу строк. Французские фоновые голоса, военная флейта, тишина бивака и скорбная виолончель — отдельные художественные гипотезы, не утверждённые изменения авторского текста. Не выдавать придуманные реплики за документальные свидетельства.
 - Все генерации конкретной песни направлять в её отдельный Suno workspace; историю тестов, принятые и отклонённые решения хранить в проектном досье. Точные payloads и идентификаторы — в приватном Space.
 - Текущая техническая пауза: никакой новой генерации до возобновления владельцем.
+
+## P10 pronunciation and ending tests (03.12.2026)
+
+- Do not use the Latin phonetic form `s-khvat-kee` again as the default: R07/R08 audio did not reliably restore the initial [s]. Next test is ordinary Cyrillic `схватки`; if stress is wrong, `схва́тки`; only then try `с-хва́тки` as a controlled fallback. Judge the full phrase «Ведь были ж схватки боевые», especially the [s] after «ж».
+- Keep Russian lyrics in Cyrillic by default. Mark stress only in genuinely risky words; use minimal, isolated changes. Avoid wholesale Latin transliteration when it worsens consonant articulation.
+- In «Про день Бородина!», dictionary stress is **Бородина́** (genitive of Бородино́). Do not stress the first syllable. Test A: Cyrillic `Бородина́`; test B only if the first unstressed О remains unnaturally full: phonetic-only `Бародина́` (not standard spelling). This is a pronunciation experiment, not an accepted lyric edit.
+- Final 25-second listen: R03 has dense choir, strings, brass and cinematic percussion; a thick guitar wall over the chorus would crowd it. The tail opens after choir/brass drop. R07-B ending is comparatively sparse. First-choice test: one low, mournful solo cello legato phrase in the final sparse tail after the last sung words. Keep a thick sustained electric-guitar power chord as a separate optional rock-outro test, not combined with cello.
+- These are candidate tests only. W08/P09 remains unchanged; no new generation was run in this review.
