@@ -1,7 +1,9 @@
 import { useEffect, useState, type RefObject } from 'react';
+import { anchorScrollOffset } from '../../utils/smoothScroll';
 
 type ReadingProgressProps = {
   articleRef: RefObject<HTMLElement | null>;
+  onActiveSectionChange?: (anchor: string | null) => void;
 };
 
 /**
@@ -10,17 +12,23 @@ type ReadingProgressProps = {
  * same RAF-coalesced calculation, so late media/layout changes never create a
  * second progress authority. Post-article community/footer content is excluded.
  */
-export default function ReadingProgress({ articleRef }: ReadingProgressProps) {
+export default function ReadingProgress({ articleRef, onActiveSectionChange }: ReadingProgressProps) {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     let frame = 0;
+    const article = articleRef.current;
+    const headings = article?.querySelectorAll<HTMLElement>('h2[id]');
+    let lastActive: string | null | undefined;
 
     const update = () => {
       frame = 0;
-      const article = articleRef.current;
       if (!article) {
         setProgress(0);
+        if (lastActive !== null) {
+          lastActive = null;
+          onActiveSectionChange?.(null);
+        }
         return;
       }
 
@@ -36,6 +44,19 @@ export default function ReadingProgress({ articleRef }: ReadingProgressProps) {
         : scrollTop >= articleTop ? 100 : 0;
 
       setProgress((current) => (Math.abs(current - nextProgress) < 0.05 ? current : nextProgress));
+
+      if (onActiveSectionChange) {
+        const line = Math.max(viewportHeight * 0.34, headings?.[0] ? anchorScrollOffset(headings[0]) + 8 : 0);
+        let active: string | null = null;
+        for (const heading of headings ?? []) {
+          if (heading.getBoundingClientRect().top > line) break;
+          active = heading.id;
+        }
+        if (active !== lastActive) {
+          lastActive = active;
+          onActiveSectionChange(active);
+        }
+      }
     };
 
     const scheduleUpdate = () => {
@@ -58,7 +79,7 @@ export default function ReadingProgress({ articleRef }: ReadingProgressProps) {
       resizeObserver?.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [articleRef]);
+  }, [articleRef, onActiveSectionChange]);
 
   const semanticProgress = Math.round(progress);
 

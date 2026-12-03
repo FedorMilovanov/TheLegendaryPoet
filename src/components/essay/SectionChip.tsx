@@ -22,42 +22,20 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
   if (toc.length === 0) return null;
 
   const revealCurrentSection = () => {
-    // The native popover opens after the click default action; reveal the
-    // current row on the next frame, scrolling only this menu, never the page.
     window.requestAnimationFrame(() => {
-      const panel = popRef.current;
-      const active = panel?.querySelector<HTMLElement>('[aria-current="location"]');
-      if (!panel || !active || !panel.matches(':popover-open')) return;
-      const panelBox = panel.getBoundingClientRect();
-      const activeBox = active.getBoundingClientRect();
-      if (activeBox.top < panelBox.top + 8) {
-        panel.scrollTop += activeBox.top - panelBox.top - 8;
-      } else if (activeBox.bottom > panelBox.bottom - 8) {
-        panel.scrollTop += activeBox.bottom - panelBox.bottom + 8;
-      }
+      popRef.current?.querySelector<HTMLElement>('[aria-current="location"]')?.scrollIntoView({ block: 'nearest' });
     });
   };
 
   const go = (event: MouseEvent<HTMLAnchorElement>, anchor: string) => {
-    // Preserve native modified-click behavior (open in a new tab/window).
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     window.dispatchEvent(new Event('tlp-anchor-navigation'));
     popRef.current?.hidePopover?.();
-    const hash = "#" + encodeURIComponent(anchor);
-    const focusAndAlign = () => {
+    if (window.location.hash === '#' + encodeURIComponent(anchor)) {
+      event.preventDefault();
       document.getElementById(anchor)?.focus({ preventScroll: true });
       scrollToId(anchor);
-    };
-    if (window.location.hash === hash) {
-      event.preventDefault();
-      focusAndAlign();
-      return;
     }
-    // Keep the real fragment link/history, then apply measured clearance for
-    // the revealed header and sticky chapter control after native navigation.
-    window.addEventListener('hashchange', () => {
-      window.requestAnimationFrame(focusAndAlign);
-    }, { once: true });
   };
 
   return (

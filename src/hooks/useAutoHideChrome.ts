@@ -64,11 +64,7 @@ export function useAutoHideChrome() {
       lastY = window.scrollY;
       apply(false);
     };
-    const releaseAnchorChrome = () => {
-      if (!preserveChromeForAnchor) return;
-      preserveChromeForAnchor = false;
-      lastY = window.scrollY;
-    };
+    const releaseAnchorChrome = () => { preserveChromeForAnchor = false; };
     const resumeAtRestoredPosition = () => { lastY = window.scrollY; };
 
     const onScroll = () => {
@@ -102,7 +98,6 @@ export function useAutoHideChrome() {
     window.addEventListener('tlp-reveal-chrome', revealOnNavigation);
     window.addEventListener('tlp-anchor-navigation', preserveChromeForAnchorNavigation);
     window.addEventListener('wheel', releaseAnchorChrome, { passive: true });
-    window.addEventListener('touchstart', releaseAnchorChrome, { passive: true });
     window.addEventListener('pointerdown', releaseAnchorChrome, { passive: true });
     window.addEventListener('keydown', releaseAnchorChrome);
     window.addEventListener('tlp-scroll-resumed', resumeAtRestoredPosition);
@@ -115,7 +110,6 @@ export function useAutoHideChrome() {
       window.removeEventListener('tlp-reveal-chrome', revealOnNavigation);
       window.removeEventListener('tlp-anchor-navigation', preserveChromeForAnchorNavigation);
       window.removeEventListener('wheel', releaseAnchorChrome);
-      window.removeEventListener('touchstart', releaseAnchorChrome);
       window.removeEventListener('pointerdown', releaseAnchorChrome);
       window.removeEventListener('keydown', releaseAnchorChrome);
       window.removeEventListener('tlp-scroll-resumed', resumeAtRestoredPosition);

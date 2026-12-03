@@ -156,7 +156,7 @@ h1, h2, h3, .editorial-title {
 .hall-nav-btn:hover {
   border-color: rgba(255, 255, 255, 0.25);
   background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  color: rgba(233, 240, 255, 0.72);
 }
 
 .hall-nav-btn:active { transform: scale(0.9); }
@@ -564,15 +564,6 @@ html.theme-light .tlp-consent-shadow {
   z-index: 20;
   width: min(100%, 340px);
   min-width: 0;
-  /* Explicitly clear the former fixed-centred chip geometry. */
-  left: auto;
-  right: auto;
-  transform: none;
-  margin-inline: 0;
-  max-width: 100%;
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
   transition: top 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
 html.chrome-hidden {
@@ -587,7 +578,6 @@ html.chrome-hidden {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  width: 100%;
   min-width: 0;
   padding: 0.45rem 0.9rem;
   border-radius: 9999px;
@@ -637,14 +627,13 @@ html.chrome-hidden {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
-  width: 100%;
   padding: 0.42rem 0.2rem;
   text-align: left;
   font-size: 0.84rem;
-  color: rgba(233, 240, 255, 0.72);
   border-radius: 0.5rem;
 }
-.section-chip-row.is-current {
+.section-chip-row.is-current,
+html.theme-light .section-chip-row.is-current {
   color: var(--tlp-control-selected);
   background: var(--tlp-surface-elevated);
   font-weight: 600;
@@ -668,8 +657,7 @@ html.theme-light .essay-cover-frame {
   box-shadow: 0 18px 44px rgba(77, 59, 38, 0.16);
 }
 
-html.theme-light .section-chip-row { color: rgba(58, 51, 36, 0.78); }
-html.theme-light .section-chip-row.is-current { color: var(--tlp-control-selected); }
+
 
 @media (pointer: fine) {
   body.custom-cursor-ready,

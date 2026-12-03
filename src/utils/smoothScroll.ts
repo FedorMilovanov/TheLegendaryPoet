@@ -38,15 +38,8 @@ export function isSmoothScrollPaused() {
  * disclosure occupies its own sticky strip, so its targets need enough room
  * under both the revealed header and chapter control, even on first hash load. */
 export function anchorScrollOffset(target: HTMLElement) {
-  const grid = target.closest('[data-essay-toc-grid]');
-  const chip = grid?.querySelector<HTMLElement>('.section-chip');
-  if (!chip?.offsetHeight) return FIXED_HEADER_OFFSET;
-  // The target's computed scroll margin is the single CSS-owned clearance
-  // contract for native fragment navigation and our programmatic hash owner.
-  // Unlike the chip's animated top, scroll-margin-top changes immediately
-  // when reading chrome is revealed or tucked away.
-  const offset = Number.parseFloat(getComputedStyle(target).scrollMarginTop);
-  return Number.isFinite(offset) ? offset : FIXED_HEADER_OFFSET;
+  if (!target.closest('[data-essay-toc-grid]')?.querySelector<HTMLElement>('.section-chip')?.offsetHeight) return FIXED_HEADER_OFFSET;
+  return Number.parseFloat(getComputedStyle(target).scrollMarginTop) || FIXED_HEADER_OFFSET;
 }
 
 export function scrollToId(id: string) {

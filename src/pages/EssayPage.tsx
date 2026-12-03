@@ -1,4 +1,4 @@
-import { Suspense, use, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { Link } from '../components/ui/Link';
 import { CollectionReferences } from '../components/music/CollectionReferences';
@@ -19,7 +19,6 @@ import { articleRatingDimensions } from '../data/ratingDimensions';
 import { useSeo } from '../hooks/useSeo';
 import { buildArticlePageSchema, type SeoBreadcrumb } from '../lib/seoSchema';
 import { titleCase } from '../utils/titleCase';
-import { anchorScrollOffset } from '../utils/smoothScroll';
 
 const missingEssayPromise = Promise.resolve(undefined);
 
@@ -65,41 +64,6 @@ function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: st
 
 // Desktop and mobile share the same reading line, heading IDs and one
 // cancellable scroll observer. Do not maintain a second TOC state.
-function useEssayActiveSection(toc: TocEntry[], articleRef: RefObject<HTMLElement | null>) {
-  const [selection, setSelection] = useState<{ toc: TocEntry[]; anchor: string | null } | null>(null);
-  useEffect(() => {
-    const article = articleRef.current;
-    if (!article || !toc.length) return;
-    const headings = toc.map(entry => ({ entry, heading: document.getElementById(entry.anchor) }))
-      .filter(({ heading }) => heading && article.contains(heading));
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const firstHeading = headings[0]?.heading;
-      const line = Math.max(window.innerHeight * 0.34, firstHeading ? anchorScrollOffset(firstHeading) + 8 : 0);
-      let anchor: string | null = null;
-      for (const { entry, heading } of headings) {
-        if (!heading || heading.getBoundingClientRect().top > line) break;
-        anchor = entry.anchor;
-      }
-      setSelection(previous => previous?.toc === toc && previous.anchor === anchor ? previous : { toc, anchor });
-    };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
-    observer?.observe(article);
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    schedule();
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [toc, articleRef]);
-  return selection?.toc === toc ? toc.find(entry => entry.anchor === selection.anchor) ?? null : null;
-}
-
 export default function EssayPage() {
   const { slug } = useParams<{ slug: string }>();
   const location = useLocation();
@@ -108,34 +72,21 @@ export default function EssayPage() {
   const articleRef = useRef<HTMLElement>(null);
   const tocRailRef = useRef<HTMLDivElement>(null);
   const toc = useMemo(() => essay ? getEssayToc(essay.blocks) : [], [essay]);
-  const currentSection = useEssayActiveSection(toc, articleRef);
+  const [activeAnchor, setActiveAnchor] = useState<string | null>(null);
+  useEffect(() => setActiveAnchor(null), [essay?.slug]);
+  const currentSection = toc.find(entry => entry.anchor === activeAnchor) ?? null;
   useEffect(() => {
     const rail = tocRailRef.current;
-    if (!rail || !currentSection) return;
-    let frame = 0;
     const update = () => {
-      frame = 0;
-      const row = rail.querySelector<HTMLElement>('[aria-current="location"]');
-      if (!row || !rail.offsetParent || rail.matches(':hover') || rail.contains(document.activeElement)) return;
+      const row = rail?.querySelector<HTMLElement>('[aria-current="location"]');
+      if (!rail || !row || !rail.offsetParent || rail.matches(':hover') || rail.contains(document.activeElement)) return;
       const box = rail.getBoundingClientRect();
       if (box.top < 0 || box.bottom > window.innerHeight + 1) return;
-      const active = row.getBoundingClientRect();
-      // Adjust only the inner scrollport, never document scroll or focus.
-      if (active.top < box.top + 8) rail.scrollTop += active.top - box.top - 8;
-      else if (active.bottom > box.bottom - 8) rail.scrollTop += active.bottom - box.bottom + 8;
+      row.scrollIntoView({ block: 'nearest' });
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
-    observer?.observe(rail);
-    window.addEventListener('resize', schedule);
-    window.addEventListener('scroll', schedule, { passive: true });
-    schedule();
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', schedule);
-      window.removeEventListener('scroll', schedule);
-      if (frame) cancelAnimationFrame(frame);
-    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, [currentSection]);
   const routePath = `/essays/${slug ?? ''}`;
   const breadcrumbs: SeoBreadcrumb[] = essay
@@ -196,7 +147,7 @@ export default function EssayPage() {
 
   return (
     <div className="min-h-screen bg-[#050505] pb-24 pt-28 text-white">
-      <ReadingProgress articleRef={articleRef} />
+      <ReadingProgress key={essay.slug} articleRef={articleRef} onActiveSectionChange={setActiveAnchor} />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <Breadcrumbs items={breadcrumbs} className="mb-4" />
         <Link

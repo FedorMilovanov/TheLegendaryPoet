@@ -16,6 +16,7 @@ const nativeScrolls: CapturedScroll[] = [];
 const scrollEvents: string[] = [];
 let reduceMotion = false;
 const anchor = {
+  closest: () => null,
   getBoundingClientRect: () => ({ top: 250 }),
 } as unknown as HTMLElement;
 
