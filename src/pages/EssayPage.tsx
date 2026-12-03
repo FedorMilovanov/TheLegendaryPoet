@@ -62,8 +62,7 @@ function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: st
   );
 }
 
-// Desktop and mobile share the same reading line, heading IDs and one
-// cancellable scroll observer. Do not maintain a second TOC state.
+// ReadingProgress owns the single article scroll observer for progress and TOC.
 export default function EssayPage() {
   const { slug } = useParams<{ slug: string }>();
   const location = useLocation();
