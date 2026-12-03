@@ -8,9 +8,9 @@ type ReadingProgressProps = {
 
 /**
  * Hairline reading-progress bar owned by the semantic article boundary.
- * One passive scroll/resize observer and one ResizeObserver all schedule the
- * same RAF-coalesced calculation also publishes the active article section,
- * so progress and TOC share one scroll authority. Post-article content is excluded.
+ * One passive scroll/resize listener and one ResizeObserver schedule the same
+ * RAF-coalesced calculation for progress and active-section state. Post-article
+ * community/footer content is excluded.
  */
 export default function ReadingProgress({ articleRef, onActiveSectionChange }: ReadingProgressProps) {
   const [progress, setProgress] = useState(0);
