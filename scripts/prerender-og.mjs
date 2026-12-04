@@ -6,7 +6,12 @@ import path from 'node:path';
 import { getAllEssays } from '../src/data/essays/index.ts';
 import { allMusicTracks, musicTracks, poets } from '../src/data/poets.ts';
 import { siteConfig } from '../src/config/site.ts';
-import { canonicalRouteUrl } from '../src/routes/publicUrl.ts';
+import { canonicalRoutePath, canonicalRouteUrl } from '../src/routes/publicUrl.ts';
+import { poets as canonicalPoets } from '../src/data/library/index.ts';
+import { buildPoemRouteCatalog } from './lib/poem-discovery.mjs';
+import { buildPoemPageModel } from '../src/lib/poemPageModel.ts';
+import { assertPoemStaticAdmission, renderPoemStaticBody } from './lib/poem-static-document.tsx';
+import { renderAuthorStaticBody } from './lib/poet-static-document.tsx';
 import {
   buildArticlePageSchema,
   buildMusicPageSchema,
@@ -209,11 +214,30 @@ async function main() {
     count++;
   }
 
+  const poemPolicy = JSON.parse(fs.readFileSync(path.resolve('src/data/poem-route-policy.json'), 'utf8'));
+  const poemCatalog = buildPoemRouteCatalog(canonicalPoets, poemPolicy, canonicalRoutePath);
+  const poemPages = poemCatalog.filter(row => row.eligible).map(row => {
+    const page = buildPoemPageModel(row, poemCatalog, allMusicTracks);
+    if (!page) throw new Error('Eligible poem has no reading model: ' + row.poemId);
+    return page;
+  });
+  const inventory = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'discovery-manifest.json'), 'utf8'));
+  assertPoemStaticAdmission(poemPages, routeContract.routes, inventory.canonicalUrls);
+  const poemIndex = JSON.parse(fs.readFileSync(path.resolve('src/data/runtime/poemPages.generated.json'), 'utf8'));
+  if (poemIndex.schemaVersion !== 1 || Object.keys(poemIndex.pages).length !== poemPages.length
+      || poemPages.some(page => poemIndex.pages[page.path] !== page.poemId)) {
+    throw new Error('Author links and standalone browser index differ');
+  }
+
+  const memoryPhotoSources = new Set();
+  let memoryPlaceCount = 0;
+  let memoryPhotoCount = 0;
+
   for (const poet of poets) {
     const routePath = `/poets/${poet.id}`;
     const title = `${poet.name} — биография, стихи и анализ — THE LEGENDARY POET`;
     const breadcrumbs = pageBreadcrumbs('Поэты', '/poets', poet.name, routePath);
-    writeRoute(routePath, renderPage({
+    const head = renderPage({
       title,
       description: poet.shortBio,
       routePath,
@@ -227,7 +251,38 @@ async function main() {
         breadcrumbs,
         poet,
       }),
-    }));
+    });
+    const canonicalPoet = canonicalPoets.find(item => item.id === poet.id);
+    if (!canonicalPoet) throw new Error('Missing canonical author: ' + poet.id);
+    const memoryPath = path.join(PUBLIC, 'data', 'memory-places', `${poet.id}.json`);
+    if (!fs.existsSync(memoryPath)) throw new Error('Missing canonical Memory Places payload: ' + poet.id);
+    const memoryPlaces = JSON.parse(fs.readFileSync(memoryPath, 'utf8'));
+    if (!Array.isArray(memoryPlaces) || memoryPlaces.length === 0) throw new Error('Empty Memory Places payload: ' + poet.id);
+    for (const place of memoryPlaces) {
+      if (place.poetId !== poet.id || !Array.isArray(place.photos) || place.photos.length === 0) {
+        throw new Error('Invalid author-scoped Memory Places record: ' + poet.id);
+      }
+      memoryPlaceCount++;
+      for (const photo of place.photos) {
+        if (memoryPhotoSources.has(photo.src)) throw new Error('Duplicate original Memory Places image source: ' + photo.src);
+        memoryPhotoSources.add(photo.src);
+        memoryPhotoCount++;
+      }
+    }
+    writeRoute(routePath, renderAuthorStaticBody(head, canonicalPoet, memoryPlaces, poemIndex));
+    count++;
+  }
+
+  if (poets.length !== 16 || memoryPlaceCount !== 16 || memoryPhotoCount !== 29 || memoryPhotoSources.size !== 29) {
+    throw new Error(`Author first-response inventory mismatch: ${poets.length} authors, ${memoryPlaceCount} exhibits, ${memoryPhotoCount} original photos`);
+  }
+
+  for (const page of poemPages) {
+    const head = renderPage({
+      title: page.title, description: page.description, routePath: page.path,
+      image: page.image, imageAlt: 'Портрет: ' + page.authorName, jsonLd: page.schema,
+    });
+    writeRoute(page.path, renderPoemStaticBody(head, page));
     count++;
   }
 

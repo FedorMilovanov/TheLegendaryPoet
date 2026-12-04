@@ -6,10 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getAllEssays } from '../src/data/essays/index.ts';
 import { allMusicTracks, poets } from '../src/data/poets.ts';
-import { poets as canonicalPoets } from '../src/data/library/index.ts';
 import { getMemoryPlaces } from '../src/data/memory-places/index.ts';
 import { poetryCollections, collectionsForPoet, collectionsForEssay } from '../src/data/poetryCollections.ts';
+import { poets as canonicalPoets } from '../src/data/library/index.ts';
 import { canonicalRoutePath, canonicalRouteUrl } from '../src/routes/publicUrl.ts';
+import { buildPoemRouteCatalog } from './lib/poem-discovery.mjs';
+import { buildPoemPageModel } from '../src/lib/poemPageModel.ts';
 
 const BASE = (process.env.SITE_URL || 'https://thelegendarypoet.ru').replace(/\/$/, '');
 const OUTPUT = path.resolve('public/sitemap.xml');
@@ -39,14 +41,16 @@ function validDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
 }
 
-function renderUrl({ loc, lastmod, image }) {
+function renderUrl({ loc, lastmod, image, images }) {
   const lines = ['  <url>', `    <loc>${escapeXml(canonicalRouteUrl(BASE, loc))}</loc>`];
   if (lastmod) lines.push(`    <lastmod>${escapeXml(lastmod)}</lastmod>`);
-  if (image?.loc) {
+  const imageEntries = Array.isArray(images) ? images : image?.loc ? [image] : [];
+  for (const entry of imageEntries) {
+    if (!entry?.loc) continue;
     lines.push('    <image:image>');
-    lines.push(`      <image:loc>${escapeXml(absoluteUrl(image.loc))}</image:loc>`);
-    if (image.title) lines.push(`      <image:title>${escapeXml(image.title)}</image:title>`);
-    if (image.caption) lines.push(`      <image:caption>${escapeXml(image.caption)}</image:caption>`);
+    lines.push(`      <image:loc>${escapeXml(absoluteUrl(entry.loc))}</image:loc>`);
+    if (entry.title) lines.push(`      <image:title>${escapeXml(entry.title)}</image:title>`);
+    if (entry.caption) lines.push(`      <image:caption>${escapeXml(entry.caption)}</image:caption>`);
     lines.push('    </image:image>');
   }
   lines.push('  </url>');
@@ -89,8 +93,19 @@ function policyForRoute(route) {
   return policy;
 }
 
+const poemRoutePolicy = JSON.parse(fs.readFileSync(path.resolve('src/data/poem-route-policy.json'), 'utf8'));
+const poemRouteCatalog = buildPoemRouteCatalog(canonicalPoets, poemRoutePolicy, canonicalRoutePath);
+console.log('Poem route contract: ' + poemRouteCatalog.length + ' works; '
+  + poemRouteCatalog.filter(row => row.slug !== null).length + ' assigned slugs; '
+  + poemRouteCatalog.filter(row => row.eligible).length + ' standalone approvals.');
+
 const essays = getAllEssays();
 const publishedTracks = allMusicTracks.filter((track) => track.availability === 'published');
+const poemPages = poemRouteCatalog.filter(row => row.eligible).map(row => {
+  const page = buildPoemPageModel(row, poemRouteCatalog, allMusicTracks);
+  if (!page) throw new Error('Eligible poem lacks a page model: ' + row.poemId);
+  return page;
+});
 
 const staticRoutes = routeContract.routes
   .filter((route) => route.sitemap)
@@ -131,14 +146,29 @@ const urls = [
       caption: track.description,
     },
   })),
-  ...poets.map((poet) => ({
-    routeId: 'poet-detail',
-    loc: `/poets/${poet.id}`,
-    image: {
+  ...poets.map((poet) => {
+    const places = getMemoryPlaces(poet.id);
+    const image = {
       loc: poet.photo,
       title: poet.fullName || poet.name,
       caption: poet.shortBio,
-    },
+    };
+    const memoryImages = places.flatMap(place => place.photos.map(photo => ({
+      loc: photo.src,
+      title: photo.alt,
+      caption: `${photo.caption} Автор фото: ${photo.credit}. Лицензия: ${photo.license}.`,
+    })));
+    if (!places.length || !memoryImages.length) throw new Error('Author sitemap requires visible Memory Places images: ' + poet.id);
+    return {
+      routeId: 'poet-detail',
+      loc: `/poets/${poet.id}`,
+      image,
+      images: [image, ...memoryImages],
+    };
+  }),
+  ...poemPages.map(page => ({
+    routeId: 'poem-detail', loc: page.path,
+    image: { loc: page.image, title: page.authorName, caption: page.heading },
   })),
 ].map((item) => ({ ...item, loc: canonicalRoutePath(item.loc) }));
 
@@ -183,19 +213,48 @@ const dataDependencies = {
 const dynamicContentByPath = new Map([
   ...essays.map((essay) => [canonicalRoutePath(`/essays/${essay.slug}`), collectionsForEssay(essay.slug).length ? { essay, collections: collectionsForEssay(essay.slug) } : essay]),
   ...publishedTracks.map((track) => [canonicalRoutePath(`/music/${track.id}`), track]),
+  // Author detail serves the complete canonical corpus after hydration. The
+  // deliberately abbreviated shell index cannot fingerprint these pages.
   ...canonicalPoets.map((poet) => {
+    const authorPath = canonicalRoutePath(`/poets/${poet.id}`);
     const places = getMemoryPlaces(poet.id);
     const collections = collectionsForPoet(poet.id);
-    return [canonicalRoutePath(`/poets/${poet.id}`), {
+    const standalonePoems = poemPages.filter(page => page.authorHref === authorPath)
+      .map(page => ({ path: page.path, poemId: page.poemId }));
+    // A changed approval changes the author page too. Scope the additional
+    // fingerprint dependencies to authors with visible standalone links.
+    return [authorPath, {
       poet,
       memoryPlaces: places,
       ...(collections.length ? { collections } : {}),
       ...(places.length ? {
         memoryPlacesView: fileHash('src/components/poet-detail/MemoryPlaces.tsx'),
         memoryPlacesStyle: fileHash('src/components/poet-detail/memory-places.css'),
+        authorStaticDocument: fileHash('scripts/lib/poet-static-document.tsx'),
+        authorPrerender: fileHash('scripts/prerender-og.mjs'),
+      } : {}),
+      ...(standalonePoems.length ? {
+        standalonePoems,
+        authorEntryBody: fileHash('scripts/lib/poem-static-document.tsx'),
+        authorLink: fileHash('src/components/poet-detail/PoemCard.tsx'),
+        authorAdmission: fileHash('src/data/runtime/poemPagePayload.ts'),
       } : {}),
     }];
   }),
+  ...poemPages.map(page => [page.path, {
+    page,
+    readingBody: fileHash('src/components/poet-detail/PoemReadingBody.tsx'),
+    archiveAction: fileHash('src/components/poet-detail/PoemArchiveAction.tsx'),
+    readerProgress: fileHash('src/components/articles/ReadingProgress.tsx'),
+    lineShare: fileHash('src/components/ui/ShareLine.tsx'),
+    internalLink: fileHash('src/components/ui/Link.tsx'),
+    model: fileHash('src/lib/poemPageModel.ts'),
+    staticDocument: fileHash('scripts/lib/poem-static-document.tsx'),
+    browserPayload: fileHash('src/data/runtime/poemPagePayload.ts'),
+    browserLoader: fileHash('src/data/runtime/browserPoemData.ts'),
+    directEntry: fileHash('src/main.tsx'),
+    routeRuntime: fileHash('src/routes/routeModules.ts'),
+  }]),
 ]);
 
 const manifestRoutes = urls.map((item) => {
@@ -214,8 +273,11 @@ const manifestRoutes = urls.map((item) => {
       moduleHash,
       content,
       image: item.image ?? null,
+      images: item.images ?? (item.image ? [item.image] : []),
       lastmod: item.lastmod ?? null,
     }),
+    image: item.image ?? null,
+    images: item.images ?? (item.image ? [item.image] : []),
   };
 });
 
@@ -236,5 +298,5 @@ const manifest = {
 fs.mkdirSync(path.dirname(OUTPUT), { recursive: true });
 fs.writeFileSync(OUTPUT, xml);
 fs.writeFileSync(MANIFEST_OUTPUT, `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`sitemap.xml: ${urls.length} canonical URLs, ${urls.filter((item) => item.image?.loc).length} image entries`);
+console.log(`sitemap.xml: ${urls.length} canonical URLs, ${urls.reduce((total, item) => total + (item.images?.length ?? (item.image?.loc ? 1 : 0)), 0)} image entries`);
 console.log(`discovery-manifest.json: ${manifestRoutes.length} fingerprinted canonical URLs`);
