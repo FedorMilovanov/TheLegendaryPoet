@@ -171,3 +171,41 @@ test('clip CLI: real file proof and immutable selection',t=>{
     assert.equal(JSON.parse(cli('status').stdout).shots[0].status,'accepted');
   });
 });
+
+test('clip: one successful Arena candidate is not a failed route',()=>{
+  const e=[plan(),route({medium:'arena',route:'arena'}),start('a1',{route:'arena',outputs:2}),{type:'finish',attempt:'a1',candidates:[...reject().candidates,...pass().candidates.map(c=>({...c,id:'second'}))]}];
+  const r=replay(e).routes[0];assert.equal(r.failures,0);assert.equal(r.pilotPassed,true);
+});
+test('clip: unavailable identity can be deferred before spending a generation',()=>{
+  const e=[plan('A',{identityRequired:true,refs:[{id:'portrait',role:'identity',source:'museum'}]}),plan('B'),route(),{type:'defer',shot:'A',reason:'input unavailable'}];
+  assert.equal(nextShot(replay(e),'chat'),'B');
+  assert.throws(()=>replay([...e,start()]),/not eligible/);
+  assert.equal(nextShot(replay([...e,{type:'release-hold',shot:'A',evidence:'input restored'}]),'chat'),'A');
+});
+test('clip: technical format HOLD with proven visual QA does not stall replacement pilot',()=>{
+  const p=pass('a3').candidates[0];
+  const e=[...blocked,route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),start('a3',{route:'fresh'}),{type:'finish',attempt:'a3',candidates:[{...p,verdict:'hold',defects:['format'],file:{...p.file,width:1672,height:941}}]}];
+  const s=replay(e); assert.equal(s.routes[1].pilotPassed,true);assert.equal(s.shots[0].status,'hold');assert.equal(nextShot(s,'fresh'),'B');
+});
+test('clip: false or absent visual QA cannot clear format-only pilot',()=>{
+  const p=pass('a3').candidates[0];
+  const e=[...blocked,route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),start('a3',{route:'fresh'}),{type:'finish',attempt:'a3',candidates:[{...p,verdict:'hold',defects:['format'],qa:undefined,file:{...p.file,width:1672,height:941}}]}];
+  assert.equal(replay(e).routes[1].pilotPassed,false);assert.equal(nextShot(replay(e),'fresh'),null);
+});
+test('clip: after two ordinary failures next skips exhausted shot; owner can request more',()=>{
+  const e=[...initial,start(),reject('a1','realism'),start('a2'),reject('a2','realism')];
+  assert.equal(nextShot(replay(e),'chat'),'B');
+  assert.throws(()=>replay([...e,start('a3')]),/two attempts/);
+  assert.equal(replay([...e,start('a3',{ownerVariation:'explicit third attempt'})]).active,'a3');
+});
+test('clip: pre-registered uncertified same-medium route cannot evade block',()=>{
+  const e=[...initial,route({route:'other',session:'new'}),start(),reject(),retry,reject('a2')];
+  assert.equal(nextShot(replay(e),'other'),null);
+  assert.throws(()=>replay([...e,start('a3',{route:'other'})]),/replacement pilot/);
+});
+test('clip: existing archive enters review without fabricated generation or acceptance',()=>{
+  const p=pass().candidates[0];const e=[...initial,{type:'existing',shot:'A',record:'old-image',provenance:'archive inventory',candidate:{...p,verdict:'hold',defects:['unknown']}}];
+  const s=replay(e);assert.equal(s.shots[0].status,'hold');assert.equal(s.attempts[0].kind,'existing');assert.equal(s.routes[0].pilotPassed,false);
+  assert.equal(nextShot(s,'chat'),'B');
+  assert.equal(replay([...e,{type:'recheck',shot:'A',candidate:p.id,file:p.file,qa:p.qa,evidence:'existing file reviewed'}]).shots[0].status,'candidate');
+});

@@ -13,6 +13,15 @@ const capabilities = ['contextual', 'explicit-input', 'unknown'];
 const qaFields = ['scene', 'standalone', 'distinct', 'realism', 'history', 'identity'];
 const evidenceFile = f => f && text(f.path) && /^[a-f0-9]{64}$/.test(f.sha256) &&
   positive(f.width) && positive(f.height) && f.decoded === true;
+const visualPass = (c,s) => c.qa && qaFields.every(k => c.qa[k] === true ||
+  (k === 'history' && !s.historyRequired && c.qa[k] === 'na') ||
+  (k === 'identity' && !s.identityRequired && c.qa[k] === 'na'));
+const exactRatio = (f,s) => BigInt(f.width) * BigInt(s.ratio[1]) === BigInt(f.height) * BigInt(s.ratio[0]);
+const routeNeedsPilot = (state,r) => !r.pilotFor && !r.pilotPassed &&
+  state.routes.some(old => old.id !== r.id && old.medium === r.medium && old.blocked);
+const exhausted = (state,s,r) => state.attempts.filter(a =>
+  a.shot === s.id && a.route === r.id && a.status === 'finished').length >= 2;
+const ready = (s) => ['pending','needs-redo'].includes(s.status);
 export function replay(events) {
   need(Array.isArray(events), 'events must be an array');
   const state = { shots: [], routes: [], attempts: [], active: null, stopped: false };
@@ -53,11 +62,18 @@ export function replay(events) {
         state.routes.push({ ...e, id: e.route, failures: 0, blocked: false, pilotPassed: false, pilotShot: null });
         break;
       }
+      case 'defer': {
+        const s = get(state.shots, e.shot, 'shot');
+        need(!state.active && ready(s) && text(e.reason), 'eligible non-running shot and hold reason required');
+        s.status = 'hold'; s.holdReason = e.reason; break;
+      }
       case 'start': {
         need(!state.stopped, 'production stopped by owner');
         need(!state.active, 'unfinished attempt: reconcile it before continuing');
         const s = get(state.shots, e.shot, 'shot'), r = get(state.routes, e.route, 'route');
         need(!r.blocked, 'route blocked: change method, do not reset by continue');
+        need(!routeNeedsPilot(state,r), 'uncertified pre-existing route: replacement pilot required');
+        need(!exhausted(state,s,r) || text(e.ownerVariation), 'two attempts on this route; explicit further variation required');
         need(!r.pilotFor || r.pilotPassed || !r.pilotShot || r.pilotShot === s.id,
           'replacement route needs clean pilot before next shot');
         need(s.status === 'pending' || s.status === 'needs-redo' ||
@@ -75,6 +91,19 @@ export function replay(events) {
         state.attempts.push(a); state.active = a.id; s.status = 'generating';
         break;
       }
+      case 'existing': {
+        const s = get(state.shots,e.shot,'shot');
+        need(!state.active && !s.accepted && s.status !== 'candidate' && text(e.provenance), 'unselected non-running shot and existing-file provenance required');
+        need(id(e.record) && unique(state.attempts,e.record), 'duplicate/invalid existing record');
+        const c = e.candidate;
+        need(c && id(c.id) && !state.attempts.some(a => a.candidates.some(x => x.id === c.id)), 'duplicate/invalid candidate ID');
+        // Existing files enter review as HOLD, not fabricated generation attempts or route proof.
+        need(c.verdict === 'hold' && text(c.review) && Array.isArray(c.defects) && c.defects.length > 0 &&
+          c.defects.every(d => defects.includes(d)), 'existing file requires honest HOLD and reason');
+        need(!c.file || evidenceFile(c.file), 'invalid existing file proof');
+        state.attempts.push({ id:e.record, shot:s.id, kind:'existing', status:'imported', provenance:e.provenance, candidates:[{...c}] });
+        s.status='hold'; break;
+      }
       case 'finish': {
         const a = get(state.attempts, e.attempt, 'attempt');
         need(state.active === a.id && a.status === 'running', 'attempt is not active');
@@ -87,10 +116,8 @@ export function replay(events) {
           need(Array.isArray(c.defects) && c.defects.every(d => defects.includes(d)), 'invalid defect list');
           if (c.verdict === 'pass') {
             need(c.defects.length === 0 && evidenceFile(c.file), 'pass requires decoded file evidence and no defects');
-            need(BigInt(c.file.width) * BigInt(s.ratio[1]) === BigInt(c.file.height) * BigInt(s.ratio[0]), 'aspect ratio mismatch');
-            need(c.qa && qaFields.every(k => c.qa[k] === true ||
-              (k === 'history' && !s.historyRequired && c.qa[k] === 'na') ||
-              (k === 'identity' && !s.identityRequired && c.qa[k] === 'na')), 'mandatory visual QA missing');
+            need(exactRatio(c.file,s), 'aspect ratio mismatch');
+            need(visualPass(c,s), 'mandatory visual QA missing');
             const earlier = state.attempts.flatMap(x => x.candidates).find(x => x.file?.sha256 === c.file.sha256);
             need(!earlier, 'exact file duplicate: ' + earlier?.id);
           } else need(c.defects.length > 0, 'reject/hold requires a reason');
@@ -98,9 +125,14 @@ export function replay(events) {
           a.candidates.push({ ...c });
         }
         const passed = a.candidates.some(c => c.verdict === 'pass');
-        const systemic = a.candidates.some(c => c.defects.some(d => systems.includes(d)));
+        // A usable Arena candidate is a successful battle, even if its sibling is rejected.
+        // Format alone is not a failure of scene adherence when real pixels and visual QA pass.
+        const usable = passed || a.candidates.some(c => c.verdict === 'hold' &&
+          c.defects.length === 1 && c.defects[0] === 'format' && evidenceFile(c.file) &&
+          !exactRatio(c.file,s) && visualPass(c,s));
+        const systemic = !usable && a.candidates.some(c => c.defects.some(d => systems.includes(d)));
         if (systemic) { r.failures++; if (r.failures >= 2) r.blocked = true; }
-        else if (passed) { r.failures = 0; r.pilotPassed = true; }
+        else if (usable) { r.failures = 0; r.pilotPassed = true; }
         a.status = 'finished'; state.active = null;
         s.status = passed || a.previous === 'candidate' ? 'candidate' :
           a.candidates.some(c => c.verdict === 'hold') ? 'hold' : 'needs-redo';
@@ -120,10 +152,8 @@ export function replay(events) {
         need(c && c.verdict === 'hold', 'only held candidate can be rechecked');
         need(!c.defects.some(d => systems.includes(d)), 'systemic generation failure requires new attempt, not reclassification');
         need(evidenceFile(e.file), 'recheck requires decoded file evidence');
-        need(BigInt(e.file.width) * BigInt(s.ratio[1]) === BigInt(e.file.height) * BigInt(s.ratio[0]), 'aspect ratio mismatch');
-        need(e.qa && qaFields.every(k => e.qa[k] === true ||
-          (k === 'history' && !s.historyRequired && e.qa[k] === 'na') ||
-          (k === 'identity' && !s.identityRequired && e.qa[k] === 'na')), 'mandatory visual QA missing');
+        need(exactRatio(e.file,s), 'aspect ratio mismatch');
+        need(visualPass(e,s), 'mandatory visual QA missing');
         need(!state.attempts.flatMap(a => a.candidates).some(x => x.id !== c.id && x.file?.sha256 === e.file.sha256), 'exact file duplicate');
         Object.assign(c, { verdict: 'pass', defects: [], file: e.file, qa: e.qa, review: e.evidence });
         // A recheck is not a new successful generation and cannot certify a route.
@@ -132,7 +162,7 @@ export function replay(events) {
       case 'release-hold': {
         const s = get(state.shots, e.shot, 'shot');
         need(s.status === 'hold' && text(e.evidence), 'hold and resolution evidence required');
-        s.status = 'needs-redo'; break;
+        s.status = 'needs-redo'; delete s.holdReason; break;
       }
       case 'select': {
         const s = get(state.shots, e.shot, 'shot');
@@ -150,10 +180,11 @@ export function replay(events) {
 }
 export function nextShot(state, routeId) {
   const r = get(state.routes, routeId, 'route');
-  if (state.active || state.stopped || r.blocked) return null;
+  if (state.active || state.stopped || r.blocked || routeNeedsPilot(state,r)) return null;
+  const eligible = s => ready(s) && !exhausted(state,s,r);
   if (r.pilotFor && !r.pilotPassed && r.pilotShot) {
     const s = get(state.shots, r.pilotShot, 'pilot shot');
-    return ['pending', 'needs-redo'].includes(s.status) ? s.id : null;
+    return eligible(s) ? s.id : null;
   }
-  return state.shots.find(s => ['pending', 'needs-redo'].includes(s.status))?.id ?? null;
+  return state.shots.find(eligible)?.id ?? null;
 }

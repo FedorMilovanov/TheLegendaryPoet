@@ -48,6 +48,14 @@ try {
           }
         }
       }
+      if (event.type === 'existing' && event.candidate) {
+        const c = event.candidate, candidatePath = c.file?.path;
+        delete c.file;
+        if (candidatePath) {
+          try { c.file = inspect(candidatePath, directory); }
+          catch (error) { c.fileError = error.message; }
+        }
+      }
       if (event.type === 'recheck') {
         event.file = inspect(event.file?.path, directory);
       }
