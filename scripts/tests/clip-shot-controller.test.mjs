@@ -209,3 +209,10 @@ test('clip: existing archive enters review without fabricated generation or acce
   assert.equal(nextShot(s,'chat'),'B');
   assert.equal(replay([...e,{type:'recheck',shot:'A',candidate:p.id,file:p.file,qa:p.qa,evidence:'existing file reviewed'}]).shots[0].status,'candidate');
 });
+
+test('clip: historical block imports without invented attempts or successful pilot',()=>{
+  const e=[...initial,{type:'block-route',route:'chat',evidence:'prior wave-state documents repeated wrong-scene failures'}];
+  const s=replay(e);assert.equal(s.routes[0].blocked,true);assert.equal(s.attempts.length,0);
+  assert.equal(nextShot(s,'chat'),null);assert.throws(()=>replay([...e,start()]),/route blocked/);
+  assert.throws(()=>replay([...initial,{type:'block-route',route:'chat'}]),/evidence/);
+});

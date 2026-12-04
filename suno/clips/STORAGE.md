@@ -150,6 +150,8 @@ status/next никогда не создают файлы. Запись чере
   confirmedRefs, inputEvidence при обязательных входах, briefEvidence.
   После системного дефекта — change и changeEvidence; повтор уже хорошего
   кандидата — только ownerVariation. next предлагает ID, не разрешает вызов.
+- block-route: route, evidence — перенос документированной блокировки старой
+  серии, без выдуманных attempt/candidate. Не очищать этим историю реальных вызовов.
 - defer: shot, reason — отложить незапущенный шот с недоступным обязательным входом.
 - existing: shot, record, provenance, candidate (id, verdict hold, defects,
   review, file.path при доступе). Это импорт существующего кадра в QA,

@@ -62,6 +62,11 @@ export function replay(events) {
         state.routes.push({ ...e, id: e.route, failures: 0, blocked: false, pilotPassed: false, pilotShot: null });
         break;
       }
+      case 'block-route': {
+        const r = get(state.routes,e.route,'route');
+        need(!state.active && !r.blocked && text(e.evidence), 'non-running route and documented prior failure evidence required');
+        r.blocked = true; r.blockEvidence = e.evidence; break;
+      }
       case 'defer': {
         const s = get(state.shots, e.shot, 'shot');
         need(!state.active && ready(s) && text(e.reason), 'eligible non-running shot and hold reason required');
