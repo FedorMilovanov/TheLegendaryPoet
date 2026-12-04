@@ -92,7 +92,8 @@ export function replay(events) {
             const earlier = state.attempts.flatMap(x => x.candidates).find(x => x.file?.sha256 === c.file.sha256);
             need(!earlier, 'exact file duplicate: ' + earlier?.id);
           } else need(c.defects.length > 0, 'reject/hold requires a reason');
-          a.candidates.push(c);
+          // Never mutate event payloads when rechecking an existing candidate.
+          a.candidates.push({ ...c });
         }
         const passed = a.candidates.some(c => c.verdict === 'pass');
         const systemic = a.candidates.some(c => c.defects.some(d => systems.includes(d)));

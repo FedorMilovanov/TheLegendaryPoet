@@ -94,3 +94,12 @@ test('clip: systemic failed candidate cannot be laundered by recheck',()=>{
   const events=[...initial,start(),{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['collage']}]}];
   assert.throws(()=>replay([...events,{type:'recheck',shot:'A',candidate:'a1-c',file:p.file,qa:p.qa,evidence:'renamed'}]),/systemic/);
 });
+
+test('clip: replay and recheck never mutate persisted events',()=>{
+  const p=pass().candidates[0];
+  const events=[...initial,start(),{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['format']}]},{type:'recheck',shot:'A',candidate:'a1-c',file:p.file,qa:p.qa,evidence:'normalization checked'}];
+  const before=JSON.stringify(events);
+  assert.equal(replay(events).shots[0].status,'candidate');
+  assert.equal(JSON.stringify(events),before);
+  assert.equal(replay(events).shots[0].status,'candidate');
+});
