@@ -30,6 +30,20 @@ test.describe('persistent shell noise ownership', () => {
     expect(computed.position).toBe('fixed');
     expect(computed.pointerEvents).toBe('none');
     expect(computed.inset).toEqual(['0px', '0px', '0px', '0px']);
+    const grain = await persistentNoise.evaluate(async (element) => {
+      const style = getComputedStyle(element);
+      const url = /^url\(["']?(.*?)["']?\)$/.exec(style.backgroundImage)?.[1];
+      if (!url || url.startsWith('data:') || !/shell-grain[^/]*\.png(?:\?|$)/.test(url)) {
+        throw new Error('Persistent grain must use one external raster asset');
+      }
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return { width: image.naturalWidth, height: image.naturalHeight,
+        size: style.backgroundSize, repeat: style.backgroundRepeat };
+    });
+    expect(grain).toEqual({ width: 128, height: 128, size: '128px 128px', repeat: 'repeat' });
+
 
     // Mark the physical DOM node so the post-navigation assertion proves that
     // the same preboot owner survives the SPA transition instead of being

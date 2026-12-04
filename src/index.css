@@ -891,7 +891,9 @@ html.theme-light .track-cover-bar { background-color: rgba(255, 250, 240, 0.82);
   pointer-events: none;
   opacity: 0.022;
   z-index: 100;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  /* Precomputed neutral grain; never rasterize an SVG filter over the viewport. */
+  background-image: url("/shell-grain.png");
+  background-size: 128px 128px;
 }
 
 .editorial-title { font-feature-settings: "ss01" on, "ss02" on; letter-spacing: -0.022em; }
@@ -940,6 +942,13 @@ html.theme-light .track-cover-bar { background-color: rgba(255, 250, 240, 0.82);
 }
 
 .page-wipe { background: linear-gradient(135deg, #020811 0%, #040c1a 50%, #020811 100%); }
+
+/* The full-screen brand curtain is desktop art direction, not mobile content.
+   On touch WebKit its transform can remain at the initial frame and cover the
+   entire page; mobile gets the final page immediately instead of a blank screen. */
+@media (hover: none) and (pointer: coarse) {
+  .page-wipe { display: none !important; }
+}
 
 @keyframes shimmer-bg { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
 .shimmer { background: linear-gradient(90deg, transparent, rgba(0, 212, 255, 0.07), transparent); background-size: 200% 100%; animation: shimmer-bg 4s infinite; }

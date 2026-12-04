@@ -39,6 +39,10 @@ const copyText = async (value: string) => {
   textarea.remove();
 };
 
+const seekButtonClass = 'relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/15 text-white/58 transition hover:border-white/25 hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30';
+
+const actionButtonClass = 'inline-flex min-h-12 items-center gap-2 rounded-full border border-white/10 px-4 text-xs font-bold text-white/55 transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
+
 interface FeaturedTrackPlayerProps {
   track: MusicTrack;
   compact?: boolean;
@@ -251,7 +255,7 @@ export default function FeaturedTrackPlayer({ track, compact = false, initialTim
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-white/[0.07]" />
             <div className="pointer-events-none absolute inset-0 rounded-[1.8rem] ring-1 ring-inset ring-white/[0.06]" />
 
-            <div className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-white/70 backdrop-blur-xl" aria-live="polite">
+            <div className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-white/80 backdrop-blur-xl" aria-live="polite">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${trackPlaying ? 'animate-pulse' : ''}`}
                 style={{ backgroundColor: recoverableError ? '#fbbf24' : trackPlaying ? 'var(--track-secondary)' : 'rgba(255,255,255,.3)', boxShadow: trackPlaying ? '0 0 10px var(--track-secondary)' : undefined }}
@@ -287,7 +291,7 @@ export default function FeaturedTrackPlayer({ track, compact = false, initialTim
 
           <h2 className={`font-serif font-bold leading-[0.98] text-white drop-shadow-[0_8px_35px_rgba(0,0,0,0.55)] ${compact ? 'text-3xl sm:text-4xl lg:text-[2.8rem]' : 'text-4xl sm:text-5xl lg:text-6xl'}`}>{track.title}</h2>
           <p className="mt-3 text-base sm:text-lg" style={{ color: 'color-mix(in srgb, var(--track-accent) 82%, white)' }}>{track.poet} <span className="text-white/52">·</span> The Legendary Poet</p>
-          {track.description && <p className={`mt-5 max-w-2xl leading-relaxed text-white/52 ${compact ? 'text-sm sm:text-base' : 'text-sm sm:text-base'}`}>{track.description}</p>}
+          {track.description && <p className="mt-5 max-w-2xl leading-relaxed text-white/52 text-sm sm:text-base">{track.description}</p>}
 
           {restoredPosition !== null && restoredPosition > 0 && (
             <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-4 py-3 text-xs text-white/58">
@@ -363,7 +367,7 @@ export default function FeaturedTrackPlayer({ track, compact = false, initialTim
           )}
 
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            <button type="button" onClick={() => seekTrackBy(-10)} disabled={unavailable || recoverableError} aria-label="Назад на 10 секунд" title="Назад на 10 секунд" className="relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/15 text-white/58 transition hover:border-white/25 hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30"><RotateCcw size={19} /><span className="absolute text-[8px] font-black">10</span></button>
+            <button type="button" onClick={() => seekTrackBy(-10)} disabled={unavailable || recoverableError} aria-label="Назад на 10 секунд" title="Назад на 10 секунд" className={seekButtonClass}><RotateCcw size={19} /><span className="absolute text-[8px] font-black">10</span></button>
 
             <button
               type="button"
@@ -376,7 +380,7 @@ export default function FeaturedTrackPlayer({ track, compact = false, initialTim
               {mainButtonLabel}
             </button>
 
-            <button type="button" onClick={() => seekTrackBy(10)} disabled={unavailable || recoverableError} aria-label="Вперёд на 10 секунд" title="Вперёд на 10 секунд" className="relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/15 text-white/58 transition hover:border-white/25 hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30"><RotateCw size={19} /><span className="absolute text-[8px] font-black">10</span></button>
+            <button type="button" onClick={() => seekTrackBy(10)} disabled={unavailable || recoverableError} aria-label="Вперёд на 10 секунд" title="Вперёд на 10 секунд" className={seekButtonClass}><RotateCw size={19} /><span className="absolute text-[8px] font-black">10</span></button>
 
             <div ref={volumeControlRef} className="relative flex items-center">
               <button type="button" onClick={() => { toggleMute(); setVolumeOpen(true); }} aria-label={muted ? 'Включить звук' : 'Выключить звук'} className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/15 text-white/58 transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><VolumeIcon size={18} /></button>
@@ -390,8 +394,8 @@ export default function FeaturedTrackPlayer({ track, compact = false, initialTim
               )}
             </div>
 
-            <button type="button" onClick={share} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/10 px-4 text-xs font-bold text-white/55 transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Share2 size={16} /> {shareLabel}</button>
-            <button type="button" onClick={event => openImmersive(track, event.currentTarget)} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/10 px-4 text-xs font-bold text-white/55 transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Maximize2 size={16} /> Погружение</button>
+            <button type="button" onClick={share} className={actionButtonClass}><Share2 size={16} /> {shareLabel}</button>
+            <button type="button" onClick={event => openImmersive(track, event.currentTarget)} className={actionButtonClass}><Maximize2 size={16} /> Погружение</button>
             {compact && <Link to={`/music/${track.id}`} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/10 px-4 text-xs font-bold transition hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" style={{ color: 'var(--track-accent)' }}>Страница релиза <ExternalLink size={15} /></Link>}
           </div>
 
