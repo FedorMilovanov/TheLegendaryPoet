@@ -15,10 +15,16 @@ const evidenceFile = f => f && text(f.path) && /^[a-f0-9]{64}$/.test(f.sha256) &
   positive(f.width) && positive(f.height) && f.decoded === true;
 export function replay(events) {
   need(Array.isArray(events), 'events must be an array');
-  const state = { shots: [], routes: [], attempts: [], active: null };
+  const state = { shots: [], routes: [], attempts: [], active: null, stopped: false };
   for (const e of events) {
     need(e && typeof e === 'object' && !Array.isArray(e), 'invalid event');
     switch (e.type) {
+      case 'stop':
+        need(text(e.ownerEvidence), 'owner stop evidence required');
+        state.stopped = true; break;
+      case 'resume':
+        need(state.stopped && !state.active && text(e.ownerEvidence), 'explicit resume and reconciled active attempt required');
+        state.stopped = false; break;
       case 'plan': {
         need(id(e.shot) && unique(state.shots, e.shot), 'duplicate/invalid shot');
         need(text(e.brief) && text(e.function) && text(e.composition) && text(e.camera), 'one complete shot contract required');
@@ -42,13 +48,16 @@ export function replay(events) {
           need(old.blocked && text(e.changeEvidence), 'blocked predecessor and change evidence required');
           need(e.medium !== old.medium || e.session !== old.session || e.method !== old.method, 'no material route change');
         }
-        state.routes.push({ ...e, id: e.route, failures: 0, blocked: false, pilotPassed: false });
+        state.routes.push({ ...e, id: e.route, failures: 0, blocked: false, pilotPassed: false, pilotShot: null });
         break;
       }
       case 'start': {
+        need(!state.stopped, 'production stopped by owner');
         need(!state.active, 'unfinished attempt: reconcile it before continuing');
         const s = get(state.shots, e.shot, 'shot'), r = get(state.routes, e.route, 'route');
         need(!r.blocked, 'route blocked: change method, do not reset by continue');
+        need(!r.pilotFor || r.pilotPassed || !r.pilotShot || r.pilotShot === s.id,
+          'replacement route needs clean pilot before next shot');
         need(s.status === 'pending' || s.status === 'needs-redo' ||
           (s.status === 'candidate' && text(e.ownerVariation)), 'shot is not eligible; no automatic remake');
         need(id(e.attempt) && unique(state.attempts, e.attempt), 'duplicate/invalid attempt');
@@ -60,6 +69,7 @@ export function replay(events) {
         need(!s.refs.length || text(e.inputEvidence), 'reference delivery evidence required');
         need(text(e.briefEvidence), 'current shot brief evidence required');
         const a = { ...e, id: e.attempt, previous: s.status, status: 'running', candidates: [] };
+        if (r.pilotFor && !r.pilotPassed) r.pilotShot = s.id;
         state.attempts.push(a); state.active = a.id; s.status = 'generating';
         break;
       }
@@ -100,6 +110,22 @@ export function replay(events) {
         a.status = 'aborted'; a.reason = e.reason; state.active = null; s.status = a.previous;
         break;
       }
+      case 'recheck': {
+        const s = get(state.shots, e.shot, 'shot');
+        need(!state.active && !s.accepted && text(e.evidence), 'non-running unaccepted shot and recheck evidence required');
+        const c = state.attempts.filter(a => a.shot === s.id).flatMap(a => a.candidates).find(c => c.id === e.candidate);
+        need(c && c.verdict === 'hold', 'only held candidate can be rechecked');
+        need(!c.defects.some(d => systems.includes(d)), 'systemic generation failure requires new attempt, not reclassification');
+        need(evidenceFile(e.file), 'recheck requires decoded file evidence');
+        need(BigInt(e.file.width) * BigInt(s.ratio[1]) === BigInt(e.file.height) * BigInt(s.ratio[0]), 'aspect ratio mismatch');
+        need(e.qa && qaFields.every(k => e.qa[k] === true ||
+          (k === 'history' && !s.historyRequired && e.qa[k] === 'na') ||
+          (k === 'identity' && !s.identityRequired && e.qa[k] === 'na')), 'mandatory visual QA missing');
+        need(!state.attempts.flatMap(a => a.candidates).some(x => x.id !== c.id && x.file?.sha256 === e.file.sha256), 'exact file duplicate');
+        Object.assign(c, { verdict: 'pass', defects: [], file: e.file, qa: e.qa, review: e.evidence });
+        // A recheck is not a new successful generation and cannot certify a route.
+        s.status = 'candidate'; break;
+      }
       case 'release-hold': {
         const s = get(state.shots, e.shot, 'shot');
         need(s.status === 'hold' && text(e.evidence), 'hold and resolution evidence required');
@@ -121,6 +147,10 @@ export function replay(events) {
 }
 export function nextShot(state, routeId) {
   const r = get(state.routes, routeId, 'route');
-  if (state.active || r.blocked) return null;
+  if (state.active || state.stopped || r.blocked) return null;
+  if (r.pilotFor && !r.pilotPassed && r.pilotShot) {
+    const s = get(state.shots, r.pilotShot, 'pilot shot');
+    return ['pending', 'needs-redo'].includes(s.status) ? s.id : null;
+  }
   return state.shots.find(s => ['pending', 'needs-redo'].includes(s.status))?.id ?? null;
 }

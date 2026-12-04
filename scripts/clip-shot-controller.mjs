@@ -48,6 +48,9 @@ try {
           }
         }
       }
+      if (event.type === 'recheck') {
+        event.file = inspect(event.file?.path, directory);
+      }
       if (event.type === 'select') {
         const candidate = state.attempts.filter(a => a.shot === event.shot).flatMap(a => a.candidates).find(c => c.id === event.candidate);
         if (candidate?.verdict === 'pass' && hash(path.resolve(directory, candidate.file.path)) !== candidate.file.sha256) {
@@ -61,7 +64,7 @@ try {
       try { fs.writeFileSync(out, JSON.stringify(updated, null, 2) + '\n'); fs.fsyncSync(out); }
       finally { fs.closeSync(out); }
       fs.renameSync(tmp, file); tmp = undefined;
-      console.log(JSON.stringify({ active: next.active, shots: next.shots.map(s => ({ id: s.id, status: s.status, accepted: s.accepted })), routes: next.routes.map(r => ({ id: r.id, blocked: r.blocked, failures: r.failures, pilotPassed: r.pilotPassed })) }, null, 2));
+      console.log(JSON.stringify({ active: next.active, stopped: next.stopped, shots: next.shots.map(s => ({ id: s.id, status: s.status, accepted: s.accepted })), routes: next.routes.map(r => ({ id: r.id, blocked: r.blocked, failures: r.failures, pilotPassed: r.pilotPassed })) }, null, 2));
     } finally {
       if (tmp) fs.rmSync(tmp, { force: true });
       fs.closeSync(fd); fs.unlinkSync(lock);

@@ -69,3 +69,28 @@ test('clip: aborted attempt and duplicate candidate IDs are not successful outpu
   assert.throws(()=>replay([...initial,start(),{type:'abort',attempt:'a1',reason:'cancelled'},pass()]),/not active/);
   assert.throws(()=>replay([plan(),route({medium:'arena',route:'arena'}),start('a1',{route:'arena',outputs:2}),{type:'finish',attempt:'a1',candidates:[...reject().candidates,...reject().candidates]}]),/candidate ID/);
 });
+
+test('clip: explicit stop survives replay and resume never resets route block',()=>{
+  const stopped=[...blocked,{type:'stop',ownerEvidence:'stop'}];
+  assert.equal(nextShot(replay(stopped),'chat'),null);
+  assert.throws(()=>replay([...stopped,start('a3')]),/stopped/);
+  const resumed=replay([...stopped,{type:'resume',ownerEvidence:'resume'}]);
+  assert.equal(resumed.stopped,false); assert.equal(resumed.routes[0].blocked,true);
+});
+test('clip: replacement pilot cannot scale on HOLD or failure',()=>{
+  const events=[...blocked,route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),start('a3',{route:'fresh'}),reject('a3','historical')];
+  assert.equal(nextShot(replay(events),'fresh'),'A');
+  assert.throws(()=>replay([...events,start('a4',{route:'fresh',shot:'B'})]),/clean pilot/);
+});
+test('clip: technical HOLD can be rechecked without spending a generation',()=>{
+  const p=pass().candidates[0];
+  const events=[...initial,start(),{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['format']}]},{type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'choice'}];
+  const s=replay([...events,{type:'recheck',shot:'A',candidate:'a1-c',file:p.file,qa:p.qa,evidence:'derived exact format and reviewed'}]);
+  assert.equal(s.attempts.length,1); assert.equal(s.shots[0].status,'candidate');
+  assert.equal(s.shots[0].chosen,'a1-c'); assert.equal(s.shots[0].accepted,null);
+});
+test('clip: systemic failed candidate cannot be laundered by recheck',()=>{
+  const p=pass().candidates[0];
+  const events=[...initial,start(),{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['collage']}]}];
+  assert.throws(()=>replay([...events,{type:'recheck',shot:'A',candidate:'a1-c',file:p.file,qa:p.qa,evidence:'renamed'}]),/systemic/);
+});
