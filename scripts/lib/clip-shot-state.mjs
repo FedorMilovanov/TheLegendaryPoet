@@ -43,6 +43,8 @@ export function replay(events) {
         need(id(e.route) && unique(state.routes, e.route), 'duplicate/invalid route');
         need(mediums.includes(e.medium) && capabilities.includes(e.capability) && text(e.session) && text(e.method), 'invalid route capabilities');
         need(!state.routes.some(r => r.medium === e.medium && r.session === e.session && r.method === e.method), 'route already registered; renaming is not a change');
+        need(e.pilotFor !== undefined || !state.routes.some(r => r.medium === e.medium && r.blocked),
+          'same medium has a blocked route; register a replacement pilot explicitly');
         if (e.pilotFor !== undefined) {
           const old = get(state.routes, e.pilotFor, 'prior route');
           need(old.blocked && text(e.changeEvidence), 'blocked predecessor and change evidence required');

@@ -1,5 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { readIntrinsicSize } from '../lib/image-metrics.mjs';
+import { selectDecoder } from '../validate-image-integrity.mjs';
 import { replay, nextShot } from '../lib/clip-shot-state.mjs';
 const plan = (shot='A', extra={}) => ({type:'plan',shot,brief:'One photograph',function:'intro',composition:shot,camera:'low',ratio:[16,9],refs:[],historyRequired:false,identityRequired:false,...extra});
 const route = (extra={}) => ({type:'route',route:'chat',medium:'chatgpt',session:'old',method:'context',capability:'contextual',...extra});
@@ -102,4 +109,65 @@ test('clip: replay and recheck never mutate persisted events',()=>{
   assert.equal(replay(events).shots[0].status,'candidate');
   assert.equal(JSON.stringify(events),before);
   assert.equal(replay(events).shots[0].status,'candidate');
+});
+
+test('clip: same medium cannot silently bypass a blocked route with a fresh label',()=>{
+  assert.throws(()=>replay([...blocked,route({route:'fresh',session:'new'})]),/replacement pilot/);
+});
+
+const cliPath = fileURLToPath(new URL('../clip-shot-controller.mjs', import.meta.url));
+function cliFixture(run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clip-controller-test-'));
+  const ledger = path.join(dir,'shots.json');
+  const cli = (command,event,routeId) => spawnSync(process.execPath,[cliPath,command,ledger,...(routeId?[routeId]:[])],{encoding:'utf8',input:event===undefined?undefined:JSON.stringify(event),timeout:45_000});
+  const append = event => {
+    const r=cli('append',event);
+    assert.equal(r.status,0,r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  try { run({dir,ledger,cli,append}); }
+  finally { fs.rmSync(dir,{recursive:true,force:true}); }
+}
+test('clip CLI: restart, exclusive lock, rejected event and no phantom completion',()=>cliFixture(({dir,ledger,cli,append})=>{
+  assert.notEqual(cli('status').status,0);
+  assert.equal(fs.existsSync(ledger),false);
+  for(const event of [...initial,start()]) append(event);
+  const bytes=fs.readFileSync(ledger,'utf8');
+  assert.equal(JSON.parse(cli('status').stdout).active,'a1');
+  fs.writeFileSync(ledger+'.lock','existing writer');
+  assert.notEqual(cli('append',reject()).status,0);
+  assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
+  fs.unlinkSync(ledger+'.lock');
+  assert.notEqual(cli('append',start('a2',{shot:'B'})).status,0);
+  assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
+  append(reject()); append(retry); append(reject('a2'));
+  assert.equal(JSON.parse(cli('next',undefined,'chat').stdout).shot,null);
+  assert.deepEqual(fs.readdirSync(dir),['shots.json']);
+}));
+test('clip CLI: fabricated file metadata does not pass and active attempt is retained',()=>cliFixture(({ledger,cli,append})=>{
+  for(const event of [...initial,start()]) append(event);
+  const bytes=fs.readFileSync(ledger,'utf8');
+  assert.notEqual(cli('append',pass()).status,0);
+  assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
+  assert.equal(JSON.parse(cli('status').stdout).active,'a1');
+}));
+test('clip CLI: real file proof and immutable selection',t=>{
+  try { selectDecoder(); } catch { t.skip('full image decoder unavailable'); return; }
+  cliFixture(({dir,cli,append})=>{
+    const source=fileURLToPath(new URL('../../public/images/fet-480.jpg',import.meta.url));
+    const file=path.join(dir,'candidate.jpg'); fs.copyFileSync(source,file);
+    const {width,height}=readIntrinsicSize(fs.readFileSync(file),'.jpg');
+    for(const event of [plan('A',{ratio:[width,height]}),route(),start()]) append(event);
+    const p=pass().candidates[0];
+    append({type:'finish',attempt:'a1',candidates:[{...p,file:{path:'candidate.jpg',sha256:'f'.repeat(64),width:1,height:1}}]});
+    const actual=JSON.parse(cli('status').stdout).attempts[0].candidates[0].file;
+    assert.equal(actual.width,width);assert.equal(actual.height,height);
+    assert.notEqual(actual.sha256,'f'.repeat(64));
+    fs.appendFileSync(file,'changed');
+    assert.notEqual(cli('append',{type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'explicit approval'}).status,0);
+    assert.equal(JSON.parse(cli('status').stdout).shots[0].accepted,null);
+    fs.copyFileSync(source,file);
+    append({type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'explicit approval'});
+    assert.equal(JSON.parse(cli('status').stdout).shots[0].status,'accepted');
+  });
 });
