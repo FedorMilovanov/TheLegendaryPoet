@@ -14,6 +14,9 @@ async function afterPaint(page) {
 
 async function settle(page) {
   await page.locator('#main-content').waitFor({ state: 'visible', timeout: 20_000 });
+  // The hero DOM can be ready while the first-document brand wipe is still
+  // painting above it. Capture the settled product surface, never the intro.
+  await expect(page.locator('.page-wipe')).toBeHidden({ timeout: 20_000 });
   await expect(page.locator('[data-hero-poet-window]')).toHaveCount(6, { timeout: 20_000 });
   await page.getByRole('heading', { level: 1, name: 'THE LEGENDARY POET' }).waitFor({ state: 'visible', timeout: 20_000 });
   await afterPaint(page);

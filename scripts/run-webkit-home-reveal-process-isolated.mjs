@@ -47,6 +47,37 @@ const suites = [
     file: 'qa/mobile-home-webkit.spec.mjs',
     grep: `WebKit ${route} route keeps one representative lazy landmark and runtime stable`,
   })),
+  ...[
+    'control',
+    'empty-mask',
+    'brand-compositing',
+    'music-backdrop',
+    'hero-filter',
+    'music-stack',
+    'global-header-no-backdrop',
+    'global-header-no-compositor',
+    'ambient-backdrop-hidden',
+    'ambient-backdrop-no-containment',
+    'ambient-backdrop-no-isolation',
+    'ambient-fields-no-transform',
+    'poetry-backdrop-hidden',
+    'opaque-page-root',
+  ].map(id => ({
+    id: 'music-prepaint-' + id,
+    diagnostic: true,
+    file: 'qa/mobile-home-webkit.spec.mjs',
+    grep: 'WebKit music prepaint diagnostic ' + id + ' fresh document',
+  })),
+  {
+    id: 'music-origin-diagnostic',
+    file: 'qa/mobile-home-webkit.spec.mjs',
+    grep: 'WebKit music transparent quadrant: hit stack and screenshot clip origin',
+  },
+  {
+    id: 'music-cold-no-grain',
+    file: 'qa/mobile-home-webkit.spec.mjs',
+    grep: 'WebKit music cold document has no procedural shell grain or rectangular paint tile',
+  },
   {
     id: 'desktop-reader-certification',
     file: 'qa/premium-reader-certification.spec.mjs',
@@ -60,6 +91,7 @@ const record = (line) => {
   console.log(stamped);
 };
 
+const diagnosticFailures = [];
 for (const [index, suite] of suites.entries()) {
   const args = [
     'playwright',
@@ -92,10 +124,16 @@ for (const [index, suite] of suites.entries()) {
   }
   if (result.status !== 0) {
     record(`[webkit-home-process FAIL] ${label} elapsed_ms=${elapsedMs} status=${result.status ?? 'null'}`);
-    process.exit(result.status ?? 1);
+    if (!suite.diagnostic) process.exit(result.status ?? 1);
+    diagnosticFailures.push(suite.id);
+    continue;
   }
 
   record(`[webkit-home-process PASS] ${label} elapsed_ms=${elapsedMs}`);
 }
 
+if (diagnosticFailures.length) {
+  record(`[webkit-home-process FAIL] incomplete diagnostics: ${diagnosticFailures.join(', ')}`);
+  process.exit(1);
+}
 record(`[webkit-home-process COMPLETE] ${suites.length}/${suites.length} all contours passed`);
