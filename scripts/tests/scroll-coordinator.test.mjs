@@ -41,9 +41,11 @@ function coordinator() {
     dispatchEvent(event) { events.push(event.type); this.emit(event.type); return true; },
     scrollTo(options) { calls.push(options.top); this.scrollY = Math.min(options.top, maxY); this.emit('scroll'); },
   };
+  const target = { isConnected: true, closest: () => null, getBoundingClientRect: () => ({ top: anchorDocumentY - window.scrollY }) };
   const document = {
+    body: {},
     documentElement: { classList: { remove() {} } },
-    getElementById: (id) => id === 'target' && anchorAvailable ? { isConnected: true, closest: () => null, getBoundingClientRect: () => ({ top: anchorDocumentY - window.scrollY }) } : null,
+    getElementById: (id) => id === 'target' && anchorAvailable ? target : null,
   };
   const exports = {};
   vm.runInNewContext(compiled, {
@@ -72,7 +74,7 @@ function coordinator() {
           effects[index] = { callback, deps, pending: true };
   }
   return {
-    window, calls, events, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
+    window, target, calls, events, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
     setAnchorAvailable(value) { anchorAvailable = value; }, mutate() { activeObserver?.callback(); },
     focusStats() { return { focusRequests, focusCancels }; }, hasObserver() { return Boolean(activeObserver); },
     render(nextLocation = location, nextNavigation = navigation) {
@@ -217,6 +219,22 @@ test('Tab after hash placement cancels the queued focus and yields layout owners
   app.window.emit('tlp-poet-corpus-hydrated', { poetId: 'a' }); app.frame();
   assert.deepEqual(app.calls, [204]);
 });
+test('focus moved from a placed anchor retires layout ownership without a key or pointer event', () => {
+  const app = coordinator();
+  app.render({ key: 'focus', pathname: '/poets/a', hash: '#target' }, 'POP'); app.frame();
+  // Focusing the arrival target itself must retain late-layout correction.
+  app.window.emit('focusin', { target: app.target });
+  app.setAnchorDocumentY(364);
+  app.window.emit('tlp-poet-corpus-hydrated', { poetId: 'a' }); app.frame();
+  assert.equal(app.window.scrollY, 268);
+  // A later reader/AT focus on a different link must own the viewport.
+  app.window.emit('focusin', { target: {} });
+  app.window.scrollTo({ top: 700 });
+  app.setAnchorDocumentY(500);
+  app.window.emit('tlp-poet-corpus-hydrated', { poetId: 'a' }); app.frame();
+  assert.equal(app.window.scrollY, 700);
+});
+
 test('a reader wheel before lazy target arrives retires the observer and pending focus', () => {
   const app = coordinator();
   app.setAnchorAvailable(false);

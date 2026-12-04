@@ -1036,6 +1036,31 @@ test.describe('poets result status accessibility', () => {
         await entries.last().focus();
         await expect(entries.last()).toBeFocused();
         if (width < 768) await assertReachableBeyondDock(entries.last());
+        if (poetId === 'mikhail-lermontov' && width === 390) {
+          // A late document resize must not reclaim the viewport from a
+          // focused entry after the contents anchor has already arrived.
+          const witness = await entries.last().evaluate(async node => {
+            const probe = document.createElement('div');
+            probe.style.height = '200px';
+            document.body.appendChild(probe);
+            try {
+              await new Promise(resolve => requestAnimationFrame(() =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve))));
+              const rect = node.getBoundingClientRect();
+              const dock = document.querySelector('.mobile-dock')?.getBoundingClientRect();
+              return {
+                focused: document.activeElement === node,
+                top: rect.top, bottom: rect.bottom, height: innerHeight,
+                clear: !dock || dock.top >= innerHeight || dock.bottom <= 0 ||
+                  rect.bottom < dock.top - 2 || rect.top > dock.bottom + 2,
+              };
+            } finally { probe.remove(); }
+          });
+          expect(witness.focused).toBe(true);
+          expect(witness.top).toBeGreaterThanOrEqual(-1);
+          expect(witness.bottom).toBeLessThanOrEqual(witness.height + 1);
+          expect(witness.clear).toBe(true);
+        }
         if (testInfo.project.name === 'chromium-core') {
           mkdirSync('qa-artifacts', { recursive: true });
           await page.evaluate(() => document.fonts.ready);

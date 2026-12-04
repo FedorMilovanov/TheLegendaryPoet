@@ -114,6 +114,12 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       stopHashObserver();
       layoutObserver?.disconnect();
     };
+    const onReaderFocus = (event: FocusEvent) => {
+      // Assistive technology and native focus changes can move the reader
+      // without a pointer or key event. Do not re-anchor over that focus.
+      if (lastAnchorScrollY !== null && event.target !== document.body &&
+          event.target !== document.getElementById(decodeHash(location.hash))) onReaderGesture();
+    };
     const onReaderKey = (event: KeyboardEvent) => {
       if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'].includes(event.key)) {
         onReaderGesture();
@@ -124,6 +130,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       window.addEventListener('touchstart', onReaderGesture, { passive: true });
       window.addEventListener('pointerdown', onReaderGesture, { passive: true });
       window.addEventListener('keydown', onReaderKey);
+      if (useHash) window.addEventListener('focusin', onReaderFocus);
     }
 
     const scrollToNumber = (top: number) => {
@@ -302,6 +309,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
         window.removeEventListener('touchstart', onReaderGesture);
         window.removeEventListener('pointerdown', onReaderGesture);
         window.removeEventListener('keydown', onReaderKey);
+        if (useHash) window.removeEventListener('focusin', onReaderFocus);
       }
     };
   }, [entry, location.hash, location.pathname, navigationType]);
