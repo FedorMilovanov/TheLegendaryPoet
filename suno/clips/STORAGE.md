@@ -113,6 +113,63 @@ composition/base ID (для выреза — исходный коллаж + к�
 не заявляй, что оно обновлено. Не публикуй приватные исходники и локальные
 пути в публичный Git. Это расширение существующего реестра, не второй журнал.
 
+### Локальный исполнительный журнал
+
+Для многораундовой серии с системным дрейфом предпочтителен один JSON-журнал
+событий версии 1 в согласованной служебной подпапке проекта (например,
+`_audit/shots.json`); не записывать рабочие приватные пути в публичный Git.
+Не создавать временные каталоги вне проекта для постоянного учёта. Если уже
+есть реестр, перенеси только подтверждённое состояние или используй существующий
+реестр вручную; не объявляй старые кадры принятыми без доказательств.
+
+CLI из checkout репозитория (Node.js; для полной проверки файла FFmpeg или
+ImageMagick, как в существующем image-integrity):
+
+    node scripts/clip-shot-controller.mjs status "<project>/_audit/shots.json"
+    node scripts/clip-shot-controller.mjs next "<project>/_audit/shots.json" chat
+    node scripts/clip-shot-controller.mjs append "<project>/_audit/shots.json"
+
+Append читает одно JSON-событие из stdin (в PowerShell можно передать JSON
+через pipeline). Каталог должен уже существовать. Первый append создаёт журнал;
+status/next никогда не создают файлы. Запись через эксклюзивный lock и замену
+файла; при аварийном lock сначала убедиться, что нет живого писателя, затем
+согласованно восстановить журнал. Незавершённый start не исчезает при перезапуске.
+Не редактировать историю, чтобы снять блокировку. Контроллер локальный,
+не перехватывает вызовы внешних UI, не доказывает истинность визуальной оценки
+или факт передачи референса; их подтверждает оператор по фактическим входам.
+
+События (поля и примеры; полные контракты в `scripts/lib/clip-shot-state.mjs`):
+
+- plan: shot, brief, function, composition, camera, ratio [16,9], refs
+  (id/role/source; только обязательные), historyRequired, identityRequired,
+  historySource если применим. intentionalRepeat — явное обоснование повтора.
+- route: route, medium (chatgpt/arena/image-api/other), session, method,
+  capability (contextual/explicit-input/unknown). При смене заблокированного
+  маршрута pilotFor и changeEvidence; старый маршрут остаётся blocked.
+- start: attempt, shot, route, outputs (1; Arena до 2 кандидатов одного баттла),
+  confirmedRefs, inputEvidence при обязательных входах, briefEvidence.
+  После системного дефекта — change и changeEvidence; повтор уже хорошего
+  кандидата — только ownerVariation. next предлагает ID, не разрешает вызов.
+- finish: attempt, candidates (id, verdict pass/reject/hold, defects,
+  review, file.path при доступе). Для pass обязательны QA-флаги scene,
+  standalone, distinct, realism, history, identity; true либо na только для
+  неприменимых history/identity. CLI пересчитывает hash и размер, требует
+  полное декодирование, не доверяет присланным file.sha256/width/height.
+  reject/hold требует наблюдаемую причину: collage, wrong-scene, identity-drift,
+  duplicate-composition, base-loss, format, historical, realism, other, unknown.
+- abort: attempt, reason — только после выяснения фактического отсутствия
+  пригодного результата; если он есть, фиксировать finish.
+- release-hold: shot, evidence — устранена конкретная зависимость.
+- select: shot, candidate, ownerEvidence — явный выбор владельца; HOLD
+  остаётся HOLD, а CLI для pass сверяет неизменность файла.
+
+Два системных дефекта маршрута без чистого успешного результата блокируют
+маршрут (даже при разных классах сбоя); после первого нужна существенная
+коррекция. Это консервативный режим для нестабильных серий, не ограничение числа
+независимых баттлов в Arena. Для нового маршрута сохраняй реальную причину
+изменения, а не выдуманный идентификатор сессии. При отсутствии возможностей
+продолжения сохрани очередь, не выдавай смену названия за смену среды.
+
 Числа в отчёте разделяй: запрошено шотов, выполнено вызовов, получено отдельных
 изображений, доступно файлов, уникально по байтам, рекомендовано агентом,
 утверждено владельцем, осталось незакрытым. Не присваивай статус accepted по
