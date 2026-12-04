@@ -138,7 +138,17 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       window.scrollTo({ top: safeTop, behavior: 'auto' });
     };
 
+    const yieldToFocusedDescendant = (target: HTMLElement) => {
+      // WebKit can deliver native focus before the route effect subscribes,
+      // or before its first placement. Recheck actual ownership at the write.
+      const active = document.activeElement;
+      if (active === target || !target.contains(active)) return false;
+      onReaderGesture();
+      return true;
+    };
+
     const scrollToHashTarget = (target: HTMLElement) => {
+      if (yieldToFocusedDescendant(target)) return;
       window.dispatchEvent(new Event('tlp-anchor-navigation'));
       const top = target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target);
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
@@ -167,7 +177,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       hashDeferredByPause = false;
       const id = decodeHash(location.hash);
       const target = document.getElementById(id);
-      if (!target) return;
+      if (!target || yieldToFocusedDescendant(target)) return;
       const delta = target.getBoundingClientRect().top - anchorScrollOffset(target);
       if (Math.abs(delta) < 1) return;
       window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: 'auto' });
