@@ -12,7 +12,7 @@ import type { Essay } from '../types/essay';
 import ReadingProgress from '../components/articles/ReadingProgress';
 import EssayHero from '../components/essay/EssayHero';
 import ArticleRenderer, { getEssayToc } from '../components/essay/ArticleRenderer';
-import SectionChip from '../components/essay/SectionChip';
+import SectionChip, { TocLinks, revealTocRow, readerFocusRing } from '../components/essay/SectionChip';
 import SourceLibrary from '../components/essay/SourceLibrary';
 import CommunityPanel from '../components/community/CommunityPanel';
 import { articleRatingDimensions } from '../data/ratingDimensions';
@@ -21,6 +21,7 @@ import { buildArticlePageSchema, type SeoBreadcrumb } from '../lib/seoSchema';
 import { titleCase } from '../utils/titleCase';
 
 const missingEssayPromise = Promise.resolve(undefined);
+const railLinkStyle = `theme-soft-surface mt-4 flex min-h-11 items-center rounded-2xl border p-4 text-sm theme-control-action transition hover:-translate-y-0.5 ${readerFocusRing}`;
 
 function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: string }) {
   const essayCatalog = use(getOptionalBrowserEssayCatalog(visitKey));
@@ -39,24 +40,19 @@ function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: st
         <Layers3 size={13} /> {essay.series?.label}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {previous ? (
-          <Link to={`/essays/${previous.slug}`} className="group flex min-h-24 items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.02] p-4 text-left transition-[transform,border-color,background-color] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/25 hover:bg-luxury-gold/[0.03]">
-            <ArrowLeft size={16} className="shrink-0 theme-control-action transition group-hover:-translate-x-1" />
-            <span>
-              <span className="block text-[9px] uppercase tracking-[0.16em] theme-functional-muted">Предыдущая часть</span>
-              <span className="mt-1 block font-serif text-lg theme-text">{previous.title}</span>
-            </span>
-          </Link>
-        ) : <span />}
-        {next ? (
-          <Link to={`/essays/${next.slug}`} className="group flex min-h-24 items-center justify-between gap-3 rounded-2xl border border-white/8 bg-white/[0.02] p-4 text-right transition-[transform,border-color,background-color] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/25 hover:bg-luxury-gold/[0.03]">
-            <span>
-              <span className="block text-[9px] uppercase tracking-[0.16em] theme-functional-muted">Следующая часть</span>
-              <span className="mt-1 block font-serif text-lg theme-text">{next.title}</span>
-            </span>
-            <ArrowRight size={16} className="shrink-0 theme-control-action transition group-hover:translate-x-1" />
-          </Link>
-        ) : null}
+        {[previous, next].map((entry, index) => {
+          if (!entry) return index ? null : <span key={index} />;
+          const Icon = index ? ArrowRight : ArrowLeft;
+          return (
+            <Link key={entry.slug} to={`/essays/${entry.slug}`} className={`group flex min-h-24 items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.02] p-4 transition-[transform,border-color,background-color] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/25 hover:bg-luxury-gold/[0.03] ${index ? 'flex-row-reverse justify-between text-right' : 'text-left'}`}>
+              <Icon size={16} className={`shrink-0 theme-control-action transition ${index ? 'group-hover:translate-x-1' : 'group-hover:-translate-x-1'}`} />
+              <span>
+                <span className="block text-[9px] uppercase tracking-[0.16em] theme-functional-muted">{index ? 'Следующая часть' : 'Предыдущая часть'}</span>
+                <span className="mt-1 block font-serif text-lg theme-text">{entry.title}</span>
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );
@@ -77,13 +73,9 @@ export default function EssayPage() {
   useEffect(() => {
     const rail = tocRailRef.current;
     const update = () => {
-      const row = rail?.querySelector<HTMLElement>('[aria-current="location"]');
-      if (!rail || !row || !rail.offsetParent || rail.matches(':hover') || rail.contains(document.activeElement)) return;
+      if (!rail?.offsetParent || rail.matches(':hover') || rail.contains(document.activeElement)) return;
       const box = rail.getBoundingClientRect();
-      if (box.top < 0 || box.bottom > window.innerHeight + 1) return;
-      const active = row.getBoundingClientRect();
-      if (active.top < box.top) rail.scrollTop += active.top - box.top;
-      else if (active.bottom > box.bottom) rail.scrollTop += active.bottom - box.bottom;
+      if (box.top >= 0 && box.bottom <= window.innerHeight + 1) revealTocRow(rail);
     };
     update();
     window.addEventListener('resize', update);
@@ -153,7 +145,7 @@ export default function EssayPage() {
         <Breadcrumbs items={breadcrumbs} className="mb-4" />
         <Link
           to="/articles"
-          className="mb-8 inline-flex min-h-11 items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] theme-control-action transition-colors hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]"
+          className={`mb-8 inline-flex min-h-11 items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] theme-control-action transition-colors hover:text-cyan-300 ${readerFocusRing}`}
         >
           <ArrowLeft size={14} /> Все статьи
         </Link>
@@ -167,22 +159,13 @@ export default function EssayPage() {
               {toc.length > 0 && (
                 <nav aria-label="Разделы статьи" className="rounded-2xl border border-luxury-gold/10 bg-[#0a0a0a]/70 p-4 backdrop-blur-xl">
                   <div className="mb-3 text-[10px] font-bold uppercase tracking-[0.18em] theme-control-action">Оглавление</div>
-                  <ul className="space-y-1">
-                    {toc.map((section) => (
-                      <li key={section.anchor}>
-                        <a href={`#${section.anchor}`} aria-current={currentSection?.anchor === section.anchor ? 'location' : undefined} className={`flex min-h-9 items-start gap-2.5 rounded-lg border-l-2 px-2 py-2 text-sm leading-snug theme-control-action transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)] ${currentSection?.anchor === section.anchor ? 'border-[var(--tlp-control-selected)] bg-[var(--tlp-surface-elevated)] font-semibold' : 'border-transparent'}`}>
-                          <span className="mt-0.5 shrink-0 font-serif text-[12px] font-semibold tabular-nums theme-control-action">{String(section.number).padStart(2, '0')}</span>
-                          <span>{section.heading}</span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
+                  <TocLinks toc={toc} current={currentSection} desktop />
                 </nav>
               )}
               {sourceCount > 0 && (
                 <a
                   href="#sources"
-                  className="theme-soft-surface mt-4 flex min-h-11 items-center gap-3 rounded-2xl border border-luxury-gold/12 bg-luxury-gold/[0.025] p-4 text-sm theme-control-action transition hover:-translate-y-0.5 hover:border-luxury-gold/30 hover:text-luxury-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]"
+                  className={`${railLinkStyle} gap-3 border-luxury-gold/12 bg-luxury-gold/[0.025] hover:border-luxury-gold/30 hover:text-luxury-gold`}
                 >
                   <FileText size={15} className="shrink-0 theme-control-action" />
                   <span>
@@ -198,7 +181,7 @@ export default function EssayPage() {
               {poet && (
                 <Link
                   to={`/poets/${poet.id}`}
-                  className="theme-soft-surface mt-4 flex min-h-11 items-center gap-2 rounded-2xl border border-cyan-400/15 bg-[#061018]/60 p-4 text-sm theme-control-action transition hover:-translate-y-0.5 hover:border-cyan-400/35 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]"
+                  className={`${railLinkStyle} gap-2 border-cyan-400/15 bg-[#061018]/60 hover:border-cyan-400/35 hover:text-cyan-200`}
                 >
                   <BookOpen size={15} /> Страница поэта: {poet.name}
                 </Link>

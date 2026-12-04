@@ -3,11 +3,54 @@ import { ChevronDown } from 'lucide-react';
 import type { TocEntry } from './ArticleRenderer';
 import { scrollToId } from '../../utils/smoothScroll';
 
+export const readerFocusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]';
+
+type TocProps = { toc: TocEntry[]; current: TocEntry | null };
+
+export function revealTocRow(panel: HTMLElement) {
+  const row = panel.querySelector<HTMLElement>('[aria-current="location"]');
+  if (!row) return;
+  const box = panel.getBoundingClientRect(), active = row.getBoundingClientRect();
+  if (active.top < box.top) panel.scrollTop += active.top - box.top;
+  else if (active.bottom > box.bottom) panel.scrollTop += active.bottom - box.bottom;
+}
+
+export function TocLinks({ toc, current, desktop, close }: TocProps & { desktop?: boolean; close?: () => void }) {
+  const go = (event: MouseEvent<HTMLAnchorElement>, anchor: string) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    window.dispatchEvent(new Event('tlp-anchor-navigation'));
+    close?.();
+    if (window.location.hash === '#' + encodeURIComponent(anchor)) {
+      event.preventDefault();
+      document.getElementById(anchor)?.focus({ preventScroll: true });
+      scrollToId(anchor);
+    }
+  };
+  return (
+    <ul className={desktop ? 'space-y-1' : undefined}>
+      {toc.map(s => {
+        const active = current?.anchor === s.anchor;
+        return (
+          <li key={s.anchor}>
+            <a href={`#${encodeURIComponent(s.anchor)}`} onClick={event => go(event, s.anchor)} aria-current={active ? 'location' : undefined}
+              className={desktop
+                ? `flex min-h-9 items-start gap-2.5 rounded-lg border-l-2 px-2 py-2 text-sm leading-snug theme-control-action transition-colors hover:bg-white/[0.03] ${readerFocusRing} ${active ? 'border-[var(--tlp-control-selected)] bg-[var(--tlp-surface-elevated)] font-semibold' : 'border-transparent'}`
+                : 'section-chip-row flex min-h-11 items-baseline text-left'}>
+              <span className={desktop ? 'mt-0.5 shrink-0 font-serif text-[12px] font-semibold tabular-nums theme-control-action' : 'section-chip-num'}>{String(s.number).padStart(2, '0')}</span>
+              <span>{s.heading}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** One compact mobile/tablet disclosure in the article's own sticky
  * containing block. It follows the existing header's chrome state without
  * becoming inaccessible when the reader scrolls upward. Desktop shares
  * its current section and retains the native sidebar. */
-export default function SectionChip({ toc, current }: { toc: TocEntry[]; current: TocEntry | null }) {
+export default function SectionChip({ toc, current }: TocProps) {
   const popRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -24,23 +67,8 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
   const revealCurrentSection = () => {
     window.requestAnimationFrame(() => {
       const panel = popRef.current;
-      const row = panel?.querySelector<HTMLElement>('[aria-current="location"]');
-      if (!panel || !row || !panel.matches(':popover-open')) return;
-      const box = panel.getBoundingClientRect(), active = row.getBoundingClientRect();
-      if (active.top < box.top) panel.scrollTop += active.top - box.top;
-      else if (active.bottom > box.bottom) panel.scrollTop += active.bottom - box.bottom;
+      if (panel?.matches(':popover-open')) revealTocRow(panel);
     });
-  };
-
-  const go = (event: MouseEvent<HTMLAnchorElement>, anchor: string) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    window.dispatchEvent(new Event('tlp-anchor-navigation'));
-    popRef.current?.hidePopover?.();
-    if (window.location.hash === '#' + encodeURIComponent(anchor)) {
-      event.preventDefault();
-      document.getElementById(anchor)?.focus({ preventScroll: true });
-      scrollToId(anchor);
-    }
   };
 
   return (
@@ -50,16 +78,16 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
         popoverTarget="essay-toc-popover"
         aria-controls="essay-toc-popover"
         onClick={revealCurrentSection}
-        className="section-chip-btn min-h-11"
+        className="section-chip-btn flex min-h-11 max-w-full items-center"
         aria-label="Оглавление статьи"
       >
         {current ? (
           <>
             <span className="section-chip-num">{String(current.number).padStart(2, '0')}</span>
-            <span className="section-chip-title">{current.heading}</span>
+            <span className="truncate">{current.heading}</span>
           </>
         ) : (
-          <span className="section-chip-title">Оглавление</span>
+          <span className="truncate">Оглавление</span>
         )}
         <ChevronDown size={13} className="shrink-0 opacity-60" />
       </button>
@@ -67,21 +95,7 @@ export default function SectionChip({ toc, current }: { toc: TocEntry[]; current
       <div ref={popRef} id="essay-toc-popover" popover="auto" className="section-chip-pop">
         <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action">Оглавление</div>
         <nav aria-label="Разделы статьи">
-          <ul>
-            {toc.map((s) => (
-              <li key={s.anchor}>
-                <a
-                  href={`#${encodeURIComponent(s.anchor)}`}
-                  onClick={(event) => go(event, s.anchor)}
-                  aria-current={current?.anchor === s.anchor ? 'location' : undefined}
-                  className={`section-chip-row min-h-11 ${current?.anchor === s.anchor ? 'is-current' : ''}`}
-                >
-                  <span className="section-chip-num">{String(s.number).padStart(2, '0')}</span>
-                  <span>{s.heading}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
+          <TocLinks toc={toc} current={current} close={() => popRef.current?.hidePopover?.()} />
         </nav>
       </div>
     </div>

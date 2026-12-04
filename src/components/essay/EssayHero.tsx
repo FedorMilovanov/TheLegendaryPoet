@@ -1,17 +1,12 @@
 import { motion } from 'framer-motion';
 import { Calendar, Clock, ExternalLink, Layers3, PenLine } from 'lucide-react';
-import type { Essay, EssayImageKind } from '../../types/essay';
-import { DEFAULT_ACCENT } from './theme';
+import type { Essay } from '../../types/essay';
+import { DEFAULT_ACCENT, imageKindLabels } from './theme';
 import TiltCard from '../TiltCard';
 import EssayCover from './EssayCover';
 import { titleCase } from '../../utils/titleCase';
 
-const coverKindLabels: Record<EssayImageKind, string> = {
-  archive: 'Архив',
-  restoration: 'Цифровая реставрация',
-  reconstruction: 'Художественная реконструкция',
-  document: 'Документ',
-};
+const creditStyle = 'rounded-full border border-white/10 bg-black/90 px-3 py-1 text-[9px] uppercase tracking-[0.14em] theme-dark-island-muted backdrop-blur-md';
 
 /**
  * Essay hero: a restrained 3D-tilt cover banner + a centred title block. The
@@ -44,7 +39,7 @@ export default function EssayHero({ essay }: { essay: Essay }) {
             {essay.coverKind && (
               <div data-cover-credits className="theme-dark-island relative mt-3 flex flex-wrap items-end justify-between gap-2 sm:absolute sm:bottom-4 sm:left-4 sm:right-4 sm:mt-0">
                 <span className="rounded-full border border-white/15 bg-black/90 px-3 py-1 text-[9px] font-bold uppercase tracking-[0.16em] theme-dark-island-text backdrop-blur-md">
-                  {coverKindLabels[essay.coverKind]}
+                  {imageKindLabels[essay.coverKind]}
                 </span>
                 {essay.coverCredit && (
                   essay.coverSourceUrl ? (
@@ -52,12 +47,12 @@ export default function EssayHero({ essay }: { essay: Essay }) {
                       href={essay.coverSourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-8 items-center gap-1 rounded-full border border-white/10 bg-black/90 px-3 py-1 text-[9px] uppercase tracking-[0.14em] theme-dark-island-muted backdrop-blur-md transition hover:text-luxury-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+                      className={`${creditStyle} inline-flex min-h-8 items-center gap-1 transition hover:text-luxury-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200`}
                     >
                       {essay.coverCredit} <ExternalLink size={10} />
                     </a>
                   ) : (
-                    <span className="rounded-full border border-white/10 bg-black/90 px-3 py-1 text-[9px] uppercase tracking-[0.14em] theme-dark-island-muted backdrop-blur-md">
+                    <span className={creditStyle}>
                       {essay.coverCredit}
                     </span>
                   )

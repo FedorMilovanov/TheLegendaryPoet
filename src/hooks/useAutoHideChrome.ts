@@ -97,9 +97,8 @@ export function useAutoHideChrome() {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('tlp-reveal-chrome', revealOnNavigation);
     window.addEventListener('tlp-anchor-navigation', preserveChromeForAnchorNavigation);
-    window.addEventListener('wheel', releaseAnchorChrome, { passive: true });
-    window.addEventListener('pointerdown', releaseAnchorChrome, { passive: true });
-    window.addEventListener('keydown', releaseAnchorChrome);
+    const releaseEvents = ['wheel', 'pointerdown', 'keydown'];
+    releaseEvents.forEach(type => window.addEventListener(type, releaseAnchorChrome, { passive: true }));
     window.addEventListener('tlp-scroll-resumed', resumeAtRestoredPosition);
     return () => {
       // A frame queued before route unmount must not restore stale chrome state.
@@ -109,9 +108,7 @@ export function useAutoHideChrome() {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('tlp-reveal-chrome', revealOnNavigation);
       window.removeEventListener('tlp-anchor-navigation', preserveChromeForAnchorNavigation);
-      window.removeEventListener('wheel', releaseAnchorChrome);
-      window.removeEventListener('pointerdown', releaseAnchorChrome);
-      window.removeEventListener('keydown', releaseAnchorChrome);
+      releaseEvents.forEach(type => window.removeEventListener(type, releaseAnchorChrome));
       window.removeEventListener('tlp-scroll-resumed', resumeAtRestoredPosition);
       root.classList.remove('chrome-hidden');
       syncChromeAccessibility(false);

@@ -559,8 +559,7 @@ html.theme-light .tlp-consent-shadow {
 .section-chip {
   position: sticky;
   top: var(--essay-toc-top);
-  align-self: start;
-  justify-self: center;
+  place-self: start center;
   z-index: 20;
   width: min(100%, 340px);
   min-width: 0;
@@ -575,10 +574,7 @@ html.chrome-hidden {
   }
 }
 .section-chip-btn {
-  display: flex;
-  align-items: center;
   gap: 0.45rem;
-  min-width: 0;
   padding: 0.45rem 0.9rem;
   border-radius: 9999px;
   background: rgba(10, 11, 15, 0.82);
@@ -596,11 +592,6 @@ html.chrome-hidden {
   font-size: 0.62rem;
   color: rgba(212, 175, 55, 0.75);
   font-variant-numeric: tabular-nums;
-}
-.section-chip-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .section-chip-pop {
   position: fixed;
@@ -624,16 +615,12 @@ html.chrome-hidden {
 }
 .section-chip-pop::backdrop { background: rgba(3, 4, 6, 0.45); backdrop-filter: blur(2px); }
 .section-chip-row {
-  display: flex;
-  align-items: baseline;
   gap: 0.6rem;
   padding: 0.42rem 0.2rem;
-  text-align: left;
   font-size: 0.84rem;
   border-radius: 0.5rem;
 }
-.section-chip-row.is-current,
-html.theme-light .section-chip-row.is-current {
+.section-chip-row[aria-current] {
   color: var(--tlp-control-selected);
   background: var(--tlp-surface-elevated);
   font-weight: 600;

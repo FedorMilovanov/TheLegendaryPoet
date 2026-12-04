@@ -14,7 +14,7 @@ import {
 import type { EssayBlock } from '../../types/essay';
 import { withGold, splitParagraphs, withTypography } from './richText';
 import { sectionAnchor } from './anchor';
-import { voiceConfig, DEFAULT_VOICE_KIND, poemVariant } from './theme';
+import { voiceConfig, DEFAULT_VOICE_KIND, poemVariant, imageKindLabels } from './theme';
 import { titleCase } from '../../utils/titleCase';
 import { asset } from '../../utils/asset';
 import { useNativeImageState } from '../../hooks/useNativeImageState';
@@ -86,20 +86,13 @@ function ParagraphBlock({ block, citations }: { block: Block<'paragraph'>; citat
   );
 }
 
-const kindLabels = {
-  archive: 'Архив',
-  restoration: 'Цифровая реставрация',
-  reconstruction: 'Художественная реконструкция',
-  document: 'Документ',
-} as const;
-
 function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit' | 'sourceUrl' | 'kind'> }) {
   const kind = block.kind ?? 'archive';
   return (
     <figcaption className="theme-functional-muted mt-3 flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-1 text-[11px] leading-relaxed">
       <span className="min-w-0 flex-1">
         <span className="theme-functional-muted mr-2 inline-flex rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em]">
-          {kindLabels[kind]}
+          {imageKindLabels[kind]}
         </span>
         {block.caption}
         {block.credit ? <span className="theme-functional-subtle"> · {block.credit}</span> : null}
