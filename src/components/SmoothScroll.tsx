@@ -18,6 +18,8 @@ function prefersReducedMotion() {
 const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   const navigationType = useNavigationType();
+  // Native fragment entries may share React Router's fallback "default" key.
+  const entry = JSON.stringify([location.key, location.pathname, location.search, location.hash]);
   const positionsRef = useRef(new Map<string, number>());
   const unrestoredEntryRef = useRef<string | null>(null);
   const previousRouteRef = useRef(`${location.pathname}${location.hash}`);
@@ -57,23 +59,22 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('click', remember, { capture: true });
       window.removeEventListener('keydown', remember, { capture: true });
       // A short loading outlet must not overwrite an unfinished POP target.
-      const departingY = unrestoredEntryRef.current === location.key
-        ? positionsRef.current.get(location.key) ?? lastY : lastY;
-      positionsRef.current.delete(location.key);
-      positionsRef.current.set(location.key, departingY);
+      const departingY = unrestoredEntryRef.current === entry
+        ? positionsRef.current.get(entry) ?? lastY : lastY;
+      positionsRef.current.delete(entry);
+      positionsRef.current.set(entry, departingY);
       if (positionsRef.current.size > 80) {
         const oldest = positionsRef.current.keys().next().value as string | undefined;
         if (oldest) positionsRef.current.delete(oldest);
       }
     };
-  }, [location.key]);
+  }, [entry]);
 
   useEffect(() => {
     const routeIdentity = `${location.pathname}${location.hash}`;
     const firstRoute = firstRouteRef.current;
-    firstRouteRef.current = false;
-    const savedY = !firstRoute && navigationType === 'POP' ? positionsRef.current.get(location.key) : undefined;
-    unrestoredEntryRef.current = savedY !== undefined ? location.key : null;
+    const savedY = !firstRoute && navigationType === 'POP' ? positionsRef.current.get(entry) : undefined;
+    unrestoredEntryRef.current = savedY !== undefined ? entry : null;
     const sameRoute = previousRouteRef.current === routeIdentity;
     if (!firstRoute && sameRoute && savedY === undefined) return;
     previousRouteRef.current = routeIdentity;
@@ -235,6 +236,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     };
 
     const restore = () => {
+      firstRouteRef.current = false;
       if (cancelled || readerInteractedWithHash) return;
       if (savedY !== undefined) {
         if (!isSmoothScrollPaused()) scrollToNumber(savedY);
@@ -302,7 +304,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
         window.removeEventListener('keydown', onReaderKey);
       }
     };
-  }, [location.hash, location.key, location.pathname, navigationType]);
+  }, [entry, location.hash, location.pathname, navigationType]);
 
   return <>{children}</>;
 };

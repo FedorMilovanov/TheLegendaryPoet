@@ -82,6 +82,10 @@ function coordinator() {
         effect.pending = false; effect.cleanup = effect.callback();
       }
     },
+    replayEffects() {
+      for (const effect of effects) effect.cleanup?.();
+      for (const effect of effects) effect.cleanup = effect.callback();
+    },
     frame() { const pending = [...frames.values()]; frames.clear(); for (const callback of pending) callback(); },
     expireTimers() { const pending = [...timers.values()]; timers.clear(); for (const callback of pending) callback(); },
   };
@@ -110,6 +114,25 @@ test('later PUSH resets and POP restores the saved position', () => {
 test('initial hash still scrolls to its target with header clearance', () => {
   const app = coordinator();
   app.render({ key: 'first', pathname: '/essay', hash: '#target' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 204);
+});
+
+test('native fragment POP with the same fallback key does not restore the previous URL', () => {
+  const app = coordinator();
+  app.render({ key: 'default', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  app.window.scrollTo({ top: 50 });
+  app.render({ key: 'default', pathname: '/essay', hash: '#target' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 204);
+  app.window.scrollTo({ top: 400 });
+  app.render({ key: 'default', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 50);
+});
+
+test('initial hash survives development effect replay before its first frame', () => {
+  const app = coordinator();
+  app.render({ key: 'default', pathname: '/essay', hash: '#target' }, 'POP');
+  app.replayEffects();
+  app.frame();
   assert.equal(app.window.scrollY, 204);
 });
 
