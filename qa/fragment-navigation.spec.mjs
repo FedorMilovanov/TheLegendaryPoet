@@ -275,7 +275,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     await citation.focus();
     await page.keyboard.press('Enter');
 
-    await expect(page).toHaveURL(url => decodeURIComponent(url.hash) === sourceId);
+    await expect(page).toHaveURL(url => decodeURIComponent(url.hash.slice(1)) === sourceId);
     const source = page.locator('[id="' + sourceId + '"]');
     await expect(source).toBeVisible();
     await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
@@ -304,7 +304,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     await page.keyboard.press('Enter');
 
     await expect(source).toBeVisible();
-    expect(decodeURIComponent(new URL(page.url()).hash)).toBe(href);
+    expect(decodeURIComponent(new URL(page.url()).hash.slice(1))).toBe(sourceId);
     expect(await page.evaluate(() => history.length)).toBe(historyBefore);
     await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
     await expect(source).toHaveAttribute('tabindex', '-1');
