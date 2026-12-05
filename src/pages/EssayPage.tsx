@@ -158,7 +158,7 @@ export default function EssayPage() {
             <div ref={tocRailRef} className="reader-sticky-panel sticky top-28 [--reader-sticky-top:7rem]">
               {toc.length > 0 && (
                 <nav aria-label="Разделы статьи" className="rounded-2xl border border-luxury-gold/10 bg-[#0a0a0a]/70 p-4 backdrop-blur-xl">
-                  <div className="mb-3 text-[10px] font-bold uppercase tracking-[0.18em] theme-control-action">Оглавление</div>
+                  <div className="mb-3 text-[10px] font-bold uppercase tracking-[0.18em] theme-control-action">Оглавление · {toc.length}</div>
                   <TocLinks toc={toc} current={currentSection} desktop />
                 </nav>
               )}

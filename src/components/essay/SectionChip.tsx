@@ -33,10 +33,10 @@ export function TocLinks({ toc, current, desktop, close }: TocProps & { desktop?
         return (
           <li key={s.anchor}>
             <a href={`#${encodeURIComponent(s.anchor)}`} onClick={event => go(event, s.anchor)} aria-current={active ? 'location' : undefined}
-              className={desktop
-                ? `flex min-h-9 items-start gap-2.5 rounded-lg border-l-2 px-2 py-2 text-sm leading-snug theme-control-action transition-colors hover:bg-white/[0.03] ${readerFocusRing} ${active ? 'border-[var(--tlp-control-selected)] bg-[var(--tlp-surface-elevated)] font-semibold' : 'border-transparent'}`
-                : 'section-chip-row flex min-h-11 items-baseline text-left'}>
-              <span className={desktop ? 'mt-0.5 shrink-0 font-serif text-[12px] font-semibold tabular-nums theme-control-action' : 'section-chip-num'}>{String(s.number).padStart(2, '0')}</span>
+              className={`${readerFocusRing} ${desktop
+                ? `flex min-h-9 items-start gap-2.5 rounded-lg border-l-2 px-2 py-2 text-sm leading-snug hover:bg-white/[0.03] ${active ? 'theme-control-selected bg-[var(--tlp-surface-elevated)] font-semibold' : 'border-transparent theme-functional-muted'}`
+                : 'section-chip-row flex min-h-11 items-baseline text-left'}`}>
+              <span className="shrink-0 font-serif text-xs tabular-nums theme-functional-muted">{String(s.number).padStart(2, '0')}</span>
               <span>{s.heading}</span>
             </a>
           </li>
@@ -81,19 +81,13 @@ export default function SectionChip({ toc, current }: TocProps) {
         className="section-chip-btn flex min-h-11 max-w-full items-center"
         aria-label="Оглавление статьи"
       >
-        {current ? (
-          <>
-            <span className="section-chip-num">{String(current.number).padStart(2, '0')}</span>
-            <span className="truncate">{current.heading}</span>
-          </>
-        ) : (
-          <span className="truncate">Оглавление</span>
-        )}
+        {current && <span className="section-chip-num theme-functional-muted">{String(current.number).padStart(2, '0')}</span>}
+        <span className="truncate">{current?.heading ?? 'Оглавление'}</span>
         <ChevronDown size={13} className="shrink-0 opacity-60" />
       </button>
 
       <div ref={popRef} id="essay-toc-popover" popover="auto" className="section-chip-pop flex-col">
-        <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action">Оглавление</div>
+        <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action">Оглавление · {toc.length}</div>
         <nav aria-label="Разделы статьи" className="overflow-y-auto overscroll-contain">
           <TocLinks toc={toc} current={current} close={() => popRef.current?.hidePopover?.()} />
         </nav>
