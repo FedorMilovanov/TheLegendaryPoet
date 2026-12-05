@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
 import { anchorScrollOffset, decodeHash, isSmoothScrollPaused } from '../utils/smoothScroll';
@@ -19,10 +19,18 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   const navigationType = useNavigationType();
   // Native fragment entries may share React Router's fallback "default" key.
-  const entry = JSON.stringify([location.key, location.pathname, location.search, location.hash]);
+  const [fragmentRevision, setFragmentRevision] = useState(0);
+  void fragmentRevision;
+  const nativeAnchorClickRef = useRef(false);
+  const popstateKeyRef = useRef<string | null>(null);
+  const historyIndexRef = useRef(typeof window.history.state?.idx === 'number' ? window.history.state.idx : 0);
+  const stateKey = typeof window.history.state?.key === 'string' ? window.history.state.key : location.key;
+  const activeHash = window.location.hash;
+  const activeEntryKeyRef = useRef(stateKey);
+  const entry = JSON.stringify([stateKey, location.pathname, location.search, activeHash]);
   const positionsRef = useRef(new Map<string, number>());
   const unrestoredEntryRef = useRef<string | null>(null);
-  const previousRouteRef = useRef(`${location.pathname}${location.hash}`);
+  const previousRouteRef = useRef(`${location.pathname}${activeHash}`);
   const firstRouteRef = useRef(true);
 
   useEffect(() => {
@@ -48,16 +56,76 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     // a passive cleanup can capture the next page's clamped height or the
     // fixed-body scroll of an overlay instead of the departing position.
     let lastY = window.scrollY;
+    if (typeof window.history.state?.idx === 'number') historyIndexRef.current = window.history.state.idx;
+    activeEntryKeyRef.current = stateKey;
     const remember = () => {
       if (!isSmoothScrollPaused()) lastY = window.scrollY;
     };
+    const rememberClick = (event: MouseEvent) => {
+      remember();
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+          !(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+      if (!link || link.hash === window.location.hash) return;
+      nativeAnchorClickRef.current = true;
+      popstateKeyRef.current = null;
+      positionsRef.current.set(entry, lastY);
+      unrestoredEntryRef.current = entry;
+    };
+    const assignEntryKey = (state: Record<string, unknown>) => {
+      const key = window.crypto.randomUUID();
+      const idx = historyIndexRef.current + 1;
+      window.history.replaceState({ ...state, key, idx }, '', window.location.href);
+      historyIndexRef.current = idx;
+      activeEntryKeyRef.current = key;
+      return key;
+    };
+    const onPopState = () => {
+      const state = window.history.state && typeof window.history.state === 'object'
+        ? window.history.state as Record<string, unknown> : {};
+      const key = typeof state.key === 'string' ? state.key : null;
+      const fromNativeClick = nativeAnchorClickRef.current;
+      if (typeof state.idx === 'number') historyIndexRef.current = state.idx;
+      if (fromNativeClick && window.location.hash !== activeHash &&
+          (!key || key === activeEntryKeyRef.current)) popstateKeyRef.current = assignEntryKey(state);
+      else {
+        popstateKeyRef.current = window.location.hash !== activeHash ? key ?? 'default' : null;
+        if (key) activeEntryKeyRef.current = key;
+      }
+      nativeAnchorClickRef.current = false;
+      if (!fromNativeClick) positionsRef.current.set(entry, lastY);
+      unrestoredEntryRef.current = entry;
+      setFragmentRevision(value => value + 1);
+    };
+    const onHashChange = () => {
+      const state = window.history.state && typeof window.history.state === 'object'
+        ? window.history.state as Record<string, unknown> : {};
+      const key = typeof state.key === 'string' ? state.key : null;
+      const popped = popstateKeyRef.current;
+      const wasNativeClick = nativeAnchorClickRef.current;
+      const nextKey = popped !== null && (!key || key === popped)
+        ? popped : key && key !== activeEntryKeyRef.current ? key : assignEntryKey(state);
+      if (typeof state.idx === 'number' && key === nextKey) historyIndexRef.current = state.idx;
+      activeEntryKeyRef.current = nextKey;
+      nativeAnchorClickRef.current = false;
+      popstateKeyRef.current = null;
+      if (!wasNativeClick && popped === null) {
+        positionsRef.current.set(entry, lastY);
+        unrestoredEntryRef.current = entry;
+      }
+      setFragmentRevision(value => value + 1);
+    };
     window.addEventListener('scroll', remember, { passive: true });
-    window.addEventListener('click', remember, { capture: true });
+    window.addEventListener('click', rememberClick, { capture: true });
     window.addEventListener('keydown', remember, { capture: true });
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('hashchange', onHashChange);
     return () => {
       window.removeEventListener('scroll', remember);
-      window.removeEventListener('click', remember, { capture: true });
+      window.removeEventListener('click', rememberClick, { capture: true });
       window.removeEventListener('keydown', remember, { capture: true });
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', onHashChange);
       // A short loading outlet must not overwrite an unfinished POP target.
       const departingY = unrestoredEntryRef.current === entry
         ? positionsRef.current.get(entry) ?? lastY : lastY;
@@ -71,7 +139,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
   }, [entry]);
 
   useEffect(() => {
-    const routeIdentity = `${location.pathname}${location.hash}`;
+    const routeIdentity = `${location.pathname}${activeHash}`;
     const firstRoute = firstRouteRef.current;
     const savedY = !firstRoute && navigationType === 'POP' ? positionsRef.current.get(entry) : undefined;
     unrestoredEntryRef.current = savedY !== undefined ? entry : null;
@@ -80,7 +148,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     previousRouteRef.current = routeIdentity;
     // A visited history entry owns its later reading position even when it
     // originally arrived through a hash. Fresh entries still honor anchors.
-    const useHash = Boolean(location.hash) && savedY === undefined;
+    const useHash = Boolean(activeHash) && savedY === undefined;
     // The chrome hook owns visible and inert/aria-hidden state together.
     // Directly removing this class left an inaccessible dock after hash jumps.
     window.dispatchEvent(new Event('tlp-reveal-chrome'));
@@ -118,7 +186,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       // Assistive technology and native focus changes can move the reader
       // without a pointer or key event. Do not re-anchor over that focus.
       if (lastAnchorScrollY !== null && event.target !== document.body &&
-          event.target !== document.getElementById(decodeHash(location.hash))) onReaderGesture();
+          event.target !== document.getElementById(decodeHash(activeHash))) onReaderGesture();
     };
     const onReaderKey = (event: KeyboardEvent) => {
       if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'].includes(event.key)) {
@@ -158,10 +226,10 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     };
 
     const findAndScrollToHash = () => {
-      if (!location.hash || hashExpired) return false;
+      if (!activeHash || hashExpired) return false;
       if (isSmoothScrollPaused()) { hashDeferredByPause = true; return false; }
       hashDeferredByPause = false;
-      const id = decodeHash(location.hash);
+      const id = decodeHash(activeHash);
       const target = id ? document.getElementById(id) : null;
       if (!target) return false;
       scrollToHashTarget(target);
@@ -172,10 +240,10 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     // move an already-correct hash target. Keep one passive, event-driven owner
     // until layout settles, without an interpolation loop or reader-scroll theft.
     const alignHashAfterLayout = () => {
-      if (cancelled || readerInteractedWithHash || hashExpired || lastAnchorScrollY === null || !location.hash) return;
+      if (cancelled || readerInteractedWithHash || hashExpired || lastAnchorScrollY === null || !activeHash) return;
       if (isSmoothScrollPaused()) { hashDeferredByPause = true; return; }
       hashDeferredByPause = false;
-      const id = decodeHash(location.hash);
+      const id = decodeHash(activeHash);
       const target = document.getElementById(id);
       if (!target || yieldToFocusedDescendant(target)) return;
       const delta = target.getBoundingClientRect().top - anchorScrollOffset(target);
@@ -322,7 +390,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
         if (useHash) window.removeEventListener('focusin', onReaderFocus);
       }
     };
-  }, [entry, location.hash, location.pathname, navigationType]);
+  }, [entry, activeHash, location.pathname, navigationType]);
 
   return <>{children}</>;
 };

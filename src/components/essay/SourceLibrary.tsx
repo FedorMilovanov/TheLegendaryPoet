@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { EssaySource, EssaySourceKind } from '../../types/essay';
 import { decodeHash } from '../../utils/smoothScroll';
+import { scheduleProgrammaticFocus } from '../../utils/focusRuntime';
 
 const sourceKinds: Record<
   EssaySourceKind,
@@ -69,38 +70,47 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
   };
 
   useEffect(() => {
-    const revealLinkedSource = () => {
+    let frame = 0;
+    let cancelFocus: (() => void) | undefined;
+    const cancelPending = () => {
+      cancelAnimationFrame(frame);
+      cancelFocus?.();
+      cancelFocus = undefined;
+    };
+    const revealLinkedSource = (repeat = false) => {
+      cancelPending();
       const id = decodeHash(window.location.hash);
-      if (!id.startsWith('source-')) return;
-      const sourceId = id.slice('source-'.length);
-      if (!sourceId || !sources.some((source) => source.id === sourceId)) return;
+      if (!id.startsWith('source-') || !sources.some(source => source.id && id === `source-${source.id}`)) return;
 
       setFilter('all');
       setExpanded(true);
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          document.getElementById(`source-${sourceId}`)?.scrollIntoView({
-            behavior: reduceMotion ? 'auto' : 'smooth',
-            block: 'center',
+      if (repeat) {
+        const target = () => decodeHash(window.location.hash) === id ? document.getElementById(id) : null;
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            target()?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
           });
         });
-      });
+        cancelFocus = scheduleProgrammaticFocus(target);
+      }
     };
-
-    // New fragment URLs use native links/history. A repeated citation click
-    // emits no hashchange, so reveal its filtered target without overriding
-    // the browser's normal URL and focus behavior.
+    const onHashChange = () => revealLinkedSource();
     const revealRepeatedSource = (event: MouseEvent) => {
-      if (event.defaultPrevented || !(event.target instanceof Element)) return;
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+          event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#source-"]');
-      if (link?.hash === window.location.hash) revealLinkedSource();
+      if (link?.hash === window.location.hash) {
+        event.preventDefault();
+        revealLinkedSource(true);
+      }
     };
 
     revealLinkedSource();
-    window.addEventListener('hashchange', revealLinkedSource);
+    window.addEventListener('hashchange', onHashChange);
     document.addEventListener('click', revealRepeatedSource);
     return () => {
-      window.removeEventListener('hashchange', revealLinkedSource);
+      cancelPending();
+      window.removeEventListener('hashchange', onHashChange);
       document.removeEventListener('click', revealRepeatedSource);
     };
   }, [reduceMotion, sources]);

@@ -569,7 +569,7 @@ html.chrome-hidden {
   --essay-toc-top: calc(0.5rem + env(safe-area-inset-top));
 }
 @media (max-width: 1023px) {
-  [data-essay-toc-grid] article h2[id] {
+  [data-essay-toc-grid] article :is(h2[id], :where(#sources), li[id^="source-"]) {
     scroll-margin-top: calc(var(--essay-toc-top) + 3.25rem);
   }
 }
@@ -952,31 +952,15 @@ html.theme-light body {
   color: #13202a;
 }
 
-html.theme-light [class*="bg-[#050505]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#020811]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#0a0a0a]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#080808]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#061018]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#040910]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#03070d]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#07111a]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#08131d]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#0b1822]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#071018]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#050b12]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-[#111]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="bg-[#050505]"], [class*="bg-[#020811]"], [class*="bg-[#0a0a0a]"], [class*="bg-[#080808]"], [class*="bg-[#061018]"], [class*="bg-[#040910]"], [class*="bg-[#03070d]"], [class*="bg-[#07111a]"], [class*="bg-[#08131d]"], [class*="bg-[#0b1822]"], [class*="bg-[#071018]"], [class*="bg-[#050b12]"], [class*="bg-[#111]"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   background-color: rgba(255, 250, 240, 0.86) !important;
 }
 
-html.theme-light [class*="from-[#050505]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="from-[#020811]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="from-[#061018]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="from-[#0e0c07]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="from-[#050505]"], [class*="from-[#020811]"], [class*="from-[#061018]"], [class*="from-[#0e0c07]"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   --tw-gradient-from: rgba(255, 250, 240, 0.96) var(--tw-gradient-from-position) !important;
 }
 
-html.theme-light [class*="via-[#050505]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="via-[#0b0a08]"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="via-[#050505]"], [class*="via-[#0b0a08]"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   --tw-gradient-via: rgba(247, 238, 222, 0.86) var(--tw-gradient-via-position) !important;
 }
 
@@ -984,8 +968,7 @@ html.theme-light [class*="to-[#050505]"]:not([class*="theme-"]):not(:where(.them
   --tw-gradient-to: rgba(239, 229, 213, 0.95) var(--tw-gradient-to-position) !important;
 }
 
-html.theme-light [class*="bg-black"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="bg-luxury-dark"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="bg-black"], [class*="bg-luxury-dark"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   background-color: rgba(255, 255, 255, 0.56) !important;
 }
 
@@ -1131,14 +1114,11 @@ html.theme-light .bg-red-600 .text-white {
   color: #ffffff !important;
 }
 
-html.theme-light [class*="text-cyan-100"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="text-cyan-200"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="text-luxury-gray"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="text-cyan-100"], [class*="text-cyan-200"], [class*="text-luxury-gray"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   color: rgba(31, 61, 71, 0.74) !important;
 }
 
-html.theme-light [class*="text-cyan-300"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="text-cyan-400"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="text-cyan-300"], [class*="text-cyan-400"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   /* #087f9f measured 4.40 and #07748f 4.02-4.41 on the cream surface (the
      header nav accent and the "Аудиоархив"/"Статьи" chips), so the accent owns
      a deeper teal that clears 4.5 on every surface it is painted on. */
@@ -1165,29 +1145,23 @@ html.theme-light [class*="text-blue-200"]:not([class*="theme-"]):not(:where(.the
    1.03-1.14 in the community panel, the ratings sync badge and the synced sync
    line. Elements that own a dark amber/emerald surface opt out with a `theme-`
    class, exactly like the dark islands. */
-html.theme-light [class*="text-amber-50"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="text-amber-100"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="text-amber-200"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="text-amber-50"], [class*="text-amber-100"], [class*="text-amber-200"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   color: #7a4d00 !important;
 }
 
-html.theme-light [class*="text-amber-300"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="text-amber-400"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="text-amber-300"], [class*="text-amber-400"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   color: #5f3d00 !important;
 }
 
-html.theme-light [class*="text-emerald-100"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="text-emerald-200"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="text-emerald-100"], [class*="text-emerald-200"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   color: #0f6b45 !important;
 }
 
-html.theme-light [class*="text-emerald-300"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="text-emerald-400"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="text-emerald-300"], [class*="text-emerald-400"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   color: #0b5637 !important;
 }
 
-html.theme-light [class*="border-cyan-400"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)),
-html.theme-light [class*="border-luxury-gold"]:not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)) {
+html.theme-light :is([class*="border-cyan-400"], [class*="border-luxury-gold"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   border-color: rgba(13, 120, 150, 0.18) !important;
 }
 

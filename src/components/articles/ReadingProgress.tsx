@@ -3,7 +3,8 @@ import { anchorScrollOffset } from '../../utils/smoothScroll';
 
 type ReadingProgressProps = {
   articleRef: RefObject<HTMLElement | null>;
-  onActiveSectionChange: (anchor: string | null) => void;
+  label?: string;
+  onActiveSectionChange?: (anchor: string | null) => void;
 };
 
 /**
@@ -12,14 +13,14 @@ type ReadingProgressProps = {
  * RAF-coalesced calculation for progress and active-section state. Post-article
  * community/footer content is excluded.
  */
-export default function ReadingProgress({ articleRef, onActiveSectionChange }: ReadingProgressProps) {
+export default function ReadingProgress({ articleRef, label = 'Прогресс чтения статьи', onActiveSectionChange }: ReadingProgressProps) {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     let frame = 0;
     const article = articleRef.current;
-    if (!article) { onActiveSectionChange(null); setProgress(0); return; }
-    const headings = article.querySelectorAll<HTMLElement>('.essay-body h2[id]');
+    if (!article) { onActiveSectionChange?.(null); setProgress(0); return; }
+    const headings = onActiveSectionChange ? article.querySelectorAll<HTMLElement>('.essay-body h2[id]') : [];
     let lastActive: string | null | undefined;
 
     const update = () => {
@@ -34,15 +35,17 @@ export default function ReadingProgress({ articleRef, onActiveSectionChange }: R
 
       setProgress((current) => (Math.abs(current - nextProgress) < 0.05 ? current : nextProgress));
 
-      const line = Math.max(viewportHeight * 0.34, headings[0] ? anchorScrollOffset(headings[0]) + 8 : 0);
-      let active: string | null = null;
-      for (const heading of headings) {
-        if (heading.getBoundingClientRect().top > line) break;
-        active = heading.id;
-      }
-      if (active !== lastActive) {
-        lastActive = active;
-        onActiveSectionChange(active);
+      if (onActiveSectionChange) {
+        const line = Math.max(viewportHeight * 0.34, headings[0] ? anchorScrollOffset(headings[0]) + 8 : 0);
+        let active: string | null = null;
+        for (const heading of headings) {
+          if (heading.getBoundingClientRect().top > line) break;
+          active = heading.id;
+        }
+        if (active !== lastActive) {
+          lastActive = active;
+          onActiveSectionChange(active);
+        }
       }
     };
 
@@ -73,7 +76,7 @@ export default function ReadingProgress({ articleRef, onActiveSectionChange }: R
     <div
       className="reading-progress fixed left-0 z-[70] h-[2px] w-full bg-cyan-950/60"
       role="progressbar"
-      aria-label="Прогресс чтения статьи"
+      aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={semanticProgress}

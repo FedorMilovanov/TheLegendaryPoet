@@ -215,7 +215,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
   });
 
-  test('native A/B/A fragment entries restore the second A position independently', async ({ page }) => {
+  test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {
     await openEssay(page, 'sergei-yesenin-1921-1925');
     const hashes = await page.locator('aside nav a[href^="#sec-"]').evaluateAll(
       anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
@@ -230,36 +230,64 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       await page.locator('aside nav a[href="' + hash + '"]').evaluate(anchor => anchor.click());
       await expect(page).toHaveURL(url => url.hash === hash);
       await expect.poll(() => page.evaluate(() => history.length)).toBe(historyBefore + 1);
+      // A real reader gesture releases pending anchor alignment.
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(650);
       await page.evaluate(nextTop => window.scrollTo({ top: nextTop, left: 0, behavior: 'auto' }), top);
       await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(top);
-      await page.waitForTimeout(80);
-      return page.evaluate(() => ({
+      await page.waitForTimeout(650);
+      const sample = await page.evaluate(() => ({
         routerKey: history.state?.key ?? 'default',
         historyState: history.state,
         scrollY: Math.round(window.scrollY),
       }));
+      expect(sample.scrollY).toBe(top);
+      return sample;
     };
 
     const a1 = await activate(hashA, 160);
     const b = await activate(hashB, 420);
     const a2 = await activate(hashA, 720);
-    expect(a1.routerKey).toBe(b.routerKey);
-    expect(b.routerKey).toBe(a2.routerKey);
+    expect(new Set([a1.scrollY, b.scrollY, a2.scrollY]).size).toBe(3);
+    expect(new Set([a1.routerKey, b.routerKey, a2.routerKey]).size).toBe(3);
+    const observations = { a1, b, a2, traversals: [] };
 
-    await page.evaluate(() => history.back());
-    await expect(page).toHaveURL(url => url.hash === hashB);
-    await page.evaluate(() => history.back());
-    await expect(page).toHaveURL(url => url.hash === hashA);
-    await page.evaluate(() => history.forward());
-    await expect(page).toHaveURL(url => url.hash === hashB);
-    await page.evaluate(() => history.forward());
-    await expect(page).toHaveURL(url => url.hash === hashA);
+    const traverse = async (direction, hash, saved, label) => {
+      await page.evaluate(dir => history[dir](), direction);
+      await expect(page).toHaveURL(url => url.hash === hash);
+      try {
+        await expect.poll(async () => {
+          const first = await page.evaluate(() => Math.round(window.scrollY));
+          await page.waitForTimeout(100);
+          const second = await page.evaluate(() => Math.round(window.scrollY));
+          return first === second ? second : null;
+        }, {
+          timeout: 5_000,
+          message: label + ' must restore its own scroll position',
+        }).toBe(saved.scrollY);
+        await page.waitForTimeout(600);
+      } finally {
+        const restored = await page.evaluate(() => ({
+          routerKey: history.state?.key ?? 'default',
+          historyState: history.state,
+          scrollY: Math.round(window.scrollY),
+        }));
+        observations.traversals.push({ label, expected: saved.scrollY, ...restored });
+      }
+      expect(observations.traversals.at(-1).scrollY, label + ' must remain settled').toBe(saved.scrollY);
+    };
 
-    // A2 must return to the position saved on A2, not the earlier A1 position.
-    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY)), {
-      timeout: 5_000,
-      message: 'the second native A entry must restore its own scroll position',
-    }).toBe(a2.scrollY);
+    try {
+      await traverse('back', hashB, b, 'Back to B');
+      await traverse('back', hashA, a1, 'Back to A1');
+      await traverse('forward', hashB, b, 'Forward to B');
+      await traverse('forward', hashA, a2, 'Forward to A2');
+    } finally {
+      await testInfo.attach('native-fragment-history.json', {
+        body: JSON.stringify(observations, null, 2),
+        contentType: 'application/json',
+      });
+    }
   });
 
   test('first native citation activation transfers focus to the revealed source', async ({ page }) => {
