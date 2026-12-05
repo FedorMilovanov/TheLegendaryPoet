@@ -127,6 +127,8 @@ Repository rules never override tool limits. Only explicitly approved saved fram
 A skipped/no-selection result is not proof of rejection. Keep draft media storage
 separate from the music release workflow.
 
+For requests explicitly using Suno Visuals, also read `suno/ADVANCED_WORKFLOW.md` §9. Treat Visual credits as a separate balance from Song credits and price the exact request with `dry_run` before generation. A request for pricing or audit alone does not authorize an image/video generation. Suno Visuals is an optional route, not an automatic replacement for Arena Battle or the established external-video workflow.
+
 ## Universal cover art and visual design
 
 For cover art, thumbnails, posters and other standalone artwork, read `suno/covers/AGENT.md`, then relevant cases or research only as needed. Suno is optional; a sufficient direct brief is enough, and non-musical work must not be routed through music research. Distinguish cover artwork from clip continuity. Do not generate on a research or prompt-only request. Multiple independent concepts require separate complete briefs and single-image tasks, never a collage; actual tool limits apply. Only owner-selected artwork enters the release workflow.
