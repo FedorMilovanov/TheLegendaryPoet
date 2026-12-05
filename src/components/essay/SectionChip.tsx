@@ -15,11 +15,11 @@ export function revealTocRow(panel: HTMLElement) {
   else if (active.bottom > box.bottom) panel.scrollTop += active.bottom - box.bottom;
 }
 
-export function TocLinks({ toc, current, desktop, close }: TocProps & { desktop?: boolean; close?: () => void }) {
+export function TocLinks({ toc, current, desktop }: TocProps & { desktop?: boolean }) {
   const go = (event: MouseEvent<HTMLAnchorElement>, anchor: string) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     window.dispatchEvent(new Event('tlp-anchor-navigation'));
-    close?.();
+    event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover?.();
     if (window.location.hash === '#' + encodeURIComponent(anchor)) {
       event.preventDefault();
       document.getElementById(anchor)?.focus({ preventScroll: true });
@@ -33,9 +33,7 @@ export function TocLinks({ toc, current, desktop, close }: TocProps & { desktop?
         return (
           <li key={s.anchor}>
             <a href={`#${encodeURIComponent(s.anchor)}`} onClick={event => go(event, s.anchor)} aria-current={active ? 'location' : undefined}
-              className={`${readerFocusRing} ${desktop
-                ? `flex min-h-9 items-start gap-2.5 rounded-lg border-l-2 px-2 py-2 text-sm leading-snug hover:bg-white/[0.03] ${active ? 'theme-control-selected bg-[var(--tlp-surface-elevated)] font-semibold' : 'border-transparent theme-functional-muted'}`
-                : 'section-chip-row flex min-h-11 items-baseline text-left'}`}>
+              className={`section-chip-row flex border-l-2 border-transparent text-left leading-snug hover:bg-white/[0.03] ${readerFocusRing} ${desktop ? 'min-h-9 items-start' : 'min-h-11 items-baseline'} ${active ? 'theme-control-selected' : 'theme-functional-muted'}`}>
               <span className="shrink-0 font-serif text-xs tabular-nums theme-functional-muted">{String(s.number).padStart(2, '0')}</span>
               <span>{s.heading}</span>
             </a>
@@ -65,6 +63,7 @@ export default function SectionChip({ toc, current }: TocProps) {
   if (toc.length === 0) return null;
 
   const number = current && String(current.number).padStart(2, '0');
+  const label = 'Оглавление · ' + toc.length;
   const revealCurrentSection = () => {
     window.requestAnimationFrame(() => {
       const panel = popRef.current;
@@ -89,11 +88,12 @@ export default function SectionChip({ toc, current }: TocProps) {
 
       <div ref={popRef} id="essay-toc-popover" popover="auto" className="section-chip-pop flex-col">
         <button type="button" popoverTarget="essay-toc-popover" popoverTargetAction="hide"
+          aria-label={label + ' — Закрыть'}
           className={`mb-2 flex min-h-11 shrink-0 items-center justify-between text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action ${readerFocusRing}`}>
-          Оглавление · {toc.length}<span className="sr-only"> — Закрыть</span><span aria-hidden="true" className="text-xl leading-none">×</span>
+          {label}<span aria-hidden="true" className="text-xl leading-none">×</span>
         </button>
         <nav aria-label="Разделы статьи" className="overflow-y-auto overscroll-contain">
-          <TocLinks toc={toc} current={current} close={() => popRef.current?.hidePopover?.()} />
+          <TocLinks toc={toc} current={current} />
         </nav>
       </div>
     </div>

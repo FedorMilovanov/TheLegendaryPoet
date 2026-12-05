@@ -3,7 +3,7 @@ import { anchorScrollOffset } from '../../utils/smoothScroll';
 
 type ReadingProgressProps = {
   articleRef: RefObject<HTMLElement | null>;
-  onActiveSectionChange?: (anchor: string | null) => void;
+  onActiveSectionChange: (anchor: string | null) => void;
 };
 
 /**
@@ -18,44 +18,30 @@ export default function ReadingProgress({ articleRef, onActiveSectionChange }: R
   useEffect(() => {
     let frame = 0;
     const article = articleRef.current;
-    const headings = article?.querySelectorAll<HTMLElement>('.essay-body h2[id]');
+    if (!article) { onActiveSectionChange(null); setProgress(0); return; }
+    const headings = article.querySelectorAll<HTMLElement>('.essay-body h2[id]');
     let lastActive: string | null | undefined;
 
     const update = () => {
       frame = 0;
-      if (!article) {
-        setProgress(0);
-        if (lastActive !== null) {
-          lastActive = null;
-          onActiveSectionChange?.(null);
-        }
-        return;
-      }
-
       const rect = article.getBoundingClientRect();
-      const scrollTop = window.scrollY;
       const viewportHeight = window.innerHeight;
-      const articleTop = scrollTop + rect.top;
-      const articleBottom = scrollTop + rect.bottom;
-      const articleEndScroll = Math.max(articleTop, articleBottom - viewportHeight);
-      const span = articleEndScroll - articleTop;
+      const span = rect.height - viewportHeight;
       const nextProgress = span > 0
-        ? Math.min(100, Math.max(0, ((scrollTop - articleTop) / span) * 100))
-        : scrollTop >= articleTop ? 100 : 0;
+        ? Math.min(100, Math.max(0, -rect.top / span * 100))
+        : rect.top <= 0 ? 100 : 0;
 
       setProgress((current) => (Math.abs(current - nextProgress) < 0.05 ? current : nextProgress));
 
-      if (onActiveSectionChange) {
-        const line = Math.max(viewportHeight * 0.34, headings?.[0] ? anchorScrollOffset(headings[0]) + 8 : 0);
-        let active: string | null = null;
-        for (const heading of headings ?? []) {
-          if (heading.getBoundingClientRect().top > line) break;
-          active = heading.id;
-        }
-        if (active !== lastActive) {
-          lastActive = active;
-          onActiveSectionChange(active);
-        }
+      const line = Math.max(viewportHeight * 0.34, headings[0] ? anchorScrollOffset(headings[0]) + 8 : 0);
+      let active: string | null = null;
+      for (const heading of headings) {
+        if (heading.getBoundingClientRect().top > line) break;
+        active = heading.id;
+      }
+      if (active !== lastActive) {
+        lastActive = active;
+        onActiveSectionChange(active);
       }
     };
 
@@ -63,11 +49,11 @@ export default function ReadingProgress({ articleRef, onActiveSectionChange }: R
       if (!frame) frame = window.requestAnimationFrame(update);
     };
 
-    const resizeObserver = article && typeof ResizeObserver !== 'undefined'
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(scheduleUpdate)
       : null;
 
-    if (article) resizeObserver?.observe(article);
+    resizeObserver?.observe(article);
     scheduleUpdate();
     window.addEventListener('scroll', scheduleUpdate, { passive: true });
     window.addEventListener('resize', scheduleUpdate, { passive: true });

@@ -88,17 +88,11 @@ export default function EssayPage() {
     };
   }, [currentSection]);
   const routePath = `/essays/${slug ?? ''}`;
-  const breadcrumbs: SeoBreadcrumb[] = essay
-    ? [
-        { name: 'Главная', path: '/' },
-        { name: 'Статьи', path: '/articles' },
-        { name: essay.title, path: routePath },
-      ]
-    : [
-        { name: 'Главная', path: '/' },
-        { name: 'Статьи', path: '/articles' },
-        { name: 'Материал не найден', path: routePath },
-      ];
+  const breadcrumbs: SeoBreadcrumb[] = [
+    { name: 'Главная', path: '/' },
+    { name: 'Статьи', path: '/articles' },
+    { name: essay?.title ?? 'Материал не найден', path: routePath },
+  ];
 
   useSeo({
     title: essay ? `${essay.title} — THE LEGENDARY POET` : 'Статья не найдена — THE LEGENDARY POET',
