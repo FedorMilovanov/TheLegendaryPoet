@@ -64,6 +64,7 @@ export default function SectionChip({ toc, current }: TocProps) {
 
   if (toc.length === 0) return null;
 
+  const number = current && String(current.number).padStart(2, '0');
   const revealCurrentSection = () => {
     window.requestAnimationFrame(() => {
       const panel = popRef.current;
@@ -79,9 +80,9 @@ export default function SectionChip({ toc, current }: TocProps) {
         aria-controls="essay-toc-popover"
         onClick={revealCurrentSection}
         className="section-chip-btn flex min-h-11 w-full items-center"
-        aria-label="Оглавление статьи"
+        aria-label={current ? `${number} ${current.heading} — Оглавление статьи` : 'Оглавление статьи'}
       >
-        {current && <span className="section-chip-num shrink-0">{String(current.number).padStart(2, '0')}</span>}
+        {number && <span className="section-chip-num shrink-0">{number}</span>}
         <span className="flex-1 truncate text-left">{current?.heading ?? 'Оглавление'}</span>
         <ChevronDown size={13} className="shrink-0 opacity-60" />
       </button>

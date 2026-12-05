@@ -537,6 +537,12 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
     const g = await witness();
     return g.hit && g.top >= g.headerBottom - 1 && g.bottom < g.viewport;
   }).toBe(true);
+  const chapterName = await button.evaluate(node => {
+    const number = node.querySelector('.section-chip-num')?.textContent;
+    const heading = node.querySelector('.truncate')?.textContent;
+    return `${number} ${heading} — Оглавление статьи`;
+  });
+  await expect(button).toHaveAccessibleName(chapterName);
   // A short chapter title must not shrink or misalign the disclosure.
   await expect.poll(() => button.evaluate(node => {
     const box = node.getBoundingClientRect(), owner = node.parentElement.getBoundingClientRect();
