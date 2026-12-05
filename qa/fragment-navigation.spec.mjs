@@ -169,3 +169,138 @@ test('share selection rejects private or stale ranges and preserves later reader
   expect(await page.evaluate(() => document.getSelection().toString())).toBe(selected);
   await expect(chip).toHaveText('Ссылка на строку');
 });
+
+
+test.describe('Reader release witnesses W223/W226/W262', () => {
+  test('cold deep link to collapsed source 13 clears the mobile chapter chip', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openEssay(page, 'brik-case', '#source-brik-variants');
+    const source = page.locator('#source-brik-variants');
+    await expect(source).toBeAttached();
+    await expect(source).toBeVisible();
+
+    // Wait for SourceLibrary expansion, both scroll owners, sticky transitions,
+    // and the bounded post-layout alignment to finish before measuring paint.
+    await page.waitForTimeout(1_400);
+    const geometry = await page.evaluate(() => {
+      const source = document.getElementById('source-brik-variants');
+      const chip = document.querySelector('.section-chip-btn');
+      const header = document.querySelector('.site-header');
+      if (!source || !chip || !header) return null;
+      const sourceRect = source.getBoundingClientRect();
+      const chipRect = chip.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      return {
+        sourceNumber: source.querySelector('span')?.textContent?.trim(),
+        sourceTop: sourceRect.top,
+        sourceBottom: sourceRect.bottom,
+        chipTop: chipRect.top,
+        chipBottom: chipRect.bottom,
+        headerBottom: headerRect.bottom,
+        hash: location.hash,
+        viewportHeight: innerHeight,
+      };
+    });
+    expect(geometry).not.toBeNull();
+    expect(geometry.sourceNumber).toBe('13');
+    expect(geometry.hash).toBe('#source-brik-variants');
+    expect(geometry.headerBottom).toBeLessThan(geometry.chipTop);
+    expect(geometry.chipBottom).toBeLessThanOrEqual(geometry.sourceTop - 8);
+    expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
+    expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
+  });
+
+  test('native A/B/A fragment entries restore the second A position independently', async ({ page }) => {
+    await openEssay(page, 'sergei-yesenin-1921-1925');
+    const hashes = await page.locator('aside nav a[href^="#sec-"]').evaluateAll(
+      anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
+    );
+    expect(hashes).toHaveLength(2);
+    const [hashA, hashB] = hashes;
+    expect(hashA).toMatch(/^#sec-/);
+    expect(hashB).toMatch(/^#sec-/);
+
+    const activate = async (hash, top) => {
+      const historyBefore = await page.evaluate(() => history.length);
+      await page.locator('aside nav a[href="' + hash + '"]').evaluate(anchor => anchor.click());
+      await expect(page).toHaveURL(url => url.hash === hash);
+      await expect.poll(() => page.evaluate(() => history.length)).toBe(historyBefore + 1);
+      await page.evaluate(nextTop => window.scrollTo({ top: nextTop, left: 0, behavior: 'auto' }), top);
+      await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(top);
+      await page.waitForTimeout(80);
+      return page.evaluate(() => ({
+        routerKey: history.state?.key ?? 'default',
+        historyState: history.state,
+        scrollY: Math.round(window.scrollY),
+      }));
+    };
+
+    const a1 = await activate(hashA, 160);
+    const b = await activate(hashB, 420);
+    const a2 = await activate(hashA, 720);
+    expect(a1.routerKey).toBe(a2.routerKey);
+
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(url => url.hash === hashB);
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(url => url.hash === hashA);
+    await page.evaluate(() => history.forward());
+    await expect(page).toHaveURL(url => url.hash === hashB);
+    await page.evaluate(() => history.forward());
+    await expect(page).toHaveURL(url => url.hash === hashA);
+
+    // A2 must return to the position saved on A2, not the earlier A1 position.
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY)), {
+      timeout: 5_000,
+      message: 'the second native A entry must restore its own scroll position',
+    }).toBe(a2.scrollY);
+  });
+
+  test('first native citation activation transfers focus to the revealed source', async ({ page }) => {
+    await openEssay(page, 'brik-case');
+    const discovered = page.locator('.essay-body a[href^="#source-"]').first();
+    await expect(discovered).toBeVisible();
+    const href = await discovered.getAttribute('href');
+    expect(href).toMatch(/^#source-/);
+    const sourceId = decodeURIComponent(href.slice(1));
+    const citation = page.locator('.essay-body a[href="' + href + '"]').first();
+
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(url => decodeURIComponent(url.hash) === sourceId);
+    const source = page.locator('[id="' + sourceId + '"]');
+    await expect(source).toBeVisible();
+    await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
+    await expect(source).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('repeated same-hash citation activation transfers focus to the re-revealed source', async ({ page }) => {
+    await openEssay(page, 'brik-case');
+    const discovered = page.locator('.essay-body a[href^="#source-"]').first();
+    await expect(discovered).toBeVisible();
+    const href = await discovered.getAttribute('href');
+    expect(href).toMatch(/^#source-/);
+    const sourceId = decodeURIComponent(href.slice(1));
+    const source = page.locator('[id="' + sourceId + '"]');
+    const citation = page.locator('.essay-body a[href="' + href + '"]').first();
+
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+    await expect(source).toBeVisible();
+    const historyBefore = await page.evaluate(() => history.length);
+
+    await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+    await expect(source).toBeHidden();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(source).toBeVisible();
+    expect(decodeURIComponent(new URL(page.url()).hash)).toBe(href);
+    expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+    await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
+    await expect(source).toHaveAttribute('tabindex', '-1');
+  });
+});
