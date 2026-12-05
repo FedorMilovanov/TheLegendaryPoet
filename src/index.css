@@ -601,8 +601,7 @@ html.chrome-hidden {
   transform: translateX(-50%);
   width: min(88vw, 340px);
   max-height: max(1px, calc(100dvh - var(--essay-toc-top) - 4.25rem - env(safe-area-inset-bottom)));
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   margin: 0;
   padding: 1rem 1.1rem;
   border-radius: 1.25rem;
@@ -613,6 +612,7 @@ html.chrome-hidden {
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
   color: rgba(233, 240, 255, 0.72);
 }
+.section-chip-pop:popover-open { display: flex; }
 .section-chip-pop::backdrop { background: rgba(3, 4, 6, 0.45); backdrop-filter: blur(2px); }
 .section-chip-row {
   gap: 0.6rem;

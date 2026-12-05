@@ -436,7 +436,7 @@ test('essay TOC keeps a measured desktop gutter without narrowing the reading co
     expect(geometry.actualGap).toBeGreaterThanOrEqual(width >= 1280 ? 80 : 64);
     expect(geometry.articleWidth).toBeGreaterThanOrEqual(660);
     expect(geometry.articleTextWidth).toBeGreaterThanOrEqual(420);
-    expect(geometry.tocWidth).toBeGreaterThanOrEqual(200);
+    expect(geometry.tocWidth).toBeGreaterThanOrEqual(width >= 1280 ? 224 : 200);
     expect(geometry.tocRight).toBeLessThan(geometry.articleLeft);
     expect(geometry.articleRight).toBeLessThanOrEqual(geometry.gridRight + 1);
     expect(geometry.horizontalOverflow).toBeLessThanOrEqual(2);
@@ -499,13 +499,16 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
   await expect(panel).toBeVisible();
   await expect(panel.locator('nav[aria-label="Разделы статьи"] [aria-current="location"]')).toHaveCount(1);
   await expect.poll(() => panel.evaluate(node => {
-    const active = node.querySelector('[aria-current="location"]');
-    if (!active) return false;
-    const box = node.getBoundingClientRect(), row = active.getBoundingClientRect();
-    return row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+    const nav = node.querySelector('nav'), active = nav?.querySelector('[aria-current="location"]');
+    const heading = node.firstElementChild;
+    if (!nav || !active || !heading) return false;
+    const box = nav.getBoundingClientRect(), row = active.getBoundingClientRect();
+    const title = heading.getBoundingClientRect(), surface = node.getBoundingClientRect();
+    return row.top >= box.top - 1 && row.bottom <= box.bottom + 1
+      && title.top >= surface.top && title.bottom <= box.top;
   })).toBe(true);
   expect(await page.evaluate(() => scrollY)).toBe(pageYBeforeOpen);
-  expect(await panel.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  expect(await panel.locator('nav').evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-popover-open.png'), fullPage:false});
 
   await page.keyboard.press('Escape');

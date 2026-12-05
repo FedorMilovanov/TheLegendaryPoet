@@ -67,7 +67,7 @@ export default function SectionChip({ toc, current }: TocProps) {
   const revealCurrentSection = () => {
     window.requestAnimationFrame(() => {
       const panel = popRef.current;
-      if (panel?.matches(':popover-open')) revealTocRow(panel);
+      if (panel?.matches(':popover-open')) revealTocRow(panel.querySelector('nav')!);
     });
   };
 
@@ -92,9 +92,9 @@ export default function SectionChip({ toc, current }: TocProps) {
         <ChevronDown size={13} className="shrink-0 opacity-60" />
       </button>
 
-      <div ref={popRef} id="essay-toc-popover" popover="auto" className="section-chip-pop">
+      <div ref={popRef} id="essay-toc-popover" popover="auto" className="section-chip-pop flex-col">
         <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action">Оглавление</div>
-        <nav aria-label="Разделы статьи">
+        <nav aria-label="Разделы статьи" className="overflow-y-auto overscroll-contain">
           <TocLinks toc={toc} current={current} close={() => popRef.current?.hidePopover?.()} />
         </nav>
       </div>
