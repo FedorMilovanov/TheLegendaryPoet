@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
 import { anchorScrollOffset, decodeHash, isSmoothScrollPaused } from '../utils/smoothScroll';
@@ -19,9 +19,8 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   const navigationType = useNavigationType();
   // Native fragment entries may share React Router's fallback "default" key.
-  const [fragmentRevision, setFragmentRevision] = useState(0);
-  void fragmentRevision;
   const nativeAnchorClickRef = useRef(false);
+  const syntheticPopstateRef = useRef(false);
   const popstateKeyRef = useRef<string | null>(null);
   const historyIndexRef = useRef(typeof window.history.state?.idx === 'number' ? window.history.state.idx : 0);
   const stateKey = typeof window.history.state?.key === 'string' ? window.history.state.key : location.key;
@@ -80,31 +79,41 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       activeEntryKeyRef.current = key;
       return key;
     };
+    const syncRouter = () => {
+      // The anchor already pushed a native entry; notify BrowserRouter of its new key and hash.
+      syntheticPopstateRef.current = true;
+      window.dispatchEvent(new Event('popstate'));
+    };
     const onPopState = () => {
+      if (syntheticPopstateRef.current) {
+        syntheticPopstateRef.current = false;
+        return;
+      }
       const state = window.history.state && typeof window.history.state === 'object'
         ? window.history.state as Record<string, unknown> : {};
       const key = typeof state.key === 'string' ? state.key : null;
       const fromNativeClick = nativeAnchorClickRef.current;
       if (typeof state.idx === 'number') historyIndexRef.current = state.idx;
       if (fromNativeClick && window.location.hash !== activeHash &&
-          (!key || key === activeEntryKeyRef.current)) popstateKeyRef.current = assignEntryKey(state);
-      else {
+          (!key || key === activeEntryKeyRef.current)) {
+        popstateKeyRef.current = assignEntryKey(state);
+        syncRouter();
+      } else {
         popstateKeyRef.current = window.location.hash !== activeHash ? key ?? 'default' : null;
         if (key) activeEntryKeyRef.current = key;
       }
       nativeAnchorClickRef.current = false;
       if (!fromNativeClick) positionsRef.current.set(entry, lastY);
       unrestoredEntryRef.current = entry;
-      setFragmentRevision(value => value + 1);
     };
     const onHashChange = () => {
       const state = window.history.state && typeof window.history.state === 'object'
         ? window.history.state as Record<string, unknown> : {};
       const key = typeof state.key === 'string' ? state.key : null;
       const popped = popstateKeyRef.current;
+      const wasPop = popped !== null && (!key || key === popped);
       const wasNativeClick = nativeAnchorClickRef.current;
-      const nextKey = popped !== null && (!key || key === popped)
-        ? popped : key && key !== activeEntryKeyRef.current ? key : assignEntryKey(state);
+      const nextKey = wasPop ? popped : key && key !== activeEntryKeyRef.current ? key : assignEntryKey(state);
       if (typeof state.idx === 'number' && key === nextKey) historyIndexRef.current = state.idx;
       activeEntryKeyRef.current = nextKey;
       nativeAnchorClickRef.current = false;
@@ -113,7 +122,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
         positionsRef.current.set(entry, lastY);
         unrestoredEntryRef.current = entry;
       }
-      setFragmentRevision(value => value + 1);
+      if (!wasPop) syncRouter();
     };
     window.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('click', rememberClick, { capture: true });
