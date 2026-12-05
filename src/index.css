@@ -616,13 +616,16 @@ html.chrome-hidden {
 .section-chip-pop:popover-open { display: flex; }
 .section-chip-pop::backdrop { background: rgba(3, 4, 6, 0.45); backdrop-filter: blur(2px); }
 .section-chip-row {
+  color: var(--tlp-text-muted);
   gap: 0.6rem;
   padding: 0.42rem 0.5rem;
   font-size: 0.875rem;
   border-radius: 0.5rem;
 }
+.reader-sticky-panel .section-chip-row { min-height: 2.25rem; }
 .section-chip-row[aria-current] {
   color: var(--tlp-control-selected);
+  border-left-color: var(--tlp-control-selected);
   background: var(--tlp-surface-elevated);
   font-weight: 600;
 }

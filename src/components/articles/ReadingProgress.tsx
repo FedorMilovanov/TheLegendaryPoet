@@ -26,7 +26,8 @@ export default function ReadingProgress({ articleRef, onActiveSectionChange }: R
       frame = 0;
       const rect = article.getBoundingClientRect();
       const viewportHeight = window.innerHeight;
-      const span = rect.height - viewportHeight;
+      const articleBottom = rect.bottom;
+      const span = articleBottom - viewportHeight - rect.top;
       const nextProgress = span > 0
         ? Math.min(100, Math.max(0, -rect.top / span * 100))
         : rect.top <= 0 ? 100 : 0;

@@ -33,7 +33,7 @@ export function TocLinks({ toc, current, desktop }: TocProps & { desktop?: boole
         return (
           <li key={s.anchor}>
             <a href={`#${encodeURIComponent(s.anchor)}`} onClick={event => go(event, s.anchor)} aria-current={active ? 'location' : undefined}
-              className={`section-chip-row flex border-l-2 border-transparent text-left leading-snug hover:bg-white/[0.03] ${readerFocusRing} ${desktop ? 'min-h-9 items-start' : 'min-h-11 items-baseline'} ${active ? 'theme-control-selected' : 'theme-functional-muted'}`}>
+              className={`section-chip-row flex min-h-11 items-baseline border-l-2 border-transparent text-left leading-snug hover:bg-white/[0.03] ${readerFocusRing}`}>
               <span className="shrink-0 font-serif text-xs tabular-nums theme-functional-muted">{String(s.number).padStart(2, '0')}</span>
               <span>{s.heading}</span>
             </a>
