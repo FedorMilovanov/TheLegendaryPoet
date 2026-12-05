@@ -537,6 +537,16 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
     const g = await witness();
     return g.hit && g.top >= g.headerBottom - 1 && g.bottom < g.viewport;
   }).toBe(true);
+  // A short chapter title must not shrink or misalign the disclosure.
+  await expect.poll(() => button.evaluate(node => {
+    const box = node.getBoundingClientRect(), owner = node.parentElement.getBoundingClientRect();
+    const number = node.querySelector('.section-chip-num');
+    return Math.abs(box.width - owner.width) <= 1
+      && Math.abs(box.left - owner.left) <= 1
+      && box.height >= 44 && node.scrollWidth <= node.clientWidth + 1
+      && parseFloat(getComputedStyle(node).fontSize) >= 12
+      && !!number && parseFloat(getComputedStyle(number).fontSize) >= 12;
+  })).toBe(true);
   const name = testInfo.project.name + '-essay-toc-mobile';
   await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-chrome-shown.png'), fullPage:false});
   const pageYBeforeOpen = await page.evaluate(() => scrollY);

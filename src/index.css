@@ -583,14 +583,14 @@ html.chrome-hidden {
   border: 1px solid rgba(212, 175, 55, 0.22);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
   color: rgba(240, 244, 255, 0.85);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 .section-chip-num {
   font-family: ui-monospace, monospace;
-  font-size: 0.62rem;
-  color: rgba(212, 175, 55, 0.75);
+  font-size: 0.75rem;
+  color: var(--tlp-text-muted);
   font-variant-numeric: tabular-nums;
 }
 .section-chip-pop {

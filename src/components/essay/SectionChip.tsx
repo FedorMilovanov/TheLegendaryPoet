@@ -78,11 +78,11 @@ export default function SectionChip({ toc, current }: TocProps) {
         popoverTarget="essay-toc-popover"
         aria-controls="essay-toc-popover"
         onClick={revealCurrentSection}
-        className="section-chip-btn flex min-h-11 max-w-full items-center"
+        className="section-chip-btn flex min-h-11 w-full items-center"
         aria-label="Оглавление статьи"
       >
-        {current && <span className="section-chip-num theme-functional-muted">{String(current.number).padStart(2, '0')}</span>}
-        <span className="truncate">{current?.heading ?? 'Оглавление'}</span>
+        {current && <span className="section-chip-num shrink-0">{String(current.number).padStart(2, '0')}</span>}
+        <span className="flex-1 truncate text-left">{current?.heading ?? 'Оглавление'}</span>
         <ChevronDown size={13} className="shrink-0 opacity-60" />
       </button>
 
