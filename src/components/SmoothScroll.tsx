@@ -24,7 +24,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
   const popstateKeyRef = useRef<string | null>(null);
   const historyIndexRef = useRef(typeof window.history.state?.idx === 'number' ? window.history.state.idx : 0);
   const stateKey = typeof window.history.state?.key === 'string' ? window.history.state.key : location.key;
-  const activeHash = window.location.hash;
+  const activeHash = location.hash;
   const activeEntryKeyRef = useRef(stateKey);
   const entry = JSON.stringify([stateKey, location.pathname, location.search, activeHash]);
   const positionsRef = useRef(new Map<string, number>());
@@ -65,16 +65,16 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
           !(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
-      if (!link || link.hash === window.location.hash) return;
+      if (!link || link.hash === (window.location?.hash ?? activeHash)) return;
       nativeAnchorClickRef.current = true;
       popstateKeyRef.current = null;
       positionsRef.current.set(entry, lastY);
       unrestoredEntryRef.current = entry;
     };
     const assignEntryKey = (state: Record<string, unknown>) => {
-      const key = window.crypto.randomUUID();
+      const key = window.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
       const idx = historyIndexRef.current + 1;
-      window.history.replaceState({ ...state, key, idx }, '', window.location.href);
+      window.history.replaceState({ ...state, key, idx }, '', window.location?.href);
       historyIndexRef.current = idx;
       activeEntryKeyRef.current = key;
       return key;
@@ -94,7 +94,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       const key = typeof state.key === 'string' ? state.key : null;
       const fromNativeClick = nativeAnchorClickRef.current;
       if (typeof state.idx === 'number') historyIndexRef.current = state.idx;
-      if (fromNativeClick && window.location.hash !== activeHash &&
+      if (fromNativeClick && (window.location?.hash ?? activeHash) !== activeHash &&
           (!key || key === activeEntryKeyRef.current)) {
         popstateKeyRef.current = assignEntryKey(state);
         syncRouter();
