@@ -24,7 +24,7 @@ test.describe('native fragment navigation and stable geometry', () => {
     if ((page.viewportSize()?.width ?? 1280) < 1024) {
       await page.evaluate(() => window.scrollTo(0, 2400));
       await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
-      await page.locator('.section-chip button[popovertarget]').click();
+      await page.locator('.section-chip-btn').click();
       await expect(page.locator('#essay-toc-popover')).toBeVisible();
       const row = page.locator('#essay-toc-popover').getByRole('link').nth(2);
       await expect(row).toHaveAttribute('href', hash);

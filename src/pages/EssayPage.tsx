@@ -25,14 +25,12 @@ const railLinkStyle = `theme-soft-surface mt-4 flex min-h-11 items-center rounde
 
 function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: string }) {
   const essayCatalog = use(getOptionalBrowserEssayCatalog(visitKey));
-  const seriesEntries = essayCatalog
-    .filter((entry) => entry.series?.id === essay.series?.id)
-    .sort((a, b) => (a.series?.part ?? 0) - (b.series?.part ?? 0));
-
+  const seriesEntries = essayCatalog.filter((entry) => entry.series?.id === essay.series?.id);
   if (seriesEntries.length <= 1) return null;
 
-  const previous = seriesEntries.find((entry) => entry.series?.part === (essay.series?.part ?? 0) - 1);
-  const next = seriesEntries.find((entry) => entry.series?.part === (essay.series?.part ?? 0) + 1);
+  const part = essay.series?.part ?? 0;
+  const previous = seriesEntries.find((entry) => entry.series?.part === part - 1);
+  const next = seriesEntries.find((entry) => entry.series?.part === part + 1);
 
   return (
     <nav aria-label="Навигация по серии" className="mt-14 rounded-[2rem] border border-luxury-gold/10 bg-[#0a0a0a]/60 p-6 md:p-8">
