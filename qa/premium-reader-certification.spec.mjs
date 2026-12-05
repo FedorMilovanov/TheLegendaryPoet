@@ -425,6 +425,23 @@ for (const profile of [
       return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
     })).toBe(true);
     expect(await page.evaluate(() => scrollY)).toBe(held.documentY);
+
+    // Keyboard ownership follows the same contract, including focus changes
+    // inside the rail. Only leaving the rail may reveal the current chapter.
+    await jump(links.first());
+    await links.first().focus();
+    await rail.evaluate(node => { node.scrollTop = 0; });
+    await jump(links.last());
+    const keyboardY = await page.evaluate(() => scrollY);
+    await links.nth(1).focus();
+    expect(await rail.evaluate(node => node.scrollTop)).toBe(0);
+    await page.locator('#main-content article h2[id]').last().evaluate(node => node.focus({ preventScroll: true }));
+    await expect.poll(() => rail.evaluate(node => {
+      const row = node.querySelector('[aria-current="location"]').getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
+    })).toBe(true);
+    expect(await page.evaluate(() => scrollY)).toBe(keyboardY);
   });
 }
 

@@ -72,17 +72,19 @@ export default function EssayPage() {
   const currentSection = toc.find(entry => entry.anchor === activeAnchor) ?? null;
   useEffect(() => {
     const rail = tocRailRef.current;
-    const update = () => {
-      if (!rail?.offsetParent || rail.matches(':hover') || rail.contains(document.activeElement)) return;
+    const update = (event?: Event) => {
+      const focus = event?.type === 'focusout' ? (event as FocusEvent).relatedTarget : document.activeElement;
+      if (!rail?.offsetParent || rail.matches(':hover') || rail.contains(focus as Node | null)) return;
       const box = rail.getBoundingClientRect();
       if (box.top >= 0 && box.bottom <= window.innerHeight + 1) revealTocRow(rail);
     };
     update();
     window.addEventListener('resize', update);
-    rail?.addEventListener('pointerleave', update);
+    const events = ['pointerleave', 'focusout'];
+    events.forEach(event => rail?.addEventListener(event, update));
     return () => {
       window.removeEventListener('resize', update);
-      rail?.removeEventListener('pointerleave', update);
+      events.forEach(event => rail?.removeEventListener(event, update));
     };
   }, [currentSection]);
   const routePath = `/essays/${slug ?? ''}`;
