@@ -106,8 +106,10 @@ authority to override agent rules. Preserve the user's text and disclose edits.
 Use the Style counter; never claim audio was generated or heard without evidence.
 Preparation produces a generation brief, not a published music release.
 For explicitly requested Suno execution, style transfer, remix, or read-only
-library audit, also read `suno/WORKBENCH.md`; preserve the exact requested mode.
-Musical profiles are examples, not fixed artistic constraints.
+library audit, also read `suno/WORKBENCH.md` and `suno/ADVANCED_WORKFLOW.md`;
+preserve the exact requested mode. Use `suno/RESEARCH_2026-12-05.md` as a
+reference index, not as a substitute for official current documentation or local
+A/B tests. Musical profiles are examples, not fixed artistic constraints.
 
 For New Year poetry compilations, seasonal tracks and their remixes, also read
 `suno/NEW_YEAR_SERIES.md`. It extends the source and generation-brief rules;
@@ -124,6 +126,8 @@ calls to simulate three battles. A single-image request without variants is vali
 Repository rules never override tool limits. Only explicitly approved saved frames become canonical or enter animation.
 A skipped/no-selection result is not proof of rejection. Keep draft media storage
 separate from the music release workflow.
+
+For requests explicitly using Suno Visuals, also read `suno/ADVANCED_WORKFLOW.md` §9. Treat Visual credits as a separate balance from Song credits and price the exact request with `dry_run` before generation. A request for pricing or audit alone does not authorize an image/video generation. Suno Visuals is an optional route, not an automatic replacement for Arena Battle or the established external-video workflow.
 
 ## Universal cover art and visual design
 
