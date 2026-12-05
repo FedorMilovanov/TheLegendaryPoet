@@ -573,13 +573,18 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
   expect(await panel.locator('nav').evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-popover-open.png'), fullPage:false});
 
-  // A low viewport (e.g. browser zoom) still needs room for a complete chapter.
-  await page.setViewportSize({ width: 320, height: 256 });
-  await expect.poll(() => panel.evaluate(node => {
-    const nav = node.querySelector('nav'), box = node.getBoundingClientRect();
-    const tallest = Math.max(...Array.from(nav.querySelectorAll('a'), row => row.getBoundingClientRect().height));
-    return nav.clientHeight >= tallest && box.top >= 0 && box.bottom <= innerHeight;
-  })).toBe(true);
+  // Rotation and a low viewport must retain the active chapter inside the open list.
+  for (const viewport of [{ width: 659, height: 390 }, { width: 320, height: 256 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => panel.evaluate(node => {
+      const nav = node.querySelector('nav'), box = node.getBoundingClientRect();
+      const bounds = nav.getBoundingClientRect();
+      const active = nav.querySelector('[aria-current="location"]')?.getBoundingClientRect();
+      const tallest = Math.max(...Array.from(nav.querySelectorAll('a'), row => row.getBoundingClientRect().height));
+      return !!active && active.top >= bounds.top - 1 && active.bottom <= bounds.bottom + 1
+        && nav.clientHeight >= tallest && box.top >= 0 && box.bottom <= innerHeight;
+    })).toBe(true);
+  }
   const closeContents = panel.getByRole('button', { name: /Закрыть/ });
   await expect(closeContents).toBeVisible();
   expect(await closeContents.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);

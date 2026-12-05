@@ -52,32 +52,31 @@ export default function SectionChip({ toc, current }: TocProps) {
   const popRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 64rem)');
-    const onBreakpoint = () => {
-      if (desktop.matches) popRef.current?.hidePopover?.();
+    const panel = popRef.current;
+    if (!panel) return;
+    const desktop = matchMedia('(min-width: 64rem)');
+    const controller = new AbortController(), { signal } = controller;
+    const update = () => {
+      if (!panel.matches(':popover-open')) return;
+      if (desktop.matches) panel.hidePopover();
+      else revealTocRow(panel.querySelector('nav')!);
     };
-    desktop.addEventListener('change', onBreakpoint);
-    return () => desktop.removeEventListener('change', onBreakpoint);
-  }, []);
+    update();
+    window.addEventListener('resize', update, { signal });
+    panel.addEventListener('toggle', update, { signal });
+    return () => controller.abort();
+  }, [toc, current]);
 
   if (toc.length === 0) return null;
 
   const number = current && String(current.number).padStart(2, '0');
   const label = 'Оглавление · ' + toc.length;
-  const revealCurrentSection = () => {
-    window.requestAnimationFrame(() => {
-      const panel = popRef.current;
-      if (panel?.matches(':popover-open')) revealTocRow(panel.querySelector('nav')!);
-    });
-  };
-
   return (
     <div className="section-chip lg:hidden">
       <button
         type="button"
         popoverTarget="essay-toc-popover"
         aria-controls="essay-toc-popover"
-        onClick={revealCurrentSection}
         className="section-chip-btn flex min-h-11 w-full items-center"
         aria-label={current ? `${number} ${current.heading} — Оглавление статьи` : 'Оглавление статьи'}
       >
