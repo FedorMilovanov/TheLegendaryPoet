@@ -43,7 +43,7 @@ test('CLI positional input agrees with stdin', () => {
 test('current kit passes its structural contract', () => validateKit());
 test('current research register contains at least 50 unique source URLs', () => {
   const source = fs.readFileSync('suno/RESEARCH_2026-12-05.md', 'utf8');
-  const urls = [...source.matchAll(/\\]\\((https?:\\/\\/[^)]+)\\)/g)].map(match => match[1]);
+  const urls = [...source.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map(match => match[1]);
   assert.ok(urls.length >= 50, `expected at least 50 sources, found ${urls.length}`);
   assert.equal(new Set(urls).size, urls.length, 'research register must not inflate the count with duplicate URLs');
 });
