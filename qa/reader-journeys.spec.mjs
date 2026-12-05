@@ -797,6 +797,20 @@ for (const interruption of ['cancel', 'hidden']) {
     }, interruption);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
+    const releaseState = await page.evaluate(() => {
+      const root = document.getElementById('root');
+      return {
+        rootInert: root?.inert ?? null,
+        rootInertAttribute: root?.getAttribute('inert'),
+        rootAriaHidden: root?.getAttribute('aria-hidden'),
+        overlay: window.__TLP_OVERLAY_DEBUG,
+        inertNodes: [...document.querySelectorAll('[inert]')].map(node => ({
+          tag: node.tagName, id: node.id, className: typeof node.className === 'string' ? node.className : '',
+          ariaHidden: node.getAttribute('aria-hidden'),
+        })),
+      };
+    });
+    console.log('TOUCH_OVERLAY_RELEASE_STATE', JSON.stringify(releaseState));
     await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
     await expect(opener).toBeFocused();
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[inert], [aria-hidden="true"]')))).toBe(false);
