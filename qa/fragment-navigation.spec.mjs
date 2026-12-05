@@ -196,7 +196,9 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         sourceBottom: sourceRect.bottom,
         chipTop: chipRect.top,
         chipBottom: chipRect.bottom,
+        headerTop: headerRect.top,
         headerBottom: headerRect.bottom,
+        chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
         hash: location.hash,
         viewportHeight: innerHeight,
       };
@@ -204,6 +206,9 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     expect(geometry).not.toBeNull();
     expect(geometry.sourceNumber).toBe('13');
     expect(geometry.hash).toBe('#source-brik-variants');
+    expect(geometry.chromeHidden).toBe(false);
+    expect(geometry.headerTop).toBeGreaterThanOrEqual(-1);
+    expect(geometry.headerBottom).toBeGreaterThanOrEqual(80);
     expect(geometry.headerBottom).toBeLessThan(geometry.chipTop);
     expect(geometry.chipBottom).toBeLessThanOrEqual(geometry.sourceTop - 8);
     expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
@@ -238,7 +243,8 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     const a1 = await activate(hashA, 160);
     const b = await activate(hashB, 420);
     const a2 = await activate(hashA, 720);
-    expect(a1.routerKey).toBe(a2.routerKey);
+    expect(a1.routerKey).toBe(b.routerKey);
+    expect(b.routerKey).toBe(a2.routerKey);
 
     await page.evaluate(() => history.back());
     await expect(page).toHaveURL(url => url.hash === hashB);
