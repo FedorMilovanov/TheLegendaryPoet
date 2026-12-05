@@ -336,3 +336,425 @@ test.describe('W5 premium reader certification', () => {
     assertDiagnostics(diagnostics);
   });
 });
+
+// Issue #666: real long-form geometry and shared semantic current section.
+// Do not replace native sticky/scroll with a second route-navigation owner.
+for (const profile of [
+  { slug: 'simonov-syn-artillerista-realnaya-istoriya', light: false },
+  { slug: 'yesenin-duncan-first-meeting-documents', light: true },
+]) {
+  test('essay TOC tracks the reading line and stays within the article: ' + profile.slug, async ({ page }, testInfo) => {
+    test.skip(!['chromium-core', 'webkit-reader-desktop'].includes(testInfo.project.name), 'desktop sticky geometry');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const response = await page.goto(BASE_URL + '/essays/' + profile.slug, { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBeLessThan(400);
+    const rail = page.locator('aside .reader-sticky-panel');
+    const nav = rail.getByRole('navigation', { name: 'Разделы статьи' });
+    await expect(nav).toBeVisible();
+    await page.evaluate(async light => {
+      document.documentElement.classList.toggle('theme-light', light);
+      await document.fonts.ready;
+    }, profile.light);
+    const links = nav.getByRole('link');
+    const count = await links.count();
+    expect(count).toBeGreaterThan(2);
+    const link = links.nth(Math.floor(count * 0.7));
+    const hash = await link.getAttribute('href');
+    expect(hash).toBeTruthy();
+    await page.evaluate(hash => {
+      const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+      if (!target) throw new Error('Missing TOC target ' + hash);
+      window.scrollTo({ top: target.getBoundingClientRect().top + scrollY - innerHeight * 0.2, behavior: 'instant' });
+    }, hash);
+    await expect(link).toHaveAttribute('aria-current', 'location');
+    await expect(nav.locator('[aria-current="location"]')).toHaveCount(1);
+    // aria-current is committed before the passive rail-scroll effect settles.
+    // Wait for the active row's actual geometry rather than sampling mid-frame.
+    await expect.poll(() => rail.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const active = node.querySelector('[aria-current="location"]');
+      if (!active) return 'missing-active';
+      const rect = active.getBoundingClientRect();
+      return rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
+        ? 'visible'
+        : JSON.stringify({ top: rect.top, bottom: rect.bottom, railTop: box.top, railBottom: box.bottom,
+          scrollTop: node.scrollTop, hovered: node.matches(':hover'), focused: node.contains(document.activeElement),
+          hasOffsetParent: Boolean(node.offsetParent) });
+    })).toBe('visible');
+    const geometry = await rail.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const active = node.querySelector('[aria-current="location"]').getBoundingClientRect();
+      const article = document.querySelector('article').getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, activeTop: active.top, activeBottom: active.bottom,
+        articleBottom: article.bottom, viewport: innerHeight, scrollY, internalScroll: node.scrollTop };
+    });
+    expect(geometry.top).toBeGreaterThanOrEqual(-1);
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewport + 1);
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.articleBottom + 1);
+    expect(geometry.activeTop).toBeGreaterThanOrEqual(geometry.top - 1);
+    expect(geometry.activeBottom).toBeLessThanOrEqual(geometry.bottom + 1);
+    const name = testInfo.project.name + '-essay-toc-' + profile.slug;
+    await page.screenshot({path: path.join(ARTIFACT_DIR, name + '.png'), fullPage: false});
+    fs.writeFileSync(path.join(ARTIFACT_DIR, name + '.json'), JSON.stringify({profile, hash, geometry}, null, 2));
+
+    // A user can scroll the article while the pointer rests on its TOC.
+    // Preserve manual ownership until pointer exit, then reveal without
+    // changing the document's reading position.
+    await page.setViewportSize({ width: 1280, height: 600 });
+    const jump = async link => {
+      const href = await link.getAttribute('href');
+      await page.evaluate(href => {
+        const heading = document.getElementById(decodeURIComponent(href.slice(1)));
+        window.scrollTo({ top: heading.getBoundingClientRect().top + scrollY - 180, behavior: 'instant' });
+      }, href);
+      await expect(link).toHaveAttribute('aria-current', 'location');
+    };
+    await jump(links.first());
+    await rail.evaluate(node => { node.scrollTop = 0; });
+    await rail.hover({ position: { x: 50, y: 45 } });
+    await jump(links.last());
+    const held = await rail.evaluate(node => ({
+      hovered: node.matches(':hover'), innerScroll: node.scrollTop, documentY: scrollY,
+    }));
+    expect(held.hovered).toBe(true);
+    expect(held.innerScroll).toBe(0);
+    await page.mouse.move(1100, 300);
+    await expect.poll(() => rail.evaluate(node => {
+      const row = node.querySelector('[aria-current="location"]').getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
+    })).toBe(true);
+    expect(await page.evaluate(() => scrollY)).toBe(held.documentY);
+
+    // Keyboard ownership follows the same contract, including focus changes
+    // inside the rail. Only leaving the rail may reveal the current chapter.
+    await jump(links.first());
+    await links.first().focus();
+    await rail.evaluate(node => { node.scrollTop = 0; });
+    await jump(links.last());
+    const keyboardY = await page.evaluate(() => scrollY);
+    await links.nth(1).focus();
+    expect(await rail.evaluate(node => node.scrollTop)).toBe(0);
+    await page.locator('#main-content article h2[id]').last().evaluate(node => node.focus({ preventScroll: true }));
+    await expect.poll(() => rail.evaluate(node => {
+      const row = node.querySelector('[aria-current="location"]').getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
+    })).toBe(true);
+    expect(await page.evaluate(() => scrollY)).toBe(keyboardY);
+  });
+}
+
+
+test('essay TOC keeps a measured desktop gutter without narrowing the reading column', async ({ page }, testInfo) => {
+  test.skip(!['chromium-core', 'webkit-reader-desktop'].includes(testInfo.project.name), 'desktop TOC geometry');
+  await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya', { waitUntil: 'domcontentloaded' });
+  const nav = page.locator('aside .reader-sticky-panel nav[aria-label="Разделы статьи"]');
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link').first()).toBeVisible();
+  await expect(page.locator('#main-content article p').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const measurements = [];
+  for (const width of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await page.evaluate(() => {
+      const grid = document.querySelector('[data-essay-toc-grid]');
+      const nav = document.querySelector('aside .reader-sticky-panel nav[aria-label="Разделы статьи"]');
+      const article = document.querySelector('#main-content article');
+      if (!grid || !nav || !article) throw new Error('Missing desktop TOC geometry owner');
+      const gridBox = grid.getBoundingClientRect();
+      const navBox = nav.getBoundingClientRect();
+      const articleBox = article.getBoundingClientRect();
+      return {
+        viewport: innerWidth,
+        columnGap: getComputedStyle(grid).columnGap,
+        actualGap: articleBox.left - navBox.right,
+        tocWidth: navBox.width,
+        articleWidth: articleBox.width,
+        articleTextWidth: article.querySelector('p')?.getBoundingClientRect().width ?? 0,
+        tocRight: navBox.right,
+        articleLeft: articleBox.left,
+        articleRight: articleBox.right,
+        gridRight: gridBox.right,
+        horizontalOverflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth,
+      };
+    });
+    expect(geometry.actualGap).toBeGreaterThanOrEqual(width >= 1280 ? 80 : 64);
+    expect(geometry.articleWidth).toBeGreaterThanOrEqual(660);
+    expect(geometry.articleTextWidth).toBeGreaterThanOrEqual(420);
+    expect(geometry.tocWidth).toBeGreaterThanOrEqual(width >= 1280 ? 224 : 200);
+    expect(geometry.tocRight).toBeLessThan(geometry.articleLeft);
+    expect(geometry.articleRight).toBeLessThanOrEqual(geometry.gridRight + 1);
+    expect(geometry.horizontalOverflow).toBeLessThanOrEqual(2);
+    measurements.push(geometry);
+    if (width === 1440) {
+      await page.evaluate(() => {
+        const grid = document.querySelector('[data-essay-toc-grid]');
+        if (grid) window.scrollTo({ top: grid.getBoundingClientRect().top + scrollY - 112, behavior: 'instant' });
+      });
+      await expect.poll(() => page.locator('#main-content article p').first().evaluate(element => {
+        const article = element.closest('article');
+        let opacity = 1;
+        for (let node = element; node && node !== article; node = node.parentElement) {
+          opacity = Math.min(opacity, Number.parseFloat(getComputedStyle(node).opacity));
+        }
+        return opacity;
+      })).toBeGreaterThan(0.98);
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-toc-gutter-1440.png'), fullPage: false });
+    }
+  }
+  fs.writeFileSync(path.join(ARTIFACT_DIR, 'desktop-toc-gutter.json'), JSON.stringify(measurements, null, 2));
+});
+
+test('essay TOC stays reachable with both mobile chrome states, keyboard and hash landing', async ({ page }, testInfo) => {
+  test.skip(!['android-pixel7', 'iphone-safari'].includes(testInfo.project.name), 'mobile chapter disclosure');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 659 });
+  await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya', { waitUntil: 'domcontentloaded' });
+  const button = page.getByRole('button', { name: 'Оглавление статьи' });
+  const chip = page.locator('.section-chip');
+  const panel = page.locator('#essay-toc-popover');
+  await expect(button).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const activeTarget = await page.locator('aside .reader-sticky-panel nav a').last().getAttribute('href');
+  await page.evaluate(hash => {
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!target) throw new Error('Missing mobile TOC target ' + hash);
+    window.scrollTo({top:target.getBoundingClientRect().top+scrollY-180,behavior:'instant'});
+  }, activeTarget);
+  await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
+  await expect.poll(() => chip.locator('.section-chip-btn .section-chip-num').textContent()).toBe('11');
+  const witness = () => chip.evaluate(node => {
+    const rect = node.getBoundingClientRect(), header = document.querySelector('.site-header').getBoundingClientRect();
+    const owner = document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+    return { top:rect.top,bottom:rect.bottom,headerBottom:header.bottom,viewport:innerHeight,
+      hit: !!owner && node.contains(owner) };
+  });
+  await expect.poll(async () => (await witness()).hit).toBe(true);
+  await page.evaluate(() => window.scrollTo({top:scrollY-180,behavior:'instant'}));
+  await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
+  await expect.poll(async () => {
+    const g = await witness();
+    return g.hit && g.top >= g.headerBottom - 1 && g.bottom < g.viewport;
+  }).toBe(true);
+  const chapterName = await button.evaluate(node => {
+    const number = node.querySelector('.section-chip-num')?.textContent;
+    const heading = node.querySelector('.truncate')?.textContent;
+    return `${number} ${heading} — Оглавление статьи`;
+  });
+  await expect(button).toHaveAccessibleName(chapterName);
+  // A short chapter title must not shrink or misalign the disclosure.
+  await expect.poll(() => button.evaluate(node => {
+    const box = node.getBoundingClientRect(), owner = node.parentElement.getBoundingClientRect();
+    const number = node.querySelector('.section-chip-num');
+    return Math.abs(box.width - owner.width) <= 1
+      && Math.abs(box.left - owner.left) <= 1
+      && box.height >= 44 && node.scrollWidth <= node.clientWidth + 1
+      && parseFloat(getComputedStyle(node).fontSize) >= 12
+      && !!number && parseFloat(getComputedStyle(number).fontSize) >= 12;
+  })).toBe(true);
+  const name = testInfo.project.name + '-essay-toc-mobile';
+  await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-chrome-shown.png'), fullPage:false});
+  const pageYBeforeOpen = await page.evaluate(() => scrollY);
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('nav[aria-label="Разделы статьи"] [aria-current="location"]')).toHaveCount(1);
+  await expect.poll(() => panel.evaluate(node => {
+    const nav = node.querySelector('nav'), active = nav?.querySelector('[aria-current="location"]');
+    const heading = node.firstElementChild;
+    if (!nav || !active || !heading) return false;
+    const box = nav.getBoundingClientRect(), row = active.getBoundingClientRect();
+    const title = heading.getBoundingClientRect(), surface = node.getBoundingClientRect();
+    return row.top >= box.top - 1 && row.bottom <= box.bottom + 1
+      && title.top >= surface.top && title.bottom <= box.top;
+  })).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(pageYBeforeOpen);
+  expect(await panel.locator('nav').evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-popover-open.png'), fullPage:false});
+
+  // Rotation and a low viewport must retain the active chapter inside the open list.
+  for (const viewport of [{ width: 659, height: 390 }, { width: 320, height: 256 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => panel.evaluate(node => {
+      const nav = node.querySelector('nav'), box = node.getBoundingClientRect();
+      const bounds = nav.getBoundingClientRect();
+      const active = nav.querySelector('[aria-current="location"]')?.getBoundingClientRect();
+      const tallest = Math.max(...Array.from(nav.querySelectorAll('a'), row => row.getBoundingClientRect().height));
+      return !!active && active.top >= bounds.top - 1 && active.bottom <= bounds.bottom + 1
+        && nav.clientHeight >= tallest && box.top >= 0 && box.bottom <= innerHeight;
+    })).toBe(true);
+  }
+  const closeContents = panel.getByRole('button', { name: /Закрыть/ });
+  await expect(closeContents).toBeVisible();
+  const firstChapter = panel.locator('nav a').first();
+  const readingY = await page.evaluate(() => scrollY);
+  await closeContents.focus();
+  await page.keyboard.press('Tab');
+  await expect(firstChapter).toBeFocused();
+  const focusVisible = () => firstChapter.evaluate(node => {
+    const row = node.getBoundingClientRect(), bounds = node.closest('nav').getBoundingClientRect();
+    return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
+  });
+  await expect.poll(focusVisible).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(readingY);
+  await page.setViewportSize({ width: 659, height: 390 });
+  await expect(firstChapter).toBeFocused();
+  await expect.poll(focusVisible).toBe(true);
+  await page.setViewportSize({ width: 320, height: 256 });
+  await expect.poll(focusVisible).toBe(true);
+  expect(await closeContents.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await closeContents.click();
+  await expect(panel).toBeHidden();
+  await expect(button).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 659 });
+  await button.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(button).toBeFocused();
+
+  await button.click();
+  await expect(panel).toBeVisible();
+  const row = panel.getByRole('link').nth(3);
+  const text = (await row.textContent())?.trim() ?? '';
+  const targetHref = await row.getAttribute('href');
+  const targetId = targetHref ? decodeURIComponent(targetHref.slice(1)) : '';
+  expect(targetId).toBeTruthy();
+  await row.click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator(`[id="${targetId}"]`)).toBeFocused();
+  await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
+  await expect.poll(() => page.evaluate(() => {
+    const id = decodeURIComponent(location.hash.slice(1)), target = document.getElementById(id);
+    const chip = document.querySelector('.section-chip').getBoundingClientRect();
+    const header = document.querySelector('.site-header').getBoundingClientRect();
+    const top = target?.getBoundingClientRect().top ?? Number.NaN;
+    const clearance = top - Math.max(chip.bottom, header.bottom);
+    return !!target && clearance >= 6 && clearance <= 16 && top < innerHeight;
+  })).toBe(true);
+  const final = await witness();
+  await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-hash.png'), fullPage:false});
+  // The sticky companion must stop at the article grid boundary, not float
+  // over the following review panel or the global footer.
+  await page.evaluate(() => {
+    const grid = document.querySelector('[data-essay-toc-grid]');
+    window.scrollTo({top:grid.getBoundingClientRect().bottom+scrollY-40,behavior:'instant'});
+  });
+  await expect.poll(() => chip.evaluate(node => {
+    const r=node.getBoundingClientRect(), grid=node.closest('[data-essay-toc-grid]');
+    const gridRect=grid?.getBoundingClientRect();
+    const next=grid?.parentElement?.querySelector(':scope > section.mt-16')?.getBoundingClientRect();
+    return Boolean(gridRect) && r.bottom <= gridRect.bottom+1 && (!next || r.bottom <= next.top+1);
+  })).toBe(true);
+  fs.writeFileSync(path.join(ARTIFACT_DIR,name + '.json'),JSON.stringify({text,final,footerBoundary:'pass'},null,2));
+});
+
+test('essay TOC reflows tablet to desktop without losing active chapter or inner scroll visibility', async ({ page }, testInfo) => {
+  test.skip(!['chromium-core','webkit-reader-desktop'].includes(testInfo.project.name), 'responsive desktop reader');
+  await page.setViewportSize({width:900,height:800});
+  await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya',{waitUntil:'domcontentloaded'});
+  const chip = page.locator('.section-chip');
+  const button = page.getByRole('button',{name:'Оглавление статьи'});
+  await expect(button).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const anchor = await page.locator('aside .reader-sticky-panel nav a').nth(8).getAttribute('href');
+  await page.evaluate(hash => {
+    const el = document.getElementById(decodeURIComponent(hash.slice(1)));
+    window.scrollTo({top:el.getBoundingClientRect().top+scrollY-180,behavior:'instant'});
+  },anchor);
+  await expect(chip.locator('.section-chip-btn .section-chip-num')).toHaveText('09');
+  await page.setViewportSize({width:1440,height:900});
+  const rail = page.locator('aside .reader-sticky-panel');
+  await expect(rail).toBeVisible();
+  await expect(chip).toBeHidden();
+  await expect.poll(() => rail.evaluate(node => {
+    const row = node.querySelector('[aria-current="location"]');
+    if (!row) return false;
+    const a=row.getBoundingClientRect(), b=node.getBoundingClientRect();
+    return a.top>=b.top-1 && a.bottom<=b.bottom+1 && b.top>=0 && b.bottom<=innerHeight+1;
+  })).toBe(true);
+});
+
+test('essay TOC anchor clearance follows visible and hidden reading chrome', async ({ page }, testInfo) => {
+  test.skip(!['android-pixel7', 'iphone-safari'].includes(testInfo.project.name), 'mobile anchor clearance');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 659 });
+  await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya', { waitUntil: 'domcontentloaded' });
+  const button = page.getByRole('button', { name: 'Оглавление статьи' });
+  const panel = page.locator('#essay-toc-popover');
+  await expect(button).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const links = page.locator('aside .reader-sticky-panel nav a');
+  const firstHref = await links.first().getAttribute('href');
+  const lastHref = await links.last().getAttribute('href');
+  expect(firstHref).toBeTruthy();
+  expect(lastHref).toBeTruthy();
+  await page.evaluate(hash => {
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!target) throw new Error('Missing first TOC target ' + hash);
+    window.scrollTo({ top: target.getBoundingClientRect().top + scrollY - 180, behavior: 'instant' });
+  }, firstHref);
+  await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
+
+  const measure = () => page.evaluate(() => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const target = document.getElementById(id);
+    const chip = document.querySelector('.section-chip').getBoundingClientRect();
+    const header = document.querySelector('.site-header').getBoundingClientRect();
+    const targetTop = target?.getBoundingClientRect().top ?? Number.NaN;
+    return {
+      hidden: document.documentElement.classList.contains('chrome-hidden'),
+      targetTop,
+      chipBottom: chip.bottom,
+      headerBottom: header.bottom,
+      clearance: targetTop - Math.max(chip.bottom, header.bottom),
+    };
+  });
+  const assertTightClearance = async (hidden) => {
+    await expect.poll(async () => (await measure()).hidden).toBe(hidden);
+    await expect.poll(async () => (await measure()).clearance).toBeGreaterThanOrEqual(6);
+    await expect.poll(async () => (await measure()).clearance).toBeLessThanOrEqual(16);
+  };
+
+  // A chapter selection is deliberate navigation: reveal the chrome and keep
+  // it visible throughout the programmatic anchor scroll, regardless of direction.
+  await button.click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole('link').last().click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(lastHref);
+  await assertTightClearance(false);
+
+  await button.click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole('link').first().click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(firstHref);
+  await assertTightClearance(false);
+  // Android's touch profile provides a scroll-capable gesture here. The iPhone
+  // WebKit profile still certifies both anchor paths and exact clearance below;
+  // its emulated touch/keyboard scroll is not a reliable native swipe witness.
+  if (testInfo.project.name === 'android-pixel7') {
+    await page.touchscreen.tap(350, 300);
+    await page.evaluate(() => window.scrollBy({ top: 360, behavior: 'instant' }));
+    await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
+  }
+
+  // Direct hash entry uses a fresh document, so BrowserRouter and SmoothScroll
+  // exercise their real initial-location path rather than a same-document hashchange.
+  const directPage = await page.context().newPage();
+  await directPage.setViewportSize({ width: 390, height: 659 });
+  await directPage.emulateMedia({ reducedMotion: 'reduce' });
+  await directPage.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya' + lastHref, { waitUntil: 'domcontentloaded' });
+  await expect(directPage.locator('.section-chip-btn')).toBeVisible();
+  await expect.poll(() => directPage.evaluate(() => Boolean(document.getElementById(decodeURIComponent(location.hash.slice(1)))))).toBe(true);
+  await expect(directPage.locator('html')).not.toHaveClass(/chrome-hidden/);
+  const directClearance = () => directPage.evaluate(() => {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const chip = document.querySelector('.section-chip').getBoundingClientRect();
+    const header = document.querySelector('.site-header').getBoundingClientRect();
+    return (target?.getBoundingClientRect().top ?? Number.NaN) - Math.max(chip.bottom, header.bottom);
+  });
+  await expect.poll(directClearance).toBeGreaterThanOrEqual(6);
+  await expect.poll(directClearance).toBeLessThanOrEqual(16);
+  await directPage.close();
+});

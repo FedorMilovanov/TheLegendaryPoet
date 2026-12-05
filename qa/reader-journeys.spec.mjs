@@ -929,7 +929,14 @@ test('immersive exit survives lost native completion without early overlay relea
 test('immersive root reverses one native entrance without competing opacity writers', async ({ page }) => {
   await page.addInitScript(() => {
     const original = Element.prototype.animate;
-    window.__qaRootFade = { entrance: null, exit: null };
+    window.__qaRootFade = { entrance: null, exit: null, exitAnimation: null, escape: [] };
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape') window.__qaRootFade.escape.push({
+        at: performance.now(), trusted: event.isTrusted,
+        overlay: window.__TLP_OVERLAY_DEBUG,
+        focus: document.activeElement?.tagName,
+      });
+    }, true);
     Element.prototype.animate = function (...args) {
       const animation = original.apply(this, args);
       if (this.getAttribute('aria-labelledby') !== 'immersive-track-title' || !Array.isArray(args[0])) return animation;
@@ -939,6 +946,7 @@ test('immersive root reverses one native entrance without competing opacity writ
         animation.currentTime = 180;
         window.__qaRootFade.entrance = animation;
       } else if (frames[1]?.opacity === 0) {
+        window.__qaRootFade.exitAnimation = animation;
         window.__qaRootFade.exit = {
           from: frames[0]?.opacity,
           oldState: window.__qaRootFade.entrance?.playState,
@@ -961,7 +969,32 @@ test('immersive root reverses one native entrance without competing opacity writ
   expect(opacity).toBeGreaterThan(0);
   expect(opacity).toBeLessThan(1);
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  try {
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  } catch (error) {
+    // Preserve the five-second gate. Capture the failed attempt before retry
+    // so missing input, missing ownership and native exit stalls are distinct.
+    const diagnostic = await page.evaluate(() => {
+      const probe = window.__qaRootFade;
+      const node = document.querySelector('[aria-labelledby="immersive-track-title"]');
+      const animation = value => value ? {
+        state: value.playState, pending: value.pending,
+        currentTime: value.currentTime, progress: value.effect?.getComputedTiming().progress,
+      } : null;
+      return {
+        at: performance.now(), visibility: document.visibilityState,
+        escape: probe.escape, overlay: window.__TLP_OVERLAY_DEBUG,
+        entrance: animation(probe.entrance), exit: probe.exit,
+        exitAnimation: animation(probe.exitAnimation),
+        dialog: node ? { opacity: getComputedStyle(node).opacity,
+          focusInside: node.contains(document.activeElement),
+          animations: node.getAnimations().map(animation) } : null,
+        inert: document.getElementById('root')?.inert,
+      };
+    }).catch(error => ({ captureError: String(error) }));
+    console.error('IMMERSIVE_ROOT_FADE_FAILURE', JSON.stringify(diagnostic));
+    throw error;
+  }
   const proof = await page.evaluate(() => window.__qaRootFade.exit);
   expect(proof).toBeTruthy();
   expect(proof.from).toBeCloseTo(opacity, 3);

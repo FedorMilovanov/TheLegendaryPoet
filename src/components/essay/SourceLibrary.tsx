@@ -24,6 +24,8 @@ const sourceKinds: Record<
 
 type Filter = 'all' | EssaySourceKind;
 
+const sourceRowStyle = 'flex min-h-14 items-start gap-3 rounded-2xl border border-white/[0.055] theme-soft-surface px-3.5 py-3';
+
 function sourceKind(source: EssaySource): EssaySourceKind {
   return source.kind ?? 'research';
 }
@@ -206,12 +208,12 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
                     href={source.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex min-h-14 items-start gap-3 rounded-2xl border border-white/[0.055] theme-soft-surface px-3.5 py-3 transition-[background-color,border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/20 hover:bg-luxury-gold/[0.025]"
+                    className={`${sourceRowStyle} group transition-[background-color,border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/20 hover:bg-luxury-gold/[0.025]`}
                   >
                     {content}
                   </a>
                 ) : (
-                  <div className="flex min-h-14 items-start gap-3 rounded-2xl border border-white/[0.055] theme-soft-surface px-3.5 py-3">
+                  <div className={sourceRowStyle}>
                     {content}
                   </div>
                 )}

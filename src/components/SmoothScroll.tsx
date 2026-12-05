@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
-import { decodeHash, isSmoothScrollPaused } from '../utils/smoothScroll';
+import { anchorScrollOffset, decodeHash, isSmoothScrollPaused } from '../utils/smoothScroll';
 
 const HASH_OBSERVER_TIMEOUT_MS = 15_000;
-const FIXED_HEADER_OFFSET = 96;
 
 function prefersReducedMotion() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -19,6 +18,8 @@ function prefersReducedMotion() {
 const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   const navigationType = useNavigationType();
+  // Native fragment entries may share React Router's fallback "default" key.
+  const entry = JSON.stringify([location.key, location.pathname, location.search, location.hash]);
   const positionsRef = useRef(new Map<string, number>());
   const unrestoredEntryRef = useRef<string | null>(null);
   const previousRouteRef = useRef(`${location.pathname}${location.hash}`);
@@ -58,23 +59,22 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('click', remember, { capture: true });
       window.removeEventListener('keydown', remember, { capture: true });
       // A short loading outlet must not overwrite an unfinished POP target.
-      const departingY = unrestoredEntryRef.current === location.key
-        ? positionsRef.current.get(location.key) ?? lastY : lastY;
-      positionsRef.current.delete(location.key);
-      positionsRef.current.set(location.key, departingY);
+      const departingY = unrestoredEntryRef.current === entry
+        ? positionsRef.current.get(entry) ?? lastY : lastY;
+      positionsRef.current.delete(entry);
+      positionsRef.current.set(entry, departingY);
       if (positionsRef.current.size > 80) {
         const oldest = positionsRef.current.keys().next().value as string | undefined;
         if (oldest) positionsRef.current.delete(oldest);
       }
     };
-  }, [location.key]);
+  }, [entry]);
 
   useEffect(() => {
     const routeIdentity = `${location.pathname}${location.hash}`;
     const firstRoute = firstRouteRef.current;
-    firstRouteRef.current = false;
-    const savedY = !firstRoute && navigationType === 'POP' ? positionsRef.current.get(location.key) : undefined;
-    unrestoredEntryRef.current = savedY !== undefined ? location.key : null;
+    const savedY = !firstRoute && navigationType === 'POP' ? positionsRef.current.get(entry) : undefined;
+    unrestoredEntryRef.current = savedY !== undefined ? entry : null;
     const sameRoute = previousRouteRef.current === routeIdentity;
     if (!firstRoute && sameRoute && savedY === undefined) return;
     previousRouteRef.current = routeIdentity;
@@ -114,6 +114,12 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       stopHashObserver();
       layoutObserver?.disconnect();
     };
+    const onReaderFocus = (event: FocusEvent) => {
+      // Assistive technology and native focus changes can move the reader
+      // without a pointer or key event. Do not re-anchor over that focus.
+      if (lastAnchorScrollY !== null && event.target !== document.body &&
+          event.target !== document.getElementById(decodeHash(location.hash))) onReaderGesture();
+    };
     const onReaderKey = (event: KeyboardEvent) => {
       if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'].includes(event.key)) {
         onReaderGesture();
@@ -124,6 +130,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       window.addEventListener('touchstart', onReaderGesture, { passive: true });
       window.addEventListener('pointerdown', onReaderGesture, { passive: true });
       window.addEventListener('keydown', onReaderKey);
+      if (useHash) window.addEventListener('focusin', onReaderFocus);
     }
 
     const scrollToNumber = (top: number) => {
@@ -131,8 +138,19 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       window.scrollTo({ top: safeTop, behavior: 'auto' });
     };
 
+    const yieldToFocusedDescendant = (target: HTMLElement) => {
+      // WebKit can deliver native focus before the route effect subscribes,
+      // or before its first placement. Recheck actual ownership at the write.
+      const active = document.activeElement;
+      if (active === target || !target.contains(active)) return false;
+      onReaderGesture();
+      return true;
+    };
+
     const scrollToHashTarget = (target: HTMLElement) => {
-      const top = target.getBoundingClientRect().top + window.scrollY - FIXED_HEADER_OFFSET;
+      if (yieldToFocusedDescendant(target)) return;
+      window.dispatchEvent(new Event('tlp-anchor-navigation'));
+      const top = target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target);
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;
       cancelHashFocus?.();
@@ -159,8 +177,8 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       hashDeferredByPause = false;
       const id = decodeHash(location.hash);
       const target = document.getElementById(id);
-      if (!target) return;
-      const delta = target.getBoundingClientRect().top - FIXED_HEADER_OFFSET;
+      if (!target || yieldToFocusedDescendant(target)) return;
+      const delta = target.getBoundingClientRect().top - anchorScrollOffset(target);
       if (Math.abs(delta) < 1) return;
       window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;
@@ -235,6 +253,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     };
 
     const restore = () => {
+      firstRouteRef.current = false;
       if (cancelled || readerInteractedWithHash) return;
       if (savedY !== undefined) {
         if (!isSmoothScrollPaused()) scrollToNumber(savedY);
@@ -300,9 +319,10 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
         window.removeEventListener('touchstart', onReaderGesture);
         window.removeEventListener('pointerdown', onReaderGesture);
         window.removeEventListener('keydown', onReaderKey);
+        if (useHash) window.removeEventListener('focusin', onReaderFocus);
       }
     };
-  }, [location.hash, location.key, location.pathname, navigationType]);
+  }, [entry, location.hash, location.pathname, navigationType]);
 
   return <>{children}</>;
 };

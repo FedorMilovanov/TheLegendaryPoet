@@ -10,7 +10,7 @@ async function openEssay(page, slug, hash = '') {
 
 async function expectVisibleFragment(page, hash) {
   const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top ?? -9999, decodeURIComponent(hash.slice(1)));
-  expect(decodeURIComponent(new URL(page.url()).hash)).toBe(hash);
+  expect(decodeURIComponent(new URL(page.url()).hash)).toBe(decodeURIComponent(hash));
   expect(top).toBeGreaterThan(80);
   expect(top).toBeLessThan(170);
 }
@@ -21,12 +21,14 @@ test.describe('native fragment navigation and stable geometry', () => {
     const target = page.locator('aside nav a[href^="#sec-"]').nth(2);
     const hash = await target.getAttribute('href');
     expect(hash).toMatch(/^#sec-/);
-    if ((page.viewportSize()?.width ?? 1280) < 768) {
+    if ((page.viewportSize()?.width ?? 1280) < 1024) {
       await page.evaluate(() => window.scrollTo(0, 2400));
       await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
-      await page.locator('.section-chip button[popovertarget]').click();
+      await page.locator('.section-chip-btn').click();
       await expect(page.locator('#essay-toc-popover')).toBeVisible();
-      await page.locator('#essay-toc-popover button').nth(2).click();
+      const row = page.locator('#essay-toc-popover').getByRole('link').nth(2);
+      await expect(row).toHaveAttribute('href', hash);
+      await row.click();
     } else {
       await target.focus();
       await page.keyboard.press('Enter');
