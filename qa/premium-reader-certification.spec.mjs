@@ -587,6 +587,22 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
   }
   const closeContents = panel.getByRole('button', { name: /Закрыть/ });
   await expect(closeContents).toBeVisible();
+  const firstChapter = panel.locator('nav a').first();
+  const readingY = await page.evaluate(() => scrollY);
+  await closeContents.focus();
+  await page.keyboard.press('Tab');
+  await expect(firstChapter).toBeFocused();
+  const focusVisible = () => firstChapter.evaluate(node => {
+    const row = node.getBoundingClientRect(), bounds = node.closest('nav').getBoundingClientRect();
+    return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
+  });
+  await expect.poll(focusVisible).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(readingY);
+  await page.setViewportSize({ width: 659, height: 390 });
+  await expect(firstChapter).toBeFocused();
+  await expect.poll(focusVisible).toBe(true);
+  await page.setViewportSize({ width: 320, height: 256 });
+  await expect.poll(focusVisible).toBe(true);
   expect(await closeContents.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   await closeContents.click();
   await expect(panel).toBeHidden();

@@ -8,7 +8,7 @@ export const readerFocusRing = 'focus-visible:outline-none focus-visible:ring-2 
 type TocProps = { toc: TocEntry[]; current: TocEntry | null };
 
 export function revealTocRow(panel: HTMLElement) {
-  const row = panel.querySelector<HTMLElement>('[aria-current="location"]');
+  const row = panel.querySelector<HTMLElement>('a:focus') ?? panel.querySelector<HTMLElement>('[aria-current="location"]');
   if (!row) return;
   const box = panel.getBoundingClientRect(), active = row.getBoundingClientRect();
   if (active.top < box.top) panel.scrollTop += active.top - box.top;
@@ -63,7 +63,7 @@ export default function SectionChip({ toc, current }: TocProps) {
     };
     update();
     window.addEventListener('resize', update, { signal });
-    panel.addEventListener('toggle', update, { signal });
+    for (const event of ['toggle', 'focusin']) panel.addEventListener(event, update, { signal });
     return () => controller.abort();
   }, [toc, current]);
 
