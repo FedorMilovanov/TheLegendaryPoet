@@ -758,3 +758,102 @@ test('essay TOC anchor clearance follows visible and hidden reading chrome', asy
   await expect.poll(directClearance).toBeLessThanOrEqual(16);
   await directPage.close();
 });
+
+
+test('short-height TOC popover deliberately owns top-layer overlap with visible chrome', async ({ page }, testInfo) => {
+  test.skip(!['android-pixel7', 'iphone-safari'].includes(testInfo.project.name), 'short-height mobile popover');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 659 });
+  await page.goto(BASE_URL + '/essays/simonov-syn-artillerista-realnaya-istoriya', { waitUntil: 'domcontentloaded' });
+
+  const button = page.getByRole('button', { name: 'Оглавление статьи' });
+  const chip = page.locator('.section-chip');
+  const panel = page.locator('#essay-toc-popover');
+  await expect(button).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const lastHref = await page.locator('aside .reader-sticky-panel nav a').last().getAttribute('href');
+  expect(lastHref).toBeTruthy();
+  await page.evaluate(hash => {
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!target) throw new Error('Missing short-height TOC target ' + hash);
+    window.scrollTo({ top: target.getBoundingClientRect().top + scrollY - 180, behavior: 'instant' });
+  }, lastHref);
+  await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
+  await page.evaluate(() => window.scrollTo({ top: Math.max(0, scrollY - 180), behavior: 'instant' }));
+  await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
+
+  // Design decision: at very short heights the native top-layer disclosure
+  // intentionally takes ownership of the small header/chip overlap. It must
+  // win hit-testing, stay inside the visual viewport, and retain an accessible
+  // close control; the underlying chrome is not expected to remain clickable.
+  for (const viewport of [
+    { width: 320, height: 256, headerOverlap: true },
+    { width: 390, height: 500, headerOverlap: false },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
+    await expect(chip).toBeVisible();
+    await expect(button).toBeVisible();
+    const scrollBefore = await page.evaluate(() => scrollY);
+    await button.click();
+    await expect(panel).toBeVisible();
+
+    const geometry = await page.evaluate(() => {
+      const panel = document.getElementById('essay-toc-popover');
+      const chip = document.querySelector('.section-chip');
+      const header = document.querySelector('.site-header');
+      const close = panel?.querySelector('button[aria-label*="Закрыть"]');
+      if (!panel || !chip || !header || !close) return null;
+      const p = panel.getBoundingClientRect();
+      const c = chip.getBoundingClientRect();
+      const h = header.getBoundingClientRect();
+      const closeRect = close.getBoundingClientRect();
+      const x = (p.left + p.right) / 2;
+      const chipOverlap = p.top < c.bottom && p.bottom > c.top;
+      const chipY = (Math.max(p.top, c.top) + Math.min(p.bottom, c.bottom)) / 2;
+      const chipHit = chipOverlap && panel.contains(document.elementFromPoint(x, chipY));
+      const headerOverlap = p.top < h.bottom && p.bottom > h.top;
+      const headerY = (Math.max(p.top, h.top) + Math.min(p.bottom, h.bottom)) / 2;
+      const headerHit = headerOverlap && panel.contains(document.elementFromPoint(x, headerY));
+      const closeHit = panel.contains(document.elementFromPoint(
+        (closeRect.left + closeRect.right) / 2,
+        (closeRect.top + closeRect.bottom) / 2,
+      )) && closeRect.height >= 44;
+      return {
+        top: p.top,
+        bottom: p.bottom,
+        viewportHeight: innerHeight,
+        headerBottom: h.bottom,
+        chipTop: c.top,
+        chipBottom: c.bottom,
+        headerOverlap,
+        headerHit,
+        chipOverlap,
+        chipHit,
+        closeTop: closeRect.top,
+        closeBottom: closeRect.bottom,
+        closeHit,
+      };
+    });
+    expect(geometry).not.toBeNull();
+    expect(Math.abs(geometry.top - viewport.height * 0.25)).toBeLessThanOrEqual(2);
+    expect(geometry.top).toBeGreaterThanOrEqual(0);
+    expect(geometry.bottom).toBeLessThanOrEqual(viewport.height + 1);
+    expect(geometry.chipOverlap).toBe(true);
+    expect(geometry.chipHit).toBe(true);
+    expect(geometry.headerOverlap).toBe(viewport.headerOverlap);
+    if (viewport.headerOverlap) expect(geometry.headerHit).toBe(true);
+    expect(geometry.closeTop).toBeGreaterThanOrEqual(geometry.top);
+    expect(geometry.closeBottom).toBeLessThanOrEqual(geometry.bottom + 1);
+    expect(geometry.closeHit).toBe(true);
+    expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
+
+    fs.writeFileSync(
+      path.join(ARTIFACT_DIR, 'short-height-popover-' + viewport.width + 'x' + viewport.height + '.json'),
+      JSON.stringify(geometry, null, 2),
+    );
+    await panel.getByRole('button', { name: /Закрыть/ }).click();
+    await expect(panel).toBeHidden();
+  }
+});
+
