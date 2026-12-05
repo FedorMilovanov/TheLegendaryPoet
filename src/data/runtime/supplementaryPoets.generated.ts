@@ -712,7 +712,7 @@ export const supplementaryPoets: Poet[] = [
       "Черный человек"
     ]
   }
-]
+];
 export async function loadSupplementaryPoet(id: string, signal: AbortSignal): Promise<Poet> {
   if (!supplementaryPoetIds.includes(id)) throw new Error("Unknown supplemental author");
   const uri = (import.meta.env.BASE_URL || "/") + "data/poets/" + id + ".json?v=" + supplementaryCatalogRevision;
