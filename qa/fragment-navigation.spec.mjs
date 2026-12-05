@@ -309,4 +309,51 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
     await expect(source).toHaveAttribute('tabindex', '-1');
   });
+
+  test('same-document citation re-reveals filtered source 13 with mobile chapter clearance', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openEssay(page, 'brik-case', '#source-brik-variants');
+    const source = page.locator('#source-brik-variants');
+    await expect(source).toBeVisible();
+    await page.waitForTimeout(1_400);
+
+    await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+    await expect(source).toBeHidden();
+
+    const citation = page.locator('.essay-body a[href="#source-brik-variants"]').first();
+    await expect(citation).toBeVisible();
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(url => url.hash === '#source-brik-variants');
+    await expect(source).toBeVisible();
+    await page.waitForTimeout(1_400);
+
+    const geometry = await page.evaluate(() => {
+      const source = document.getElementById('source-brik-variants');
+      const chip = document.querySelector('.section-chip-btn');
+      const header = document.querySelector('.site-header');
+      if (!source || !chip || !header) return null;
+      const sourceRect = source.getBoundingClientRect();
+      const chipRect = chip.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      return {
+        sourceNumber: source.querySelector('span')?.textContent?.trim(),
+        sourceTop: sourceRect.top,
+        sourceBottom: sourceRect.bottom,
+        chipTop: chipRect.top,
+        chipBottom: chipRect.bottom,
+        headerBottom: headerRect.bottom,
+        chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        hash: location.hash,
+      };
+    });
+    expect(geometry).not.toBeNull();
+    expect(geometry.sourceNumber).toBe('13');
+    expect(geometry.hash).toBe('#source-brik-variants');
+    expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
+    expect(geometry.sourceTop).toBeGreaterThan(Math.max(geometry.chipBottom, geometry.headerBottom) + 8);
+  });
+
 });
