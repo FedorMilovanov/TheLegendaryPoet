@@ -79,7 +79,11 @@ export default function EssayPage() {
     };
     update();
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    rail?.addEventListener('pointerleave', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      rail?.removeEventListener('pointerleave', update);
+    };
   }, [currentSection]);
   const routePath = `/essays/${slug ?? ''}`;
   const breadcrumbs: SeoBreadcrumb[] = essay

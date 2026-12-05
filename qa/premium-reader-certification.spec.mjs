@@ -396,6 +396,35 @@ for (const profile of [
     const name = testInfo.project.name + '-essay-toc-' + profile.slug;
     await page.screenshot({path: path.join(ARTIFACT_DIR, name + '.png'), fullPage: false});
     fs.writeFileSync(path.join(ARTIFACT_DIR, name + '.json'), JSON.stringify({profile, hash, geometry}, null, 2));
+
+    // A user can scroll the article while the pointer rests on its TOC.
+    // Preserve manual ownership until pointer exit, then reveal without
+    // changing the document's reading position.
+    await page.setViewportSize({ width: 1280, height: 600 });
+    const jump = async link => {
+      const href = await link.getAttribute('href');
+      await page.evaluate(href => {
+        const heading = document.getElementById(decodeURIComponent(href.slice(1)));
+        window.scrollTo({ top: heading.getBoundingClientRect().top + scrollY - 180, behavior: 'instant' });
+      }, href);
+      await expect(link).toHaveAttribute('aria-current', 'location');
+    };
+    await jump(links.first());
+    await rail.evaluate(node => { node.scrollTop = 0; });
+    await rail.hover({ position: { x: 50, y: 45 } });
+    await jump(links.last());
+    const held = await rail.evaluate(node => ({
+      hovered: node.matches(':hover'), innerScroll: node.scrollTop, documentY: scrollY,
+    }));
+    expect(held.hovered).toBe(true);
+    expect(held.innerScroll).toBe(0);
+    await page.mouse.move(1100, 300);
+    await expect.poll(() => rail.evaluate(node => {
+      const row = node.querySelector('[aria-current="location"]').getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
+    })).toBe(true);
+    expect(await page.evaluate(() => scrollY)).toBe(held.documentY);
   });
 }
 
