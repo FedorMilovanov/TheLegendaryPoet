@@ -14,7 +14,7 @@
 - **LOCAL OBSERVATION** — конкретная запись из библиотеки и отзыв владельца. Применима к этой записи/условиям, пока не воспроизведена в контролируемом тесте.
 - **UNKNOWN** — источник недоступен, метаданные отсутствуют, инструмент не завершил анализ или результат не был прослушан. Не повышай этот статус догадкой.
 
-Смотри реестр 101 источника в RESEARCH_2026-12-05.md. Количество источников не заменяет качество и независимость доказательств.
+Смотри реестр 102 источников в RESEARCH_2026-12-05.md. Количество источников не заменяет качество и независимость доказательств.
 
 ## 1. Сначала выбери операцию, потом формулируй промт
 
@@ -178,6 +178,9 @@ Suno music agent может дать структурированный комм
 Текущая официальная справка приводит разные формулировки стоимости Split from Mix (за extraction и за отдельный stem). Перед платным извлечением ориентируйся на сумму, показанную в текущем интерфейсе подтверждения; не обещай цену по старому скриншоту. Не запускай stem separation без явного согласования расхода.
 
 **Studio 2.0** включает automation, встроенные EQ/compressor/reverb/delay и другие эффекты, MIDI, wavetable synth, генерацию частей через Chat Bar и экспорт Full Song / Selected Range / Multitrack в 32-bit WAV или MP3; отдельные stems можно скачать WAV. Обычные VST/AU-плагины не поддерживаются. Audio-to-MIDI — транскрипция, а не гарантированная партитура: проверяй высоты нот, длительности и полифонию вручную. В актуальной справке Suno также предупреждает, что некоторые сгенерированные Studio-партии могут чуть опережать или отставать от бита; проверяй их под метрономом и в solo. Доступность Studio и тарифные названия в официальных справках расходятся; проверяй фактический account/UI. **Suno Bridge beta** в текущей документации ограничен macOS + Ableton Live 12+ и требует Premier; генерация через Bridge использует 10 credits. Не предлагай его как Windows workflow.
+
+**Актуальные Studio 2.0 UI updates (release notes 2026-10-29 / 2026-10-08):** Clip Settings sidebar and Clip Info panel (lyrics/style/stem separation); Auto-stretch for added audio (does not affect generated clips); fine pitch adjustment; Show/Hide Tracks; grid density/contrast; improved downbeat detection; clip stretching; fade curves; pop-out windows. Treat these as editor affordances, not automatic guarantees: generated clips can still drift; audition under metronome and verify exact boundaries. See [Suno release notes](https://suno.com/release-notes).
+
 
 ### Suno Visuals: отдельный бюджет для изображений и видео
 
