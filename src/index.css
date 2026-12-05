@@ -596,11 +596,12 @@ html.chrome-hidden {
 .section-chip-pop {
   position: fixed;
   inset: auto;
-  top: calc(var(--essay-toc-top) + 3.5rem);
+  --toc-pop-top: max(env(safe-area-inset-top), min(var(--essay-toc-top) + 3.5rem, 25dvh));
+  top: var(--toc-pop-top);
   left: 50%;
   transform: translateX(-50%);
   width: min(88vw, 340px);
-  max-height: max(1px, calc(100dvh - var(--essay-toc-top) - 4.25rem - env(safe-area-inset-bottom)));
+  max-height: max(1px, calc(100dvh - var(--toc-pop-top) - 0.75rem - env(safe-area-inset-bottom)));
   overflow: hidden;
   margin: 0;
   padding: 1rem 1.1rem;

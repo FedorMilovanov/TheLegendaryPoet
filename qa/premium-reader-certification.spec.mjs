@@ -567,6 +567,15 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
   expect(await panel.locator('nav').evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   await page.screenshot({path: path.join(ARTIFACT_DIR, name + '-popover-open.png'), fullPage:false});
 
+  // A low viewport (e.g. browser zoom) still needs room for a complete chapter.
+  await page.setViewportSize({ width: 320, height: 256 });
+  await expect.poll(() => panel.evaluate(node => {
+    const nav = node.querySelector('nav'), box = node.getBoundingClientRect();
+    const tallest = Math.max(...Array.from(nav.querySelectorAll('a'), row => row.getBoundingClientRect().height));
+    return nav.clientHeight >= tallest && box.top >= 0 && box.bottom <= innerHeight;
+  })).toBe(true);
+  await page.setViewportSize({ width: 390, height: 659 });
+
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await expect(button).toBeFocused();
