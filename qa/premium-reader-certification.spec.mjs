@@ -580,8 +580,15 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
     const tallest = Math.max(...Array.from(nav.querySelectorAll('a'), row => row.getBoundingClientRect().height));
     return nav.clientHeight >= tallest && box.top >= 0 && box.bottom <= innerHeight;
   })).toBe(true);
+  const closeContents = panel.getByRole('button', { name: /Закрыть/ });
+  await expect(closeContents).toBeVisible();
+  expect(await closeContents.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await closeContents.click();
+  await expect(panel).toBeHidden();
+  await expect(button).toBeFocused();
   await page.setViewportSize({ width: 390, height: 659 });
-
+  await button.click();
+  await expect(panel).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await expect(button).toBeFocused();

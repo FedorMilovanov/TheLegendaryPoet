@@ -88,7 +88,10 @@ export default function SectionChip({ toc, current }: TocProps) {
       </button>
 
       <div ref={popRef} id="essay-toc-popover" popover="auto" className="section-chip-pop flex-col">
-        <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action">Оглавление · {toc.length}</div>
+        <button type="button" popoverTarget="essay-toc-popover" popoverTargetAction="hide"
+          className={`mb-2 flex min-h-11 shrink-0 items-center justify-between text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action ${readerFocusRing}`}>
+          Оглавление · {toc.length}<span className="sr-only"> — Закрыть</span><span aria-hidden="true" className="text-xl leading-none">×</span>
+        </button>
         <nav aria-label="Разделы статьи" className="overflow-y-auto overscroll-contain">
           <TocLinks toc={toc} current={current} close={() => popRef.current?.hidePopover?.()} />
         </nav>
