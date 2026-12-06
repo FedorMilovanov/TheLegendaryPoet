@@ -258,6 +258,64 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
   });
 
+  test('opening a reachable mobile TOC preserves the settled document position', async ({ page }, testInfo) => {
+    test.skip(!['android-pixel7', 'iphone-safari'].includes(testInfo.project.name), 'mobile native popover');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openEssay(page, 'sergei-yesenin-1921-1925');
+    await page.evaluate(() => document.fonts.ready);
+    const panel = page.locator('#essay-toc-popover');
+    const observe = () => page.evaluate(() => {
+      const button = document.querySelector('.section-chip-btn');
+      const rect = button.getBoundingClientRect();
+      const x = (rect.left + rect.right) / 2, y = (rect.top + rect.bottom) / 2;
+      return {
+        scrollY, x, y,
+        reachable: rect.top >= 0 && rect.bottom <= innerHeight && button.contains(document.elementFromPoint(x, y)),
+        focus: document.activeElement?.id || document.activeElement?.tagName,
+        chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        hash: location.hash, historyLength: history.length,
+      };
+    });
+    for (const hidden of [true, false]) {
+      // Geometry setup only, not a substitute for the real-input A/B/A witness.
+      await page.evaluate(() => window.scrollTo({ top: 3200, behavior: 'instant' }));
+      await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
+      if (!hidden) {
+        await page.evaluate(() => window.scrollBy({ top: -180, behavior: 'instant' }));
+        await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
+      }
+      await expect.poll(async () => (await observe()).reachable).toBe(true);
+      const before = await observe();
+      const item = { before };
+      try {
+        // A genuine touch at a proven hit point cannot invoke locator auto-scroll.
+        await page.touchscreen.tap(before.x, before.y);
+        await expect(panel).toBeVisible();
+        item.open = await observe();
+        expect(item.open.scrollY).toBe(before.scrollY);
+        expect(item.open.hash).toBe(before.hash);
+        expect(item.open.historyLength).toBe(before.historyLength);
+        const close = panel.getByRole('button', { name: /Закрыть/ });
+        const point = await close.evaluate(node => {
+          const r = node.getBoundingClientRect();
+          const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+          return { x, y, hit: node.contains(document.elementFromPoint(x, y)) };
+        });
+        expect(point.hit).toBe(true);
+        await page.touchscreen.tap(point.x, point.y);
+        await expect(panel).toBeHidden();
+        item.closed = await observe();
+        expect(item.closed.scrollY).toBe(before.scrollY);
+        expect(item.closed.hash).toBe(before.hash);
+        expect(item.closed.historyLength).toBe(before.historyLength);
+      } finally {
+        await testInfo.attach('mobile-toc-position-' + (hidden ? 'hidden' : 'visible') + '.json', {
+          body: JSON.stringify(item, null, 2), contentType: 'application/json',
+        });
+      }
+    }
+  });
+
   test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {
     await page.addInitScript(() => {
       const trace = [];
@@ -361,12 +419,29 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         const historyBefore = await page.evaluate(() => history.length);
         await mark('before-activation', label);
         if (mobile) {
-          await trigger.click();
+          const tapReachable = async (locator) => {
+            const point = await locator.evaluate(node => {
+              const rect = node.getBoundingClientRect();
+              const x = Math.round((rect.left + rect.right) / 2);
+              const y = Math.round((rect.top + rect.bottom) / 2);
+              return {
+                x, y,
+                reachable: rect.width > 0 && rect.height > 0 &&
+                  rect.top >= 0 && rect.bottom <= innerHeight &&
+                  node.contains(document.elementFromPoint(x, y)),
+              };
+            });
+            expect(point.reachable, label + ' touch target must already be reachable; do not auto-scroll it').toBe(true);
+            await page.touchscreen.tap(point.x, point.y);
+          };
+          const positionBeforePopover = await page.evaluate(() => Math.round(window.scrollY));
+          await tapReachable(trigger);
           await expect(panel).toBeVisible();
+          expect(await page.evaluate(() => Math.round(window.scrollY)), label + ' opening the TOC must not move the document').toBe(positionBeforePopover);
           await mark('popover-open', label);
           const link = panel.locator('nav a[href="' + hash + '"]');
           await expect(link).toBeVisible();
-          await link.click();
+          await tapReachable(link);
           await expect(panel).toBeHidden();
           await mark('popover-closed', label);
         } else {
