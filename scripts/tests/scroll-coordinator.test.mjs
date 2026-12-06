@@ -128,6 +128,20 @@ test('initial hash still scrolls to its target with header clearance', () => {
   assert.equal(app.window.scrollY, 204);
 });
 
+test('fractional anchor geometry never rounds into reserved clearance', () => {
+  const app = coordinator();
+  app.setAnchorDocumentY(300.75);
+  app.render({ key: 'poet', pathname: '/poets/a', hash: '#target' }, 'POP');
+  app.frame();
+  assert.equal(app.window.scrollY, 204);
+  assert.equal(app.target.getBoundingClientRect().top, 96.75);
+  app.setAnchorDocumentY(299.75);
+  app.window.emit('tlp-poet-corpus-hydrated', { poetId: 'a' });
+  app.frame();
+  assert.equal(app.window.scrollY, 203);
+  assert.equal(app.target.getBoundingClientRect().top, 96.75);
+});
+
 test('native fragment POP with the same fallback key does not restore the previous URL', () => {
   const app = coordinator();
   app.render({ key: 'default', pathname: '/essay', hash: '' }, 'POP'); app.frame();

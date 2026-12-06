@@ -181,7 +181,8 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
         })}
       </div>
 
-      <motion.ol layout className="mt-5 space-y-2.5">
+      {/* Fragment targets must keep layout geometry during source expansion. */}
+      <ol className="mt-5 space-y-2.5">
         <AnimatePresence initial={false} mode="popLayout">
           {visible.map(({ source, index }) => {
             const kind = sourceKind(source);
@@ -220,10 +221,9 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
               <motion.li
                 id={source.id ? `source-${source.id}` : undefined}
                 key={source.id ?? source.url ?? `${index}-${source.title}`}
-                layout
-                initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.99 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.99 }}
+                initial={reduceMotion ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
                 transition={{ type: 'spring', stiffness: 320, damping: 30 }}
                 className="scroll-mt-28 rounded-2xl target:ring-2 target:ring-[var(--tlp-control-active)] target:ring-offset-4 target:ring-offset-[var(--tlp-focus-offset)]"
               >
@@ -245,7 +245,7 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
             );
           })}
         </AnimatePresence>
-      </motion.ol>
+      </ol>
 
       {(hiddenCount > 0 || expanded) && filtered.length > collapsedLimit && (
         <div className="mt-6 flex justify-center">

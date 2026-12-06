@@ -233,7 +233,8 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     const scrollToHashTarget = (target: HTMLElement) => {
       if (yieldToFocusedDescendant(target)) return;
       window.dispatchEvent(new Event('tlp-anchor-navigation'));
-      const top = target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target);
+      // Round toward the document start so fractional pixels cannot hide an anchor.
+      const top = Math.floor(target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target));
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;
       cancelHashFocus?.();
@@ -262,8 +263,10 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       const target = document.getElementById(id);
       if (!target || yieldToFocusedDescendant(target)) return;
       const delta = target.getBoundingClientRect().top - anchorScrollOffset(target);
-      if (Math.abs(delta) < 1) return;
-      window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: 'auto' });
+      if (delta >= 0 && delta < 1) return;
+      const top = Math.max(0, Math.floor(window.scrollY + delta));
+      if (top === window.scrollY) return;
+      window.scrollTo({ top, behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;
     };
     const scheduleHashLayoutAlignment = () => {

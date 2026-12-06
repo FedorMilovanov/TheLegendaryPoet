@@ -184,6 +184,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         samples.push({
           phase, at: performance.now(), scrollY, top: rect.top,
           transform: getComputedStyle(source).transform,
+          listTransform: getComputedStyle(source.parentElement).transform,
           scrollMarginTop: getComputedStyle(source).scrollMarginTop,
           chipBottom: chip.getBoundingClientRect().bottom,
           chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
@@ -254,6 +255,11 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     expect(geometry.headerBottom).toBeGreaterThanOrEqual(80);
     expect(geometry.headerBottom).toBeLessThan(geometry.chipTop);
     expect(geometry.chipBottom).toBeLessThanOrEqual(geometry.sourceTop - 8);
+    expect(geometry.placementSamples.length).toBeGreaterThan(0);
+    for (const sample of geometry.placementSamples) {
+      expect(sample.transform, sample.phase + ' source anchor geometry').toBe('none');
+      expect(sample.listTransform, sample.phase + ' source list geometry').toBe('none');
+    }
     expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
     expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
   });
@@ -466,6 +472,20 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         if (mobile) {
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {
+          // The previous click leaves the pointer inside the independently
+          // scrollable TOC rail. Wheel over the article, not the sidebar.
+          const point = await page.locator('article .essay-body').evaluate(body => {
+            const rect = body.getBoundingClientRect();
+            const x = Math.round((Math.max(0, rect.left) + Math.min(innerWidth, rect.right)) / 2);
+            for (const fraction of [0.5, 0.35, 0.65]) {
+              const y = Math.round(innerHeight * fraction);
+              const hit = document.elementFromPoint(x, y);
+              if (hit && body.contains(hit)) return { x, y };
+            }
+            return null;
+          });
+          expect(point, label + ' must have a hit-tested article wheel target').not.toBeNull();
+          await page.mouse.move(point.x, point.y);
           await page.mouse.wheel(0, scrollInput);
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
