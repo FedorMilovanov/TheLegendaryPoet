@@ -8,6 +8,50 @@ async function openEssay(page, slug, hash = '') {
   await expect(page.locator('.essay-body > div').first()).toBeAttached();
 }
 
+// Sample the browser's real document position, not two potentially stale
+// reads during a compositor pause. A quiet period requires painted frames.
+async function settledDocument(page, differentFrom = null) {
+  return page.evaluate(previousY => new Promise((resolve, reject) => {
+    let lastY = window.scrollY;
+    let lastFrame = performance.now();
+    let quietSince = lastFrame;
+    let stableFrames = 0;
+    let frame = 0;
+    const deadline = setTimeout(() => {
+      cancelAnimationFrame(frame);
+      reject(new Error('Document did not settle: scrollY=' + scrollY + ', previous=' + previousY));
+    }, 5_000);
+    const tick = () => {
+      const now = performance.now();
+      const y = window.scrollY;
+      if (y !== lastY || now - lastFrame > 250) {
+        quietSince = now;
+        stableFrames = 0;
+      } else {
+        stableFrames++;
+      }
+      lastY = y;
+      lastFrame = now;
+      if (stableFrames >= 4 && now - quietSince >= 600 &&
+          (previousY === null || Math.round(y) !== previousY)) {
+        clearTimeout(deadline);
+        resolve({
+          historyState: history.state,
+          stateKey: history.state?.key ?? null,
+          stateIndex: history.state?.idx ?? null,
+          historyLength: history.length,
+          hash: location.hash,
+          rawScrollY: y,
+          scrollY: Math.round(y),
+        });
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  }), differentFrom);
+}
+
 async function expectVisibleFragment(page, hash) {
   const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top ?? -9999, decodeURIComponent(hash.slice(1)));
   expect(decodeURIComponent(new URL(page.url()).hash)).toBe(decodeURIComponent(hash));
@@ -280,6 +324,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         focus: document.activeElement?.id || document.activeElement?.tagName,
         chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
         hash: location.hash, historyLength: history.length,
+        stateKey: history.state?.key ?? null, stateIndex: history.state?.idx ?? null,
       };
     });
     for (const hidden of [true, false]) {
@@ -291,16 +336,20 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
       }
       await expect.poll(async () => (await observe()).reachable).toBe(true);
+      const settled = await settledDocument(page);
       const before = await observe();
+      expect(before.scrollY).toBe(settled.rawScrollY);
       const item = { before };
       try {
         // A genuine touch at a proven hit point cannot invoke locator auto-scroll.
         await page.touchscreen.tap(before.x, before.y);
         await expect(panel).toBeVisible();
-        item.open = await observe();
-        expect(item.open.scrollY).toBe(before.scrollY);
+        item.open = await settledDocument(page);
+        expect(item.open.rawScrollY).toBe(before.scrollY);
         expect(item.open.hash).toBe(before.hash);
         expect(item.open.historyLength).toBe(before.historyLength);
+        expect(item.open.stateKey).toBe(before.stateKey);
+        expect(item.open.stateIndex).toBe(before.stateIndex);
         const close = panel.getByRole('button', { name: /Закрыть/ });
         const point = await close.evaluate(node => {
           const r = node.getBoundingClientRect();
@@ -310,10 +359,12 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         expect(point.hit).toBe(true);
         await page.touchscreen.tap(point.x, point.y);
         await expect(panel).toBeHidden();
-        item.closed = await observe();
-        expect(item.closed.scrollY).toBe(before.scrollY);
+        item.closed = await settledDocument(page);
+        expect(item.closed.rawScrollY).toBe(before.scrollY);
         expect(item.closed.hash).toBe(before.hash);
         expect(item.closed.historyLength).toBe(before.historyLength);
+        expect(item.closed.stateKey).toBe(before.stateKey);
+        expect(item.closed.stateIndex).toBe(before.stateIndex);
       } finally {
         await testInfo.attach('mobile-toc-position-' + (hidden ? 'hidden' : 'visible') + '.json', {
           body: JSON.stringify(item, null, 2), contentType: 'application/json',
@@ -371,6 +422,17 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           setTimeout(() => snapshot('toc-click-after-dispatch', { ...detail, defaultPrevented: event.defaultPrevented }), 0);
         }
       }, true);
+      window.addEventListener('keydown', event => {
+        if (event.key === 'PageDown') snapshot('reader-keydown', { trusted: event.isTrusted, key: event.key });
+      }, true);
+      window.addEventListener('wheel', event => {
+        const node = event.target instanceof Element ? event.target : null;
+        snapshot('reader-wheel', {
+          trusted: event.isTrusted, deltaY: event.deltaY,
+          article: Boolean(node?.closest('article .essay-body')),
+          rail: Boolean(node?.closest('.reader-sticky-panel')),
+        });
+      }, { capture: true, passive: true });
       window.addEventListener('hashchange', event => snapshot('hashchange', {
         oldURL: event.oldURL,
         newURL: event.newURL,
@@ -422,7 +484,11 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       expect(hashB).toMatch(/^#sec-/);
 
       const activate = async (hash, scrollInput, label) => {
-        const historyBefore = await page.evaluate(() => history.length);
+        const initial = await settledDocument(page);
+        const historyBefore = initial.historyLength;
+        if (mobile && observations.activations.length) {
+          expect(initial.scrollY, label + ' previous reading position must remain settled').toBe(observations.activations.at(-1).scrollY);
+        }
         await mark('before-activation', label);
         if (mobile) {
           const tapReachable = async (locator) => {
@@ -440,10 +506,14 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
             expect(point.reachable, label + ' touch target must already be reachable; do not auto-scroll it').toBe(true);
             await page.touchscreen.tap(point.x, point.y);
           };
-          const positionBeforePopover = await page.evaluate(() => Math.round(window.scrollY));
           await tapReachable(trigger);
           await expect(panel).toBeVisible();
-          expect(await page.evaluate(() => Math.round(window.scrollY)), label + ' opening the TOC must not move the document').toBe(positionBeforePopover);
+          const opened = await settledDocument(page);
+          expect(opened.rawScrollY, label + ' opening the TOC must not move the document').toBe(initial.rawScrollY);
+          expect(opened.hash).toBe(initial.hash);
+          expect(opened.historyLength).toBe(initial.historyLength);
+          expect(opened.stateKey).toBe(initial.stateKey);
+          expect(opened.stateIndex).toBe(initial.stateIndex);
           await mark('popover-open', label);
           const link = panel.locator('nav a[href="' + hash + '"]');
           await expect(link).toBeVisible();
@@ -468,7 +538,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
 
         // Save a reader-owned position using real input. Never seed history
         // restoration with window.scrollTo(), which bypasses the reader path.
-        const beforeY = Math.round(await page.evaluate(() => window.scrollY));
+        const beforeY = (await settledDocument(page)).scrollY;
         if (mobile) {
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {
@@ -489,23 +559,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           await page.mouse.wheel(0, scrollInput);
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
-        await expect.poll(async () => {
-          const first = Math.round(await page.evaluate(() => window.scrollY));
-          await page.waitForTimeout(100);
-          const second = Math.round(await page.evaluate(() => window.scrollY));
-          return first === second ? second : null;
-        }, {
-          timeout: 5_000,
-          message: label + ' reader scroll must settle',
-        }).not.toBeNull();
-
-        const sample = await page.evaluate(() => ({
-          historyState: history.state,
-          stateKey: history.state?.key ?? null,
-          stateIndex: history.state?.idx ?? null,
-          historyLength: history.length,
-          scrollY: Math.round(window.scrollY),
-        }));
+        const sample = await settledDocument(page, beforeY);
         observations.activations.push({ label, ...sample });
         await mark('reading-position-sampled', label);
         expect(sample.scrollY).not.toBe(beforeY);
