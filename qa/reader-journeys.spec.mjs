@@ -572,7 +572,7 @@ test.describe('animated modal exit lifetime', () => {
               };
             }).filter(image => image.visible || image.inDialog).slice(-16);
             const imageResources = performance.getEntriesByType('resource')
-              .filter(entry => entry.initiatorType === 'img' || /\\.(?:avif|webp|png|jpe?g)(?:[?#]|$)/i.test(entry.name))
+              .filter(entry => entry.initiatorType === 'img' || ['.avif', '.webp', '.png', '.jpg', '.jpeg'].some(extension => entry.name.toLowerCase().includes(extension)))
               .slice(-16)
               .map(entry => ({
                 name: entry.name.split('/').pop(),
