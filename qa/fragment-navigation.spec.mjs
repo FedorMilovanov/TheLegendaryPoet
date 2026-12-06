@@ -450,6 +450,8 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           observations.traversals.push({ label, expected: saved.scrollY, ...restored });
         }
         expect(observations.traversals.at(-1).scrollY, label + ' must remain settled').toBe(saved.scrollY);
+        expect(observations.traversals.at(-1).stateKey, label + ' must retain entry identity').toBe(saved.stateKey);
+        expect(observations.traversals.at(-1).stateIndex, label + ' must retain entry index').toBe(saved.stateIndex);
       };
 
       await traverse('back', hashB, b, 'Back to B');

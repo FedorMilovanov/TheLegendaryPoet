@@ -93,32 +93,38 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
         ? window.history.state as Record<string, unknown> : {};
       const key = typeof state.key === 'string' ? state.key : null;
       const fromNativeClick = nativeAnchorClickRef.current;
+      const alreadyCommitted = key === stateKey && window.location.hash === activeHash && window.location.pathname === location.pathname;
+      window.history.scrollRestoration = 'manual';
       if (typeof state.idx === 'number') historyIndexRef.current = state.idx;
       if (fromNativeClick && (window.location?.hash ?? activeHash) !== activeHash &&
           (!key || key === activeEntryKeyRef.current)) {
         popstateKeyRef.current = assignEntryKey(state);
         syncRouter();
       } else {
-        popstateKeyRef.current = window.location.hash !== activeHash ? key ?? 'default' : null;
+        // Router may have committed the destination before this listener runs.
+        popstateKeyRef.current = key ?? (window.location.hash !== activeHash ? 'default' : null);
         if (key) activeEntryKeyRef.current = key;
       }
       nativeAnchorClickRef.current = false;
-      if (!fromNativeClick) positionsRef.current.set(entry, lastY);
-      unrestoredEntryRef.current = entry;
+      if (!alreadyCommitted) {
+        if (!fromNativeClick) positionsRef.current.set(entry, lastY);
+        unrestoredEntryRef.current = entry;
+      }
     };
     const onHashChange = () => {
       const state = window.history.state && typeof window.history.state === 'object'
         ? window.history.state as Record<string, unknown> : {};
       const key = typeof state.key === 'string' ? state.key : null;
       const popped = popstateKeyRef.current;
-      const wasPop = popped !== null && (!key || key === popped);
       const wasNativeClick = nativeAnchorClickRef.current;
-      const nextKey = wasPop ? popped : key && key !== activeEntryKeyRef.current ? key : assignEntryKey(state);
+      const wasPop = (popped !== null && (!key || key === popped)) || (!wasNativeClick && key !== null && key === stateKey);
+      const nextKey = wasPop ? key ?? popped ?? 'default' : key && key !== activeEntryKeyRef.current ? key : assignEntryKey(state);
+      window.history.scrollRestoration = 'manual';
       if (typeof state.idx === 'number' && key === nextKey) historyIndexRef.current = state.idx;
       activeEntryKeyRef.current = nextKey;
       nativeAnchorClickRef.current = false;
       popstateKeyRef.current = null;
-      if (!wasNativeClick && popped === null) {
+      if (!wasNativeClick && !wasPop && popped === null) {
         positionsRef.current.set(entry, lastY);
         unrestoredEntryRef.current = entry;
       }

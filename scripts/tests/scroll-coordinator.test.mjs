@@ -25,10 +25,17 @@ function coordinator() {
   let maxY = Infinity, paused = false;
   let focusRequests = 0, focusCancels = 0;
   let refIndex = 0, effectIndex = 0, nextFrame = 0, nextTimer = 0;
-  const timers = new Map();
+  const timers = new Map(), historyWrites = [];
   let location = { key: 'first', pathname: '/essay', hash: '' }, navigation = 'POP';
   const window = {
-    history: { scrollRestoration: 'auto' }, scrollY: 0,
+    history: {
+      scrollRestoration: 'auto',
+      state: null,
+      replaceState(state) { this.state = state; historyWrites.push(state); },
+    },
+    location: { pathname: '/essay', hash: '', href: '/essay' },
+    scrollY: 0,
+    crypto: { randomUUID: () => 'new-native-key' },
     matchMedia: () => ({ matches: true }),
     addEventListener(type, callback) {
       if (!listeners.has(type)) listeners.set(type, new Set());
@@ -76,7 +83,7 @@ function coordinator() {
           effects[index] = { callback, deps, pending: true };
   }
   return {
-    window, target, descendant, calls, events, setFocus(value) { document.activeElement = value; }, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
+    window, target, descendant, calls, events, historyWrites, setFocus(value) { document.activeElement = value; }, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
     setAnchorAvailable(value) { anchorAvailable = value; }, mutate() { activeObserver?.callback(); },
     focusStats() { return { focusRequests, focusCancels }; }, hasObserver() { return Boolean(activeObserver); },
     render(nextLocation = location, nextNavigation = navigation) {
@@ -509,3 +516,33 @@ test('deferred ordinary PUSH cannot overwrite the next route or outlive its dead
   app.setPaused(false); app.window.emit('tlp-scroll-resumed'); app.frame();
   assert.equal(app.window.scrollY, 204);
 });
+
+for (const order of ['pop-before-render', 'pop-after-render', 'hash-after-render']) {
+  test('native keyed traversal retains identity and saved reading position: ' + order, () => {
+    const app = coordinator();
+    const a = { key: 'A', pathname: '/essay', hash: '#target' };
+    const b = { key: 'B', pathname: '/essay', hash: '#other' };
+    const nativeState = (loc, idx) => {
+      app.window.history.state = { key: loc.key, idx };
+      app.window.location = { pathname: loc.pathname, hash: loc.hash, href: loc.pathname + loc.hash };
+    };
+    nativeState(b, 2);
+    app.render(b); app.frame();
+    app.window.scrollTo({ top: 8593 });
+    nativeState(a, 3);
+    app.render(a, 'PUSH'); app.frame();
+    app.window.scrollTo({ top: 3418 });
+    nativeState(b, 2);
+    app.window.history.scrollRestoration = 'auto';
+    if (order === 'pop-before-render') app.window.emit('popstate');
+    app.render(b, 'POP');
+    if (order === 'pop-after-render') app.window.emit('popstate');
+    app.window.emit('hashchange');
+    app.frame();
+    assert.equal(app.window.history.state.key, 'B');
+    assert.equal(app.window.history.state.idx, 2);
+    assert.deepEqual(app.historyWrites, []);
+    assert.equal(app.window.history.scrollRestoration, 'manual');
+    assert.equal(app.window.scrollY, 8593);
+  });
+}
