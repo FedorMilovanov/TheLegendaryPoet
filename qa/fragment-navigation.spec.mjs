@@ -174,6 +174,31 @@ test('share selection rejects private or stale ranges and preserves later reader
 test.describe('Reader release witnesses W223/W226/W262', () => {
   test('cold deep link to collapsed source 13 clears the mobile chapter chip', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      const samples = [];
+      const record = (phase) => {
+        const source = document.getElementById('source-brik-variants');
+        const chip = document.querySelector('.section-chip');
+        if (!source || !chip || samples.length >= 100) return;
+        const rect = source.getBoundingClientRect();
+        samples.push({
+          phase, at: performance.now(), scrollY, top: rect.top,
+          transform: getComputedStyle(source).transform,
+          scrollMarginTop: getComputedStyle(source).scrollMarginTop,
+          chipBottom: chip.getBoundingClientRect().bottom,
+          chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        });
+      };
+      Object.defineProperty(window, '__tlpSource13Samples', { value: samples });
+      const scrollTo = window.scrollTo.bind(window);
+      window.scrollTo = function (...args) {
+        record('before-scrollTo');
+        const result = scrollTo(...args);
+        record('after-scrollTo');
+        requestAnimationFrame(() => record('next-frame'));
+        return result;
+      };
+    });
     await openEssay(page, 'brik-case', '#source-brik-variants');
     const source = page.locator('#source-brik-variants');
     await expect(source).toBeAttached();
@@ -184,27 +209,28 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     await page.waitForTimeout(1_400);
     const geometry = await page.evaluate(() => {
       const source = document.getElementById('source-brik-variants');
-      const chip = document.querySelector('.section-chip-btn');
+      const chip = document.querySelector('.section-chip');
+      const button = chip?.querySelector('.section-chip-btn');
       const header = document.querySelector('.site-header');
-      if (!source || !chip || !header) return null;
+      if (!source || !chip || !button || !header) return null;
       const sourceRect = source.getBoundingClientRect();
-      const chipRect = chip.getBoundingClientRect();
+      const chipRect = button.getBoundingClientRect();
       const headerRect = header.getBoundingClientRect();
+      const wrapperRect = chip.getBoundingClientRect();
       return {
         sourceNumber: source.querySelector('span')?.textContent?.trim(),
         sourceTop: sourceRect.top,
         sourceBottom: sourceRect.bottom,
+        sourceTransform: getComputedStyle(source).transform,
         sourceScrollMarginTop: getComputedStyle(source).scrollMarginTop,
         sourceDocumentTop: sourceRect.top + scrollY,
         chipTop: chipRect.top,
         chipBottom: chipRect.bottom,
         chipHeight: chipRect.height,
         chipCssTop: getComputedStyle(chip).top,
-        chipButton: (() => {
-          const button = chip.querySelector('.section-chip-btn');
-          const rect = button?.getBoundingClientRect();
-          return rect ? { top: rect.top, bottom: rect.bottom, height: rect.height } : null;
-        })(),
+        chipWrapper: { top: wrapperRect.top, bottom: wrapperRect.bottom, height: wrapperRect.height },
+        chipButton: { top: chipRect.top, bottom: chipRect.bottom, height: chipRect.height },
+        placementSamples: window.__tlpSource13Samples ?? [],
         headerTop: headerRect.top,
         headerBottom: headerRect.bottom,
         rootFontSize: getComputedStyle(document.documentElement).fontSize,
@@ -242,6 +268,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           at: performance.now(),
           hash: location.hash,
           scrollY: Math.round(window.scrollY),
+          activeElement: document.activeElement?.id || document.activeElement?.tagName || null,
           historyLength: history.length,
           scrollRestoration: history.scrollRestoration,
           state: history.state && {
@@ -250,9 +277,10 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           },
           ...detail,
         });
-        if (trace.length > 120) trace.shift();
+        if (trace.length > 400) trace.shift();
       };
       Object.defineProperty(window, '__tlpNativeHistoryTrace', { value: trace });
+      Object.defineProperty(window, '__tlpNativeHistorySnapshot', { value: snapshot });
       const replaceState = history.replaceState.bind(history);
       history.replaceState = function (state, unused, url) {
         const result = replaceState(state, unused, url);
@@ -273,12 +301,11 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       document.addEventListener('click', event => {
         if (!(event.target instanceof Element)) return;
         const link = event.target.closest('a[href^="#sec-"]');
-        if (link) snapshot('toc-click', {
-          href: link.getAttribute('href'),
-          trusted: event.isTrusted,
-          button: event.button,
-          defaultPrevented: event.defaultPrevented,
-        });
+        if (link) {
+          const detail = { href: link.getAttribute('href'), trusted: event.isTrusted, button: event.button };
+          snapshot('toc-click-capture', { ...detail, defaultPrevented: event.defaultPrevented });
+          setTimeout(() => snapshot('toc-click-after-dispatch', { ...detail, defaultPrevented: event.defaultPrevented }), 0);
+        }
       }, true);
       window.addEventListener('hashchange', event => snapshot('hashchange', {
         oldURL: event.oldURL,
@@ -289,7 +316,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       }), true);
       window.addEventListener('scroll', () => {
         const next = Math.round(window.scrollY);
-        if (Math.abs(next - lastScroll) >= 80) {
+        if (next !== lastScroll) {
           lastScroll = next;
           snapshot('scroll');
         }
@@ -318,102 +345,113 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       return values;
     };
 
-    const hashes = await readHashes();
-    expect(hashes).toHaveLength(2);
-    const [hashA, hashB] = hashes;
-    expect(hashA).toMatch(/^#sec-/);
-    expect(hashB).toMatch(/^#sec-/);
+    const observations = { activations: [], traversals: [] };
+    const mark = (phase, label) => page.evaluate(({ phase, label }) => {
+      window.__tlpNativeHistorySnapshot?.(phase, { label });
+    }, { phase, label });
 
-    const activate = async (hash, scrollInput, label) => {
-      const historyBefore = await page.evaluate(() => history.length);
-      if (mobile) {
-        await trigger.click();
-        await expect(panel).toBeVisible();
-        const link = panel.locator('nav a[href="' + hash + '"]');
-        await expect(link).toBeVisible();
-        await link.click();
-        await expect(panel).toBeHidden();
-      } else {
-        const link = page.locator('aside nav a[href="' + hash + '"]');
-        await expect(link).toBeVisible();
-        await link.click();
-      }
+    try {
+      const hashes = await readHashes();
+      expect(hashes).toHaveLength(2);
+      const [hashA, hashB] = hashes;
+      expect(hashA).toMatch(/^#sec-/);
+      expect(hashB).toMatch(/^#sec-/);
 
-      await expect(page).toHaveURL(url => url.hash === hash);
-      await expect.poll(() => page.evaluate(() => history.length)).toBe(historyBefore + 1);
-      const targetId = decodeURIComponent(hash.slice(1));
-      const target = page.locator('[id="' + targetId + '"]');
-      await expect(target).toBeVisible();
-      await expect.poll(() => target.evaluate(node => {
-        const rect = node.getBoundingClientRect();
-        return rect.top < innerHeight && rect.bottom > 0;
-      })).toBe(true);
+      const activate = async (hash, scrollInput, label) => {
+        const historyBefore = await page.evaluate(() => history.length);
+        await mark('before-activation', label);
+        if (mobile) {
+          await trigger.click();
+          await expect(panel).toBeVisible();
+          await mark('popover-open', label);
+          const link = panel.locator('nav a[href="' + hash + '"]');
+          await expect(link).toBeVisible();
+          await link.click();
+          await expect(panel).toBeHidden();
+          await mark('popover-closed', label);
+        } else {
+          const link = page.locator('aside nav a[href="' + hash + '"]');
+          await expect(link).toBeVisible();
+          await link.click();
+        }
 
-      // Save a reader-owned position using real input. Never seed history
-      // restoration with window.scrollTo(), which bypasses the reader path.
-      const beforeY = Math.round(await page.evaluate(() => window.scrollY));
-      if (mobile) {
-        for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
-      } else {
-        await page.mouse.wheel(0, scrollInput);
-      }
-      await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
-      await expect.poll(async () => {
-        const first = Math.round(await page.evaluate(() => window.scrollY));
-        await page.waitForTimeout(100);
-        const second = Math.round(await page.evaluate(() => window.scrollY));
-        return first === second ? second : null;
-      }, {
-        timeout: 5_000,
-        message: label + ' reader scroll must settle',
-      }).not.toBeNull();
+        await expect(page).toHaveURL(url => url.hash === hash);
+        await expect.poll(() => page.evaluate(() => history.length)).toBe(historyBefore + 1);
+        const targetId = decodeURIComponent(hash.slice(1));
+        const target = page.locator('[id="' + targetId + '"]');
+        await expect(target).toBeVisible();
+        await expect.poll(() => target.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.top < innerHeight && rect.bottom > 0;
+        })).toBe(true);
 
-      const sample = await page.evaluate(() => ({
-        historyState: history.state,
-        stateKey: history.state?.key ?? null,
-        stateIndex: history.state?.idx ?? null,
-        historyLength: history.length,
-        scrollY: Math.round(window.scrollY),
-      }));
-      expect(sample.scrollY).not.toBe(beforeY);
-      return sample;
-    };
-
-    const scrollInputs = mobile ? [1, 2, 3] : [160, 320, 480];
-    const a1 = await activate(hashA, scrollInputs[0], 'A1');
-    const b = await activate(hashB, scrollInputs[1], 'B');
-    const a2 = await activate(hashA, scrollInputs[2], 'A2');
-    expect(new Set([a1.scrollY, b.scrollY, a2.scrollY]).size).toBe(3);
-    const observations = { a1, b, a2, traversals: [] };
-
-    const traverse = async (direction, hash, saved, label) => {
-      await page.evaluate(dir => history[dir](), direction);
-      await expect(page).toHaveURL(url => url.hash === hash);
-      try {
+        // Save a reader-owned position using real input. Never seed history
+        // restoration with window.scrollTo(), which bypasses the reader path.
+        const beforeY = Math.round(await page.evaluate(() => window.scrollY));
+        if (mobile) {
+          for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
+        } else {
+          await page.mouse.wheel(0, scrollInput);
+        }
+        await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
         await expect.poll(async () => {
-          const first = await page.evaluate(() => Math.round(window.scrollY));
+          const first = Math.round(await page.evaluate(() => window.scrollY));
           await page.waitForTimeout(100);
-          const second = await page.evaluate(() => Math.round(window.scrollY));
+          const second = Math.round(await page.evaluate(() => window.scrollY));
           return first === second ? second : null;
         }, {
           timeout: 5_000,
-          message: label + ' must restore its own scroll position',
-        }).toBe(saved.scrollY);
-        await page.waitForTimeout(600);
-      } finally {
-        const restored = await page.evaluate(() => ({
+          message: label + ' reader scroll must settle',
+        }).not.toBeNull();
+
+        const sample = await page.evaluate(() => ({
           historyState: history.state,
           stateKey: history.state?.key ?? null,
           stateIndex: history.state?.idx ?? null,
           historyLength: history.length,
           scrollY: Math.round(window.scrollY),
         }));
-        observations.traversals.push({ label, expected: saved.scrollY, ...restored });
-      }
-      expect(observations.traversals.at(-1).scrollY, label + ' must remain settled').toBe(saved.scrollY);
-    };
+        observations.activations.push({ label, ...sample });
+        await mark('reading-position-sampled', label);
+        expect(sample.scrollY).not.toBe(beforeY);
+        return sample;
+      };
 
-    try {
+      const scrollInputs = mobile ? [1, 2, 3] : [160, 320, 480];
+      const a1 = await activate(hashA, scrollInputs[0], 'A1');
+      const b = await activate(hashB, scrollInputs[1], 'B');
+      const a2 = await activate(hashA, scrollInputs[2], 'A2');
+      expect(new Set([a1.scrollY, b.scrollY, a2.scrollY]).size).toBe(3);
+      Object.assign(observations, { a1, b, a2 });
+
+      const traverse = async (direction, hash, saved, label) => {
+        await mark('before-traversal', label);
+        try {
+          await page.evaluate(dir => history[dir](), direction);
+          await expect(page).toHaveURL(url => url.hash === hash);
+          await expect.poll(async () => {
+            const first = await page.evaluate(() => Math.round(window.scrollY));
+            await page.waitForTimeout(100);
+            const second = await page.evaluate(() => Math.round(window.scrollY));
+            return first === second ? second : null;
+          }, {
+            timeout: 5_000,
+            message: label + ' must restore its own scroll position',
+          }).toBe(saved.scrollY);
+          await page.waitForTimeout(600);
+        } finally {
+          const restored = await page.evaluate(() => ({
+            historyState: history.state,
+            stateKey: history.state?.key ?? null,
+            stateIndex: history.state?.idx ?? null,
+            historyLength: history.length,
+            scrollY: Math.round(window.scrollY),
+          }));
+          observations.traversals.push({ label, expected: saved.scrollY, ...restored });
+        }
+        expect(observations.traversals.at(-1).scrollY, label + ' must remain settled').toBe(saved.scrollY);
+      };
+
       await traverse('back', hashB, b, 'Back to B');
       await traverse('back', hashA, a1, 'Back to A1');
       await traverse('forward', hashB, b, 'Forward to B');
