@@ -1,53 +1,63 @@
 import { useEffect, useState, type RefObject } from 'react';
+import { anchorScrollOffset } from '../../utils/smoothScroll';
 
 type ReadingProgressProps = {
   articleRef: RefObject<HTMLElement | null>;
+  label?: string;
+  onActiveSectionChange?: (anchor: string | null) => void;
 };
 
 /**
  * Hairline reading-progress bar owned by the semantic article boundary.
- * One passive scroll/resize observer and one ResizeObserver all schedule the
- * same RAF-coalesced calculation, so late media/layout changes never create a
- * second progress authority. Post-article community/footer content is excluded.
+ * One passive scroll/resize listener and one ResizeObserver schedule the same
+ * RAF-coalesced calculation for progress and active-section state. Post-article
+ * community/footer content is excluded.
  */
-export default function ReadingProgress({ articleRef }: ReadingProgressProps) {
+export default function ReadingProgress({ articleRef, label = 'Прогресс чтения статьи', onActiveSectionChange }: ReadingProgressProps) {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     let frame = 0;
+    const article = articleRef.current;
+    if (!article) { onActiveSectionChange?.(null); setProgress(0); return; }
+    const headings = onActiveSectionChange ? article.querySelectorAll<HTMLElement>('.essay-body h2[id]') : [];
+    let lastActive: string | null | undefined;
 
     const update = () => {
       frame = 0;
-      const article = articleRef.current;
-      if (!article) {
-        setProgress(0);
-        return;
-      }
-
       const rect = article.getBoundingClientRect();
-      const scrollTop = window.scrollY;
       const viewportHeight = window.innerHeight;
-      const articleTop = scrollTop + rect.top;
-      const articleBottom = scrollTop + rect.bottom;
-      const articleEndScroll = Math.max(articleTop, articleBottom - viewportHeight);
-      const span = articleEndScroll - articleTop;
+      const articleBottom = rect.bottom;
+      const span = articleBottom - viewportHeight - rect.top;
       const nextProgress = span > 0
-        ? Math.min(100, Math.max(0, ((scrollTop - articleTop) / span) * 100))
-        : scrollTop >= articleTop ? 100 : 0;
+        ? Math.min(100, Math.max(0, -rect.top / span * 100))
+        : rect.top <= 0 ? 100 : 0;
 
       setProgress((current) => (Math.abs(current - nextProgress) < 0.05 ? current : nextProgress));
+
+      if (onActiveSectionChange) {
+        const line = Math.max(viewportHeight * 0.34, headings[0] ? anchorScrollOffset(headings[0]) + 8 : 0);
+        let active: string | null = null;
+        for (const heading of headings) {
+          if (heading.getBoundingClientRect().top > line) break;
+          active = heading.id;
+        }
+        if (active !== lastActive) {
+          lastActive = active;
+          onActiveSectionChange(active);
+        }
+      }
     };
 
     const scheduleUpdate = () => {
       if (!frame) frame = window.requestAnimationFrame(update);
     };
 
-    const article = articleRef.current;
-    const resizeObserver = article && typeof ResizeObserver !== 'undefined'
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(scheduleUpdate)
       : null;
 
-    if (article) resizeObserver?.observe(article);
+    resizeObserver?.observe(article);
     scheduleUpdate();
     window.addEventListener('scroll', scheduleUpdate, { passive: true });
     window.addEventListener('resize', scheduleUpdate, { passive: true });
@@ -58,7 +68,7 @@ export default function ReadingProgress({ articleRef }: ReadingProgressProps) {
       resizeObserver?.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [articleRef]);
+  }, [articleRef, onActiveSectionChange]);
 
   const semanticProgress = Math.round(progress);
 
@@ -66,7 +76,7 @@ export default function ReadingProgress({ articleRef }: ReadingProgressProps) {
     <div
       className="reading-progress fixed left-0 z-[70] h-[2px] w-full bg-cyan-950/60"
       role="progressbar"
-      aria-label="Прогресс чтения статьи"
+      aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={semanticProgress}

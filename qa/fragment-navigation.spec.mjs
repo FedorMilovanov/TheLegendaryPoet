@@ -10,7 +10,7 @@ async function openEssay(page, slug, hash = '') {
 
 async function expectVisibleFragment(page, hash) {
   const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top ?? -9999, decodeURIComponent(hash.slice(1)));
-  expect(decodeURIComponent(new URL(page.url()).hash)).toBe(hash);
+  expect(decodeURIComponent(new URL(page.url()).hash)).toBe(decodeURIComponent(hash));
   expect(top).toBeGreaterThan(80);
   expect(top).toBeLessThan(170);
 }
@@ -21,12 +21,14 @@ test.describe('native fragment navigation and stable geometry', () => {
     const target = page.locator('aside nav a[href^="#sec-"]').nth(2);
     const hash = await target.getAttribute('href');
     expect(hash).toMatch(/^#sec-/);
-    if ((page.viewportSize()?.width ?? 1280) < 768) {
+    if ((page.viewportSize()?.width ?? 1280) < 1024) {
       await page.evaluate(() => window.scrollTo(0, 2400));
       await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
-      await page.locator('.section-chip button[popovertarget]').click();
+      await page.locator('.section-chip-btn').click();
       await expect(page.locator('#essay-toc-popover')).toBeVisible();
-      await page.locator('#essay-toc-popover button').nth(2).click();
+      const row = page.locator('#essay-toc-popover').getByRole('link').nth(2);
+      await expect(row).toHaveAttribute('href', hash);
+      await row.click();
     } else {
       await target.focus();
       await page.keyboard.press('Enter');
@@ -166,4 +168,447 @@ test('share selection rejects private or stale ranges and preserves later reader
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => document.getSelection().toString())).toBe(selected);
   await expect(chip).toHaveText('Ссылка на строку');
+});
+
+
+test.describe('Reader release witnesses W223/W226/W262', () => {
+  test('cold deep link to collapsed source 13 clears the mobile chapter chip', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      const samples = [];
+      const record = (phase) => {
+        const source = document.getElementById('source-brik-variants');
+        const chip = document.querySelector('.section-chip');
+        if (!source || !chip || samples.length >= 100) return;
+        const rect = source.getBoundingClientRect();
+        samples.push({
+          phase, at: performance.now(), scrollY, top: rect.top,
+          transform: getComputedStyle(source).transform,
+          scrollMarginTop: getComputedStyle(source).scrollMarginTop,
+          chipBottom: chip.getBoundingClientRect().bottom,
+          chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        });
+      };
+      Object.defineProperty(window, '__tlpSource13Samples', { value: samples });
+      const scrollTo = window.scrollTo.bind(window);
+      window.scrollTo = function (...args) {
+        record('before-scrollTo');
+        const result = scrollTo(...args);
+        record('after-scrollTo');
+        requestAnimationFrame(() => record('next-frame'));
+        return result;
+      };
+    });
+    await openEssay(page, 'brik-case', '#source-brik-variants');
+    const source = page.locator('#source-brik-variants');
+    await expect(source).toBeAttached();
+    await expect(source).toBeVisible();
+
+    // Wait for SourceLibrary expansion, both scroll owners, sticky transitions,
+    // and the bounded post-layout alignment to finish before measuring paint.
+    await page.waitForTimeout(1_400);
+    const geometry = await page.evaluate(() => {
+      const source = document.getElementById('source-brik-variants');
+      const chip = document.querySelector('.section-chip');
+      const button = chip?.querySelector('.section-chip-btn');
+      const header = document.querySelector('.site-header');
+      if (!source || !chip || !button || !header) return null;
+      const sourceRect = source.getBoundingClientRect();
+      const chipRect = button.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      const wrapperRect = chip.getBoundingClientRect();
+      return {
+        sourceNumber: source.querySelector('span')?.textContent?.trim(),
+        sourceTop: sourceRect.top,
+        sourceBottom: sourceRect.bottom,
+        sourceTransform: getComputedStyle(source).transform,
+        sourceScrollMarginTop: getComputedStyle(source).scrollMarginTop,
+        sourceDocumentTop: sourceRect.top + scrollY,
+        chipTop: chipRect.top,
+        chipBottom: chipRect.bottom,
+        chipHeight: chipRect.height,
+        chipCssTop: getComputedStyle(chip).top,
+        chipWrapper: { top: wrapperRect.top, bottom: wrapperRect.bottom, height: wrapperRect.height },
+        chipButton: { top: chipRect.top, bottom: chipRect.bottom, height: chipRect.height },
+        placementSamples: window.__tlpSource13Samples ?? [],
+        headerTop: headerRect.top,
+        headerBottom: headerRect.bottom,
+        rootFontSize: getComputedStyle(document.documentElement).fontSize,
+        essayTocTop: getComputedStyle(document.documentElement).getPropertyValue('--essay-toc-top').trim(),
+        chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        hash: location.hash,
+        scrollY,
+        viewportHeight: innerHeight,
+      };
+    });
+    console.log('W223_SOURCE_13_GEOMETRY ' + JSON.stringify(geometry));
+    await testInfo.attach('source-13-mobile-clearance.json', {
+      body: JSON.stringify(geometry, null, 2),
+      contentType: 'application/json',
+    });
+    expect(geometry).not.toBeNull();
+    expect(geometry.sourceNumber).toBe('13');
+    expect(geometry.hash).toBe('#source-brik-variants');
+    expect(geometry.chromeHidden).toBe(false);
+    expect(geometry.headerTop).toBeGreaterThanOrEqual(-1);
+    expect(geometry.headerBottom).toBeGreaterThanOrEqual(80);
+    expect(geometry.headerBottom).toBeLessThan(geometry.chipTop);
+    expect(geometry.chipBottom).toBeLessThanOrEqual(geometry.sourceTop - 8);
+    expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
+    expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
+  });
+
+  test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      const trace = [];
+      let lastScroll = 0;
+      const snapshot = (kind, detail = {}) => {
+        trace.push({
+          kind,
+          at: performance.now(),
+          hash: location.hash,
+          scrollY: Math.round(window.scrollY),
+          activeElement: document.activeElement?.id || document.activeElement?.tagName || null,
+          historyLength: history.length,
+          scrollRestoration: history.scrollRestoration,
+          state: history.state && {
+            key: history.state.key ?? null,
+            idx: history.state.idx ?? null,
+          },
+          ...detail,
+        });
+        if (trace.length > 400) trace.shift();
+      };
+      Object.defineProperty(window, '__tlpNativeHistoryTrace', { value: trace });
+      Object.defineProperty(window, '__tlpNativeHistorySnapshot', { value: snapshot });
+      const replaceState = history.replaceState.bind(history);
+      history.replaceState = function (state, unused, url) {
+        const result = replaceState(state, unused, url);
+        snapshot('replaceState', { writtenState: state && { key: state.key ?? null, idx: state.idx ?? null } });
+        return result;
+      };
+      const pushState = history.pushState.bind(history);
+      history.pushState = function (state, unused, url) {
+        const result = pushState(state, unused, url);
+        snapshot('pushState', { writtenState: state && { key: state.key ?? null, idx: state.idx ?? null } });
+        return result;
+      };
+      const scrollTo = window.scrollTo.bind(window);
+      window.scrollTo = function (...args) {
+        snapshot('scrollTo', { args: args.map(value => typeof value === 'object' ? { ...value } : value) });
+        return scrollTo(...args);
+      };
+      document.addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest('a[href^="#sec-"]');
+        if (link) {
+          const detail = { href: link.getAttribute('href'), trusted: event.isTrusted, button: event.button };
+          snapshot('toc-click-capture', { ...detail, defaultPrevented: event.defaultPrevented });
+          setTimeout(() => snapshot('toc-click-after-dispatch', { ...detail, defaultPrevented: event.defaultPrevented }), 0);
+        }
+      }, true);
+      window.addEventListener('hashchange', event => snapshot('hashchange', {
+        oldURL: event.oldURL,
+        newURL: event.newURL,
+      }), true);
+      window.addEventListener('popstate', event => snapshot('popstate', {
+        eventState: event.state && { key: event.state.key ?? null, idx: event.state.idx ?? null },
+      }), true);
+      window.addEventListener('scroll', () => {
+        const next = Math.round(window.scrollY);
+        if (next !== lastScroll) {
+          lastScroll = next;
+          snapshot('scroll');
+        }
+      }, { passive: true });
+    });
+    await openEssay(page, 'sergei-yesenin-1921-1925');
+    const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
+    const trigger = page.locator('.section-chip-btn');
+    const panel = page.locator('#essay-toc-popover');
+
+    const readHashes = async () => {
+      if (!mobile) {
+        return page.locator('aside nav a[href^="#sec-"]').evaluateAll(
+          anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
+        );
+      }
+      await trigger.scrollIntoViewIfNeeded();
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      await expect(panel).toBeVisible();
+      const values = await panel.locator('nav a[href^="#sec-"]').evaluateAll(
+        anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
+      );
+      await panel.getByRole('button', { name: /Закрыть/ }).click();
+      await expect(panel).toBeHidden();
+      return values;
+    };
+
+    const observations = { activations: [], traversals: [] };
+    const mark = (phase, label) => page.evaluate(({ phase, label }) => {
+      window.__tlpNativeHistorySnapshot?.(phase, { label });
+    }, { phase, label });
+
+    try {
+      const hashes = await readHashes();
+      expect(hashes).toHaveLength(2);
+      const [hashA, hashB] = hashes;
+      expect(hashA).toMatch(/^#sec-/);
+      expect(hashB).toMatch(/^#sec-/);
+
+      const activate = async (hash, scrollInput, label) => {
+        const historyBefore = await page.evaluate(() => history.length);
+        await mark('before-activation', label);
+        if (mobile) {
+          await trigger.click();
+          await expect(panel).toBeVisible();
+          await mark('popover-open', label);
+          const link = panel.locator('nav a[href="' + hash + '"]');
+          await expect(link).toBeVisible();
+          await link.click();
+          await expect(panel).toBeHidden();
+          await mark('popover-closed', label);
+        } else {
+          const link = page.locator('aside nav a[href="' + hash + '"]');
+          await expect(link).toBeVisible();
+          await link.click();
+        }
+
+        await expect(page).toHaveURL(url => url.hash === hash);
+        await expect.poll(() => page.evaluate(() => history.length)).toBe(historyBefore + 1);
+        const targetId = decodeURIComponent(hash.slice(1));
+        const target = page.locator('[id="' + targetId + '"]');
+        await expect(target).toBeVisible();
+        await expect.poll(() => target.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.top < innerHeight && rect.bottom > 0;
+        })).toBe(true);
+
+        // Save a reader-owned position using real input. Never seed history
+        // restoration with window.scrollTo(), which bypasses the reader path.
+        const beforeY = Math.round(await page.evaluate(() => window.scrollY));
+        if (mobile) {
+          for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
+        } else {
+          await page.mouse.wheel(0, scrollInput);
+        }
+        await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
+        await expect.poll(async () => {
+          const first = Math.round(await page.evaluate(() => window.scrollY));
+          await page.waitForTimeout(100);
+          const second = Math.round(await page.evaluate(() => window.scrollY));
+          return first === second ? second : null;
+        }, {
+          timeout: 5_000,
+          message: label + ' reader scroll must settle',
+        }).not.toBeNull();
+
+        const sample = await page.evaluate(() => ({
+          historyState: history.state,
+          stateKey: history.state?.key ?? null,
+          stateIndex: history.state?.idx ?? null,
+          historyLength: history.length,
+          scrollY: Math.round(window.scrollY),
+        }));
+        observations.activations.push({ label, ...sample });
+        await mark('reading-position-sampled', label);
+        expect(sample.scrollY).not.toBe(beforeY);
+        return sample;
+      };
+
+      const scrollInputs = mobile ? [1, 2, 3] : [160, 320, 480];
+      const a1 = await activate(hashA, scrollInputs[0], 'A1');
+      const b = await activate(hashB, scrollInputs[1], 'B');
+      const a2 = await activate(hashA, scrollInputs[2], 'A2');
+      expect(new Set([a1.scrollY, b.scrollY, a2.scrollY]).size).toBe(3);
+      Object.assign(observations, { a1, b, a2 });
+
+      const traverse = async (direction, hash, saved, label) => {
+        await mark('before-traversal', label);
+        try {
+          await page.evaluate(dir => history[dir](), direction);
+          await expect(page).toHaveURL(url => url.hash === hash);
+          await expect.poll(async () => {
+            const first = await page.evaluate(() => Math.round(window.scrollY));
+            await page.waitForTimeout(100);
+            const second = await page.evaluate(() => Math.round(window.scrollY));
+            return first === second ? second : null;
+          }, {
+            timeout: 5_000,
+            message: label + ' must restore its own scroll position',
+          }).toBe(saved.scrollY);
+          await page.waitForTimeout(600);
+        } finally {
+          const restored = await page.evaluate(() => ({
+            historyState: history.state,
+            stateKey: history.state?.key ?? null,
+            stateIndex: history.state?.idx ?? null,
+            historyLength: history.length,
+            scrollY: Math.round(window.scrollY),
+          }));
+          observations.traversals.push({ label, expected: saved.scrollY, ...restored });
+        }
+        expect(observations.traversals.at(-1).scrollY, label + ' must remain settled').toBe(saved.scrollY);
+        expect(observations.traversals.at(-1).stateKey, label + ' must retain entry identity').toBe(saved.stateKey);
+        expect(observations.traversals.at(-1).stateIndex, label + ' must retain entry index').toBe(saved.stateIndex);
+      };
+
+      await traverse('back', hashB, b, 'Back to B');
+      await traverse('back', hashA, a1, 'Back to A1');
+      await traverse('forward', hashB, b, 'Forward to B');
+      await traverse('forward', hashA, a2, 'Forward to A2');
+    } finally {
+      observations.historyTrace = await page.evaluate(() => window.__tlpNativeHistoryTrace ?? []);
+      console.log('W226_NATIVE_FRAGMENT_HISTORY ' + JSON.stringify(observations));
+      await testInfo.attach('native-fragment-history.json', {
+        body: JSON.stringify(observations, null, 2),
+        contentType: 'application/json',
+      });
+    }
+  });
+
+  test('first native citation activation transfers focus to the revealed source', async ({ page }) => {
+    await openEssay(page, 'brik-case');
+    const discovered = page.locator('.essay-body a[href^="#source-"]').first();
+    await expect(discovered).toBeVisible();
+    const href = await discovered.getAttribute('href');
+    expect(href).toMatch(/^#source-/);
+    const sourceId = decodeURIComponent(href.slice(1));
+    const citation = page.locator('.essay-body a[href="' + href + '"]').first();
+
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(url => decodeURIComponent(url.hash.slice(1)) === sourceId);
+    const source = page.locator('[id="' + sourceId + '"]');
+    await expect(source).toBeVisible();
+    await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
+    await expect(source).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('repeated same-hash citation activation transfers focus to the re-revealed source', async ({ page }) => {
+    await openEssay(page, 'brik-case');
+    const discovered = page.locator('.essay-body a[href^="#source-"]').first();
+    await expect(discovered).toBeVisible();
+    const href = await discovered.getAttribute('href');
+    expect(href).toMatch(/^#source-/);
+    const sourceId = decodeURIComponent(href.slice(1));
+    const source = page.locator('[id="' + sourceId + '"]');
+    const citation = page.locator('.essay-body a[href="' + href + '"]').first();
+
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+    await expect(source).toBeVisible();
+    const historyBefore = await page.evaluate(() => history.length);
+
+    await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+    await expect(source).toBeHidden();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(source).toBeVisible();
+    expect(decodeURIComponent(new URL(page.url()).hash.slice(1))).toBe(sourceId);
+    expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+    await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
+    await expect(source).toHaveAttribute('tabindex', '-1');
+  });
+
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    test('repeat source navigation yields to new focus before placement (' + reducedMotion + ')', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await openEssay(page, 'brik-case', '#source-brik-variants');
+      const source = page.locator('#source-brik-variants');
+      const citation = page.locator('.essay-body a[href="#source-brik-variants"]').first();
+      const other = page.locator('.essay-body a[href^="#source-"]:not([href="#source-brik-variants"])').first();
+      await expect(source).toBeVisible();
+      await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+      await expect(source).toBeHidden();
+      await citation.scrollIntoViewIfNeeded();
+      await citation.focus();
+      const historyBefore = await page.evaluate(() => history.length);
+      await page.evaluate(() => {
+        const next = document.querySelector('.essay-body a[href^="#source-"]:not([href="#source-brik-variants"])');
+        const state = { focusTaken: false, placements: 0 };
+        window.__tlpSourceYield = state;
+        const scrollIntoView = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (...args) {
+          if (this.id === 'source-brik-variants') state.placements += 1;
+          return scrollIntoView.apply(this, args);
+        };
+        window.addEventListener('click', () => {
+          // The document-level repeat handler schedules its first RAF before
+          // this bubble listener. Take focus between its first and second RAF.
+          requestAnimationFrame(() => {
+            next.focus({ preventScroll: true });
+            state.focusTaken = document.activeElement === next;
+          });
+        }, { once: true });
+      });
+      await page.keyboard.press('Enter');
+      await expect(source).toBeVisible();
+      await expect.poll(() => page.evaluate(() => window.__tlpSourceYield.focusTaken)).toBe(true);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(other).toBeFocused();
+      expect(await page.evaluate(() => window.__tlpSourceYield.placements)).toBe(0);
+      expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+      await expect(page).toHaveURL(url => url.hash === '#source-brik-variants');
+    });
+  }
+
+  test('same-document citation re-reveals filtered source 13 with mobile chapter clearance', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openEssay(page, 'brik-case', '#source-brik-variants');
+    const source = page.locator('#source-brik-variants');
+    await expect(source).toBeVisible();
+    await page.waitForTimeout(1_400);
+
+    await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+    await expect(source).toBeHidden();
+
+    const citation = page.locator('.essay-body a[href="#source-brik-variants"]').first();
+    await expect(citation).toBeVisible();
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    const historyBefore = await page.evaluate(() => history.length);
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(url => url.hash === '#source-brik-variants');
+    await expect(source).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('source-brik-variants');
+    await expect(source).toHaveAttribute('tabindex', '-1');
+    expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+    await page.waitForTimeout(1_400);
+
+    const geometry = await page.evaluate(() => {
+      const source = document.getElementById('source-brik-variants');
+      const chip = document.querySelector('.section-chip-btn');
+      const header = document.querySelector('.site-header');
+      if (!source || !chip || !header) return null;
+      const sourceRect = source.getBoundingClientRect();
+      const chipRect = chip.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      return {
+        sourceNumber: source.querySelector('span')?.textContent?.trim(),
+        sourceTop: sourceRect.top,
+        sourceBottom: sourceRect.bottom,
+        chipTop: chipRect.top,
+        chipBottom: chipRect.bottom,
+        headerBottom: headerRect.bottom,
+        chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        hash: location.hash,
+        viewportHeight: innerHeight,
+      };
+    });
+    expect(geometry).not.toBeNull();
+    expect(geometry.sourceNumber).toBe('13');
+    expect(geometry.hash).toBe('#source-brik-variants');
+    expect(geometry.chromeHidden).toBe(false);
+    expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
+    expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
+    expect(geometry.sourceTop).toBeGreaterThan(Math.max(geometry.chipBottom, geometry.headerBottom) + 8);
+  });
+
 });

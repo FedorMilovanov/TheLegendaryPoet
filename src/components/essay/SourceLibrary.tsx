@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { EssaySource, EssaySourceKind } from '../../types/essay';
 import { decodeHash } from '../../utils/smoothScroll';
+import { scheduleProgrammaticFocus } from '../../utils/focusRuntime';
 
 const sourceKinds: Record<
   EssaySourceKind,
@@ -23,6 +24,8 @@ const sourceKinds: Record<
 };
 
 type Filter = 'all' | EssaySourceKind;
+
+const sourceRowStyle = 'flex min-h-14 items-start gap-3 rounded-2xl border border-white/[0.055] theme-soft-surface px-3.5 py-3';
 
 function sourceKind(source: EssaySource): EssaySourceKind {
   return source.kind ?? 'research';
@@ -67,38 +70,61 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
   };
 
   useEffect(() => {
-    const revealLinkedSource = () => {
+    let frame = 0;
+    let cancelFocus: (() => void) | undefined;
+    let pendingInput: AbortController | undefined;
+    const cancelPending = () => {
+      pendingInput?.abort();
+      pendingInput = undefined;
+      cancelAnimationFrame(frame);
+      cancelFocus?.();
+      cancelFocus = undefined;
+    };
+    const revealLinkedSource = (repeat = false) => {
+      cancelPending();
       const id = decodeHash(window.location.hash);
-      if (!id.startsWith('source-')) return;
-      const sourceId = id.slice('source-'.length);
-      if (!sourceId || !sources.some((source) => source.id === sourceId)) return;
+      if (!id.startsWith('source-') || !sources.some(source => source.id && id === `source-${source.id}`)) return;
 
       setFilter('all');
       setExpanded(true);
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          document.getElementById(`source-${sourceId}`)?.scrollIntoView({
-            behavior: reduceMotion ? 'auto' : 'smooth',
-            block: 'center',
+      if (repeat) {
+        window.dispatchEvent(new Event('tlp-anchor-navigation'));
+        const target = () => decodeHash(window.location.hash) === id ? document.getElementById(id) : null;
+        pendingInput = new AbortController();
+        const options = { capture: true, passive: true, signal: pendingInput.signal };
+        for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+          window.addEventListener(type, cancelPending, options);
+        }
+        window.addEventListener('focusin', (event) => {
+          if (event.target !== document.body && event.target !== target()) cancelPending();
+        }, options);
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            pendingInput?.abort();
+            pendingInput = undefined;
+            target()?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
           });
         });
-      });
+        cancelFocus = scheduleProgrammaticFocus(target);
+      }
     };
-
-    // New fragment URLs use native links/history. A repeated citation click
-    // emits no hashchange, so reveal its filtered target without overriding
-    // the browser's normal URL and focus behavior.
+    const onHashChange = () => revealLinkedSource();
     const revealRepeatedSource = (event: MouseEvent) => {
-      if (event.defaultPrevented || !(event.target instanceof Element)) return;
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+          event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#source-"]');
-      if (link?.hash === window.location.hash) revealLinkedSource();
+      if (link?.hash === window.location.hash) {
+        event.preventDefault();
+        revealLinkedSource(true);
+      }
     };
 
     revealLinkedSource();
-    window.addEventListener('hashchange', revealLinkedSource);
+    window.addEventListener('hashchange', onHashChange);
     document.addEventListener('click', revealRepeatedSource);
     return () => {
-      window.removeEventListener('hashchange', revealLinkedSource);
+      cancelPending();
+      window.removeEventListener('hashchange', onHashChange);
       document.removeEventListener('click', revealRepeatedSource);
     };
   }, [reduceMotion, sources]);
@@ -206,12 +232,12 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
                     href={source.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex min-h-14 items-start gap-3 rounded-2xl border border-white/[0.055] theme-soft-surface px-3.5 py-3 transition-[background-color,border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/20 hover:bg-luxury-gold/[0.025]"
+                    className={`${sourceRowStyle} group transition-[background-color,border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/20 hover:bg-luxury-gold/[0.025]`}
                   >
                     {content}
                   </a>
                 ) : (
-                  <div className="flex min-h-14 items-start gap-3 rounded-2xl border border-white/[0.055] theme-soft-surface px-3.5 py-3">
+                  <div className={sourceRowStyle}>
                     {content}
                   </div>
                 )}

@@ -25,10 +25,17 @@ function coordinator() {
   let maxY = Infinity, paused = false;
   let focusRequests = 0, focusCancels = 0;
   let refIndex = 0, effectIndex = 0, nextFrame = 0, nextTimer = 0;
-  const timers = new Map();
+  const timers = new Map(), historyWrites = [];
   let location = { key: 'first', pathname: '/essay', hash: '' }, navigation = 'POP';
   const window = {
-    history: { scrollRestoration: 'auto' }, scrollY: 0,
+    history: {
+      scrollRestoration: 'auto',
+      state: null,
+      replaceState(state) { this.state = state; historyWrites.push(state); },
+    },
+    location: { pathname: '/essay', hash: '', href: '/essay' },
+    scrollY: 0,
+    crypto: { randomUUID: () => 'new-native-key' },
     matchMedia: () => ({ matches: true }),
     addEventListener(type, callback) {
       if (!listeners.has(type)) listeners.set(type, new Set());
@@ -41,9 +48,13 @@ function coordinator() {
     dispatchEvent(event) { events.push(event.type); this.emit(event.type); return true; },
     scrollTo(options) { calls.push(options.top); this.scrollY = Math.min(options.top, maxY); this.emit('scroll'); },
   };
+  const descendant = {};
+  const target = { isConnected: true, closest: () => null, contains: node => node === target || node === descendant, getBoundingClientRect: () => ({ top: anchorDocumentY - window.scrollY }) };
   const document = {
+    body: {},
+    activeElement: null,
     documentElement: { classList: { remove() {} } },
-    getElementById: (id) => id === 'target' && anchorAvailable ? { isConnected: true, getBoundingClientRect: () => ({ top: anchorDocumentY - window.scrollY }) } : null,
+    getElementById: (id) => id === 'target' && anchorAvailable ? target : null,
   };
   const exports = {};
   vm.runInNewContext(compiled, {
@@ -72,7 +83,7 @@ function coordinator() {
           effects[index] = { callback, deps, pending: true };
   }
   return {
-    window, calls, events, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
+    window, target, descendant, calls, events, historyWrites, setFocus(value) { document.activeElement = value; }, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
     setAnchorAvailable(value) { anchorAvailable = value; }, mutate() { activeObserver?.callback(); },
     focusStats() { return { focusRequests, focusCancels }; }, hasObserver() { return Boolean(activeObserver); },
     render(nextLocation = location, nextNavigation = navigation) {
@@ -81,6 +92,10 @@ function coordinator() {
       for (const effect of effects) if (effect.pending) {
         effect.pending = false; effect.cleanup = effect.callback();
       }
+    },
+    replayEffects() {
+      for (const effect of effects) effect.cleanup?.();
+      for (const effect of effects) effect.cleanup = effect.callback();
     },
     frame() { const pending = [...frames.values()]; frames.clear(); for (const callback of pending) callback(); },
     expireTimers() { const pending = [...timers.values()]; timers.clear(); for (const callback of pending) callback(); },
@@ -113,6 +128,25 @@ test('initial hash still scrolls to its target with header clearance', () => {
   assert.equal(app.window.scrollY, 204);
 });
 
+test('native fragment POP with the same fallback key does not restore the previous URL', () => {
+  const app = coordinator();
+  app.render({ key: 'default', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  app.window.scrollTo({ top: 50 });
+  app.render({ key: 'default', pathname: '/essay', hash: '#target' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 204);
+  app.window.scrollTo({ top: 400 });
+  app.render({ key: 'default', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 50);
+});
+
+test('initial hash survives development effect replay before its first frame', () => {
+  const app = coordinator();
+  app.render({ key: 'default', pathname: '/essay', hash: '#target' }, 'POP');
+  app.replayEffects();
+  app.frame();
+  assert.equal(app.window.scrollY, 204);
+});
+
 test('encoded and malformed fragments use the real shared decoder', () => {
   const valid = coordinator();
   valid.render({ key: 'encoded', pathname: '/essay', hash: '#t%61rget' }, 'POP');
@@ -135,7 +169,7 @@ test('same-path hash transition requests the universal chrome reveal event', () 
   app.render(); app.frame();
   app.render({ key: 'poem', pathname: '/essay', hash: '#target' }, 'PUSH');
   app.frame();
-  assert.equal(app.events.at(-1), 'tlp-reveal-chrome');
+  assert.deepEqual(app.events.slice(-2), ['tlp-reveal-chrome', 'tlp-anchor-navigation']);
 });
 
 test('late full-corpus hydration corrects a hash without overriding reader scroll', () => {
@@ -194,6 +228,42 @@ test('Tab after hash placement cancels the queued focus and yields layout owners
   app.window.emit('tlp-poet-corpus-hydrated', { poetId: 'a' }); app.frame();
   assert.deepEqual(app.calls, [204]);
 });
+test('focus moved from a placed anchor retires layout ownership without a key or pointer event', () => {
+  const app = coordinator();
+  app.render({ key: 'focus', pathname: '/poets/a', hash: '#target' }, 'POP'); app.frame();
+  // Focusing the arrival target itself must retain late-layout correction.
+  app.window.emit('focusin', { target: app.target });
+  app.setAnchorDocumentY(364);
+  app.window.emit('tlp-poet-corpus-hydrated', { poetId: 'a' }); app.frame();
+  assert.equal(app.window.scrollY, 268);
+  // A later reader/AT focus on a different link must own the viewport.
+  app.window.emit('focusin', { target: {} });
+  app.window.scrollTo({ top: 700 });
+  app.setAnchorDocumentY(500);
+  app.window.emit('tlp-poet-corpus-hydrated', { poetId: 'a' }); app.frame();
+  assert.equal(app.window.scrollY, 700);
+});
+
+test('a focused descendant owns the viewport even before native fragment placement', () => {
+  const app = coordinator();
+  app.render({ key: 'focus', pathname: '/poets/a', hash: '#target' }, 'POP');
+  app.setFocus(app.descendant);
+  app.window.scrollTo({ top: 700 });
+  app.frame();
+  assert.equal(app.window.scrollY, 700);
+  assert.equal(app.focusStats().focusRequests, 0);
+});
+
+test('layout correction checks actual descendant focus even without a focusin event', () => {
+  const app = coordinator();
+  app.render({ key: 'focus', pathname: '/poets/a', hash: '#target' }, 'POP'); app.frame();
+  app.setFocus(app.descendant);
+  app.window.scrollTo({ top: 700 });
+  app.setAnchorDocumentY(500);
+  app.window.emit('tlp-poet-corpus-hydrated', { poetId: 'a' }); app.frame();
+  assert.equal(app.window.scrollY, 700);
+});
+
 test('a reader wheel before lazy target arrives retires the observer and pending focus', () => {
   const app = coordinator();
   app.setAnchorAvailable(false);
@@ -446,3 +516,33 @@ test('deferred ordinary PUSH cannot overwrite the next route or outlive its dead
   app.setPaused(false); app.window.emit('tlp-scroll-resumed'); app.frame();
   assert.equal(app.window.scrollY, 204);
 });
+
+for (const order of ['pop-before-render', 'pop-after-render', 'hash-after-render']) {
+  test('native keyed traversal retains identity and saved reading position: ' + order, () => {
+    const app = coordinator();
+    const a = { key: 'A', pathname: '/essay', hash: '#target' };
+    const b = { key: 'B', pathname: '/essay', hash: '#other' };
+    const nativeState = (loc, idx) => {
+      app.window.history.state = { key: loc.key, idx };
+      app.window.location = { pathname: loc.pathname, hash: loc.hash, href: loc.pathname + loc.hash };
+    };
+    nativeState(b, 2);
+    app.render(b); app.frame();
+    app.window.scrollTo({ top: 8593 });
+    nativeState(a, 3);
+    app.render(a, 'PUSH'); app.frame();
+    app.window.scrollTo({ top: 3418 });
+    nativeState(b, 2);
+    app.window.history.scrollRestoration = 'auto';
+    if (order === 'pop-before-render') app.window.emit('popstate');
+    app.render(b, 'POP');
+    if (order === 'pop-after-render') app.window.emit('popstate');
+    app.window.emit('hashchange');
+    app.frame();
+    assert.equal(app.window.history.state.key, 'B');
+    assert.equal(app.window.history.state.idx, 2);
+    assert.deepEqual(app.historyWrites, []);
+    assert.equal(app.window.history.scrollRestoration, 'manual');
+    assert.equal(app.window.scrollY, 8593);
+  });
+}
