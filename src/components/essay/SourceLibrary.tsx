@@ -85,6 +85,7 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
       setFilter('all');
       setExpanded(true);
       if (repeat) {
+        window.dispatchEvent(new Event('tlp-anchor-navigation'));
         const target = () => decodeHash(window.location.hash) === id ? document.getElementById(id) : null;
         frame = requestAnimationFrame(() => {
           frame = requestAnimationFrame(() => {

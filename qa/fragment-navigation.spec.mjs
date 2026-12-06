@@ -528,10 +528,14 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     await expect(citation).toBeVisible();
     await citation.scrollIntoViewIfNeeded();
     await citation.focus();
+    const historyBefore = await page.evaluate(() => history.length);
     await page.keyboard.press('Enter');
 
     await expect(page).toHaveURL(url => url.hash === '#source-brik-variants');
     await expect(source).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('source-brik-variants');
+    await expect(source).toHaveAttribute('tabindex', '-1');
+    expect(await page.evaluate(() => history.length)).toBe(historyBefore);
     await page.waitForTimeout(1_400);
 
     const geometry = await page.evaluate(() => {
@@ -551,11 +555,14 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         headerBottom: headerRect.bottom,
         chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
         hash: location.hash,
+        viewportHeight: innerHeight,
       };
     });
     expect(geometry).not.toBeNull();
     expect(geometry.sourceNumber).toBe('13');
     expect(geometry.hash).toBe('#source-brik-variants');
+    expect(geometry.chromeHidden).toBe(false);
+    expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
     expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
     expect(geometry.sourceTop).toBeGreaterThan(Math.max(geometry.chipBottom, geometry.headerBottom) + 8);
   });
