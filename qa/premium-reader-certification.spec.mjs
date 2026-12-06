@@ -516,6 +516,21 @@ test('essay TOC stays reachable with both mobile chrome states, keyboard and has
   const panel = page.locator('#essay-toc-popover');
   await expect(button).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  const article = page.locator('[data-essay-toc-grid] article');
+  const stickyScrollPositions = await article.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    const top = rect.top + scrollY, bottom = rect.bottom + scrollY;
+    return [top + (bottom - top) * 0.35, bottom - innerHeight - 100];
+  });
+  for (const position of stickyScrollPositions) {
+    await page.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), position);
+    await expect.poll(() => chip.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const stickyTop = Number.parseFloat(getComputedStyle(node).top);
+      return Math.abs(rect.top - stickyTop) < 3 && rect.top >= 0 && rect.bottom < innerHeight;
+    })).toBe(true);
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   const activeTarget = await page.locator('aside .reader-sticky-panel nav a').last().getAttribute('href');
   await page.evaluate(hash => {
     const target = document.getElementById(decodeURIComponent(hash.slice(1)));

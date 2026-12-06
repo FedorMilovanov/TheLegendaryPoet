@@ -559,7 +559,8 @@ html.theme-light .tlp-consent-shadow {
 .section-chip {
   position: sticky;
   top: var(--essay-toc-top);
-  place-self: start center;
+  margin-inline: auto;
+  margin-bottom: 1rem;
   z-index: 20;
   width: min(100%, 340px);
   min-width: 0;

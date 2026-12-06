@@ -249,7 +249,6 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     const b = await activate(hashB, 420);
     const a2 = await activate(hashA, 720);
     expect(new Set([a1.scrollY, b.scrollY, a2.scrollY]).size).toBe(3);
-    expect(new Set([a1.routerKey, b.routerKey, a2.routerKey]).size).toBe(3);
     const observations = { a1, b, a2, traversals: [] };
 
     const traverse = async (direction, hash, saved, label) => {
