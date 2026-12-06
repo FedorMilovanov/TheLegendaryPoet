@@ -217,37 +217,90 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
 
   test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {
     await openEssay(page, 'sergei-yesenin-1921-1925');
-    const hashes = await page.locator('aside nav a[href^="#sec-"]').evaluateAll(
-      anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
-    );
+    const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
+    const trigger = page.locator('.section-chip-btn');
+    const panel = page.locator('#essay-toc-popover');
+
+    const readHashes = async () => {
+      if (!mobile) {
+        return page.locator('aside nav a[href^="#sec-"]').evaluateAll(
+          anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
+        );
+      }
+      await trigger.scrollIntoViewIfNeeded();
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      await expect(panel).toBeVisible();
+      const values = await panel.locator('nav a[href^="#sec-"]').evaluateAll(
+        anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
+      );
+      await panel.getByRole('button', { name: /Закрыть/ }).click();
+      await expect(panel).toBeHidden();
+      return values;
+    };
+
+    const hashes = await readHashes();
     expect(hashes).toHaveLength(2);
     const [hashA, hashB] = hashes;
     expect(hashA).toMatch(/^#sec-/);
     expect(hashB).toMatch(/^#sec-/);
 
-    const activate = async (hash, top) => {
+    const activate = async (hash, scrollInput, label) => {
       const historyBefore = await page.evaluate(() => history.length);
-      await page.locator('aside nav a[href="' + hash + '"]').evaluate(anchor => anchor.click());
+      if (mobile) {
+        await trigger.click();
+        await expect(panel).toBeVisible();
+        const link = panel.locator('nav a[href="' + hash + '"]');
+        await expect(link).toBeVisible();
+        await link.click();
+        await expect(panel).toBeHidden();
+      } else {
+        const link = page.locator('aside nav a[href="' + hash + '"]');
+        await expect(link).toBeVisible();
+        await link.click();
+      }
+
       await expect(page).toHaveURL(url => url.hash === hash);
       await expect.poll(() => page.evaluate(() => history.length)).toBe(historyBefore + 1);
-      // A real reader gesture releases pending anchor alignment.
-      await page.keyboard.press('ArrowDown');
-      await page.waitForTimeout(650);
-      await page.evaluate(nextTop => window.scrollTo({ top: nextTop, left: 0, behavior: 'auto' }), top);
-      await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(top);
-      await page.waitForTimeout(650);
+      const targetId = decodeURIComponent(hash.slice(1));
+      const target = page.locator('[id="' + targetId + '"]');
+      await expect(target).toBeVisible();
+      await expect.poll(() => target.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.top < innerHeight && rect.bottom > 0;
+      })).toBe(true);
+
+      // Save a reader-owned position using real input. Never seed history
+      // restoration with window.scrollTo(), which bypasses the reader path.
+      const beforeY = Math.round(await page.evaluate(() => window.scrollY));
+      if (mobile) {
+        for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
+      } else {
+        await page.mouse.wheel(0, scrollInput);
+      }
+      await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
+      await expect.poll(async () => {
+        const first = Math.round(await page.evaluate(() => window.scrollY));
+        await page.waitForTimeout(100);
+        const second = Math.round(await page.evaluate(() => window.scrollY));
+        return first === second ? second : null;
+      }, {
+        timeout: 5_000,
+        message: label + ' reader scroll must settle',
+      }).not.toBeNull();
+
       const sample = await page.evaluate(() => ({
-        routerKey: history.state?.key ?? 'default',
         historyState: history.state,
         scrollY: Math.round(window.scrollY),
       }));
-      expect(sample.scrollY).toBe(top);
+      expect(sample.scrollY).not.toBe(beforeY);
       return sample;
     };
 
-    const a1 = await activate(hashA, 160);
-    const b = await activate(hashB, 420);
-    const a2 = await activate(hashA, 720);
+    const scrollInputs = mobile ? [1, 2, 3] : [160, 320, 480];
+    const a1 = await activate(hashA, scrollInputs[0], 'A1');
+    const b = await activate(hashB, scrollInputs[1], 'B');
+    const a2 = await activate(hashA, scrollInputs[2], 'A2');
     expect(new Set([a1.scrollY, b.scrollY, a2.scrollY]).size).toBe(3);
     const observations = { a1, b, a2, traversals: [] };
 
@@ -267,7 +320,6 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         await page.waitForTimeout(600);
       } finally {
         const restored = await page.evaluate(() => ({
-          routerKey: history.state?.key ?? 'default',
           historyState: history.state,
           scrollY: Math.round(window.scrollY),
         }));
