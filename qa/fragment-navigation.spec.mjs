@@ -514,6 +514,48 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     await expect(source).toHaveAttribute('tabindex', '-1');
   });
 
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    test('repeat source navigation yields to new focus before placement (' + reducedMotion + ')', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await openEssay(page, 'brik-case', '#source-brik-variants');
+      const source = page.locator('#source-brik-variants');
+      const citation = page.locator('.essay-body a[href="#source-brik-variants"]').first();
+      const other = page.locator('.essay-body a[href^="#source-"]:not([href="#source-brik-variants"])').first();
+      await expect(source).toBeVisible();
+      await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+      await expect(source).toBeHidden();
+      await citation.scrollIntoViewIfNeeded();
+      await citation.focus();
+      const historyBefore = await page.evaluate(() => history.length);
+      await page.evaluate(() => {
+        const next = document.querySelector('.essay-body a[href^="#source-"]:not([href="#source-brik-variants"])');
+        const state = { focusTaken: false, placements: 0 };
+        window.__tlpSourceYield = state;
+        const scrollIntoView = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (...args) {
+          if (this.id === 'source-brik-variants') state.placements += 1;
+          return scrollIntoView.apply(this, args);
+        };
+        window.addEventListener('click', () => {
+          // The document-level repeat handler schedules its first RAF before
+          // this bubble listener. Take focus between its first and second RAF.
+          requestAnimationFrame(() => {
+            next.focus({ preventScroll: true });
+            state.focusTaken = document.activeElement === next;
+          });
+        }, { once: true });
+      });
+      await page.keyboard.press('Enter');
+      await expect(source).toBeVisible();
+      await expect.poll(() => page.evaluate(() => window.__tlpSourceYield.focusTaken)).toBe(true);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(other).toBeFocused();
+      expect(await page.evaluate(() => window.__tlpSourceYield.placements)).toBe(0);
+      expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+      await expect(page).toHaveURL(url => url.hash === '#source-brik-variants');
+    });
+  }
+
   test('same-document citation re-reveals filtered source 13 with mobile chapter clearance', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openEssay(page, 'brik-case', '#source-brik-variants');

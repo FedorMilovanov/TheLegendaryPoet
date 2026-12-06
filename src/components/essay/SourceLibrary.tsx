@@ -72,7 +72,10 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
   useEffect(() => {
     let frame = 0;
     let cancelFocus: (() => void) | undefined;
+    let pendingInput: AbortController | undefined;
     const cancelPending = () => {
+      pendingInput?.abort();
+      pendingInput = undefined;
       cancelAnimationFrame(frame);
       cancelFocus?.();
       cancelFocus = undefined;
@@ -87,8 +90,18 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
       if (repeat) {
         window.dispatchEvent(new Event('tlp-anchor-navigation'));
         const target = () => decodeHash(window.location.hash) === id ? document.getElementById(id) : null;
+        pendingInput = new AbortController();
+        const options = { capture: true, passive: true, signal: pendingInput.signal };
+        for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+          window.addEventListener(type, cancelPending, options);
+        }
+        window.addEventListener('focusin', (event) => {
+          if (event.target !== document.body && event.target !== target()) cancelPending();
+        }, options);
         frame = requestAnimationFrame(() => {
           frame = requestAnimationFrame(() => {
+            pendingInput?.abort();
+            pendingInput = undefined;
             target()?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
           });
         });
