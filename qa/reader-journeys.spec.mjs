@@ -500,6 +500,32 @@ test.describe('animated modal exit lifetime', () => {
       test(`${surface} retains focus and background ownership until exit ends; reduced=${reduced}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
         const runtime = attachRuntimeDiagnostics(page);
+        await page.addInitScript(() => {
+          const state = { longTaskSupported: false, longTasks: [] };
+          window.__tlpModalPerfDiagnostics = state;
+          try {
+            const supported = typeof PerformanceObserver !== 'undefined'
+              ? PerformanceObserver.supportedEntryTypes ?? []
+              : [];
+            if (supported.includes('longtask')) {
+              state.longTaskSupported = true;
+              const observer = new PerformanceObserver(list => {
+                for (const entry of list.getEntries()) {
+                  state.longTasks.push({
+                    startTime: Math.round(entry.startTime),
+                    duration: Math.round(entry.duration),
+                    name: entry.name,
+                  });
+                }
+                if (state.longTasks.length > 20) state.longTasks.splice(0, state.longTasks.length - 20);
+              });
+              observer.observe({ type: 'longtask', buffered: true });
+            }
+          } catch {
+            // WebKit may not expose the Long Tasks API; resource and image state
+            // below remain available as independent first-use diagnostics.
+          }
+        });
         const touch = testInfo.project.name === 'android-pixel7' || testInfo.project.name === 'iphone-safari';
         let opener;
         if (surface === 'immersive-player') {
@@ -532,6 +558,40 @@ test.describe('animated modal exit lifetime', () => {
           let maxGap = 0;
           let stable = 0;
           let last = null;
+          const diagnostics = () => {
+            const images = Array.from(document.images).map(image => {
+              const rect = image.getBoundingClientRect();
+              return {
+                src: image.currentSrc || image.src,
+                complete: image.complete,
+                naturalWidth: image.naturalWidth,
+                loading: image.loading,
+                decoding: image.decoding,
+                visible: rect.width > 0 && rect.height > 0,
+                inDialog: node.contains(image),
+              };
+            }).filter(image => image.visible || image.inDialog).slice(-16);
+            const imageResources = performance.getEntriesByType('resource')
+              .filter(entry => entry.initiatorType === 'img' || /\\.(?:avif|webp|png|jpe?g)(?:[?#]|$)/i.test(entry.name))
+              .slice(-16)
+              .map(entry => ({
+                name: entry.name.split('/').pop(),
+                startTime: Math.round(entry.startTime),
+                duration: Math.round(entry.duration),
+                transferSize: entry.transferSize,
+                encodedBodySize: entry.encodedBodySize,
+                decodedBodySize: entry.decodedBodySize,
+              }));
+            const perf = window.__tlpModalPerfDiagnostics;
+            return {
+              visibility: document.visibilityState,
+              hasFocus: document.hasFocus(),
+              longTaskSupported: perf?.longTaskSupported ?? false,
+              longTasks: perf?.longTasks?.slice(-12) ?? [],
+              images,
+              imageResources,
+            };
+          };
           const finish = () => {
             cancelAnimationFrame(frame);
             clearTimeout(deadline);
@@ -539,7 +599,7 @@ test.describe('animated modal exit lifetime', () => {
           const deadline = setTimeout(() => {
             finish();
             reject(new Error('Natural exit entrance never became paint-ready: ' + JSON.stringify({
-              samples, maxGap, elapsed: performance.now() - started, last,
+              samples, maxGap, elapsed: performance.now() - started, last, diagnostics: diagnostics(),
             })));
           }, 5000);
           const observe = () => {
@@ -552,12 +612,12 @@ test.describe('animated modal exit lifetime', () => {
               (animation.pending || animation.playState === 'running') &&
               animation.effect?.getKeyframes().some(keyframe => keyframe.opacity !== undefined));
             last = { opacity, activeOpacityAnimations: runningOpacity.length,
-              visibility: document.visibilityState, connected: node.isConnected };
+              visibility: document.visibilityState, hasFocus: document.hasFocus(), connected: node.isConnected };
             stable = node.isConnected && document.visibilityState === 'visible' &&
               opacity >= 0.99 && runningOpacity.length === 0 ? stable + 1 : 0;
             if (stable >= 3) {
               finish();
-              resolve({ samples, maxGap, elapsed: now - started, last });
+              resolve({ samples, maxGap, elapsed: now - started, last, diagnostics: diagnostics() });
             } else frame = requestAnimationFrame(observe);
           };
           frame = requestAnimationFrame(observe);
