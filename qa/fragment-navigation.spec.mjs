@@ -172,7 +172,7 @@ test('share selection rejects private or stale ranges and preserves later reader
 
 
 test.describe('Reader release witnesses W223/W226/W262', () => {
-  test('cold deep link to collapsed source 13 clears the mobile chapter chip', async ({ page }) => {
+  test('cold deep link to collapsed source 13 clears the mobile chapter chip', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openEssay(page, 'brik-case', '#source-brik-variants');
     const source = page.locator('#source-brik-variants');
@@ -194,14 +194,31 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         sourceNumber: source.querySelector('span')?.textContent?.trim(),
         sourceTop: sourceRect.top,
         sourceBottom: sourceRect.bottom,
+        sourceScrollMarginTop: getComputedStyle(source).scrollMarginTop,
+        sourceDocumentTop: sourceRect.top + scrollY,
         chipTop: chipRect.top,
         chipBottom: chipRect.bottom,
+        chipHeight: chipRect.height,
+        chipCssTop: getComputedStyle(chip).top,
+        chipButton: (() => {
+          const button = chip.querySelector('.section-chip-btn');
+          const rect = button?.getBoundingClientRect();
+          return rect ? { top: rect.top, bottom: rect.bottom, height: rect.height } : null;
+        })(),
         headerTop: headerRect.top,
         headerBottom: headerRect.bottom,
+        rootFontSize: getComputedStyle(document.documentElement).fontSize,
+        essayTocTop: getComputedStyle(document.documentElement).getPropertyValue('--essay-toc-top').trim(),
         chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
         hash: location.hash,
+        scrollY,
         viewportHeight: innerHeight,
       };
+    });
+    console.log('W223_SOURCE_13_GEOMETRY ' + JSON.stringify(geometry));
+    await testInfo.attach('source-13-mobile-clearance.json', {
+      body: JSON.stringify(geometry, null, 2),
+      contentType: 'application/json',
     });
     expect(geometry).not.toBeNull();
     expect(geometry.sourceNumber).toBe('13');
@@ -216,6 +233,68 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
   });
 
   test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      const trace = [];
+      let lastScroll = 0;
+      const snapshot = (kind, detail = {}) => {
+        trace.push({
+          kind,
+          at: performance.now(),
+          hash: location.hash,
+          scrollY: Math.round(window.scrollY),
+          historyLength: history.length,
+          scrollRestoration: history.scrollRestoration,
+          state: history.state && {
+            key: history.state.key ?? null,
+            idx: history.state.idx ?? null,
+          },
+          ...detail,
+        });
+        if (trace.length > 120) trace.shift();
+      };
+      Object.defineProperty(window, '__tlpNativeHistoryTrace', { value: trace });
+      const replaceState = history.replaceState.bind(history);
+      history.replaceState = function (state, unused, url) {
+        const result = replaceState(state, unused, url);
+        snapshot('replaceState', { writtenState: state && { key: state.key ?? null, idx: state.idx ?? null } });
+        return result;
+      };
+      const pushState = history.pushState.bind(history);
+      history.pushState = function (state, unused, url) {
+        const result = pushState(state, unused, url);
+        snapshot('pushState', { writtenState: state && { key: state.key ?? null, idx: state.idx ?? null } });
+        return result;
+      };
+      const scrollTo = window.scrollTo.bind(window);
+      window.scrollTo = function (...args) {
+        snapshot('scrollTo', { args: args.map(value => typeof value === 'object' ? { ...value } : value) });
+        return scrollTo(...args);
+      };
+      document.addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest('a[href^="#sec-"]');
+        if (link) snapshot('toc-click', {
+          href: link.getAttribute('href'),
+          trusted: event.isTrusted,
+          button: event.button,
+          defaultPrevented: event.defaultPrevented,
+        });
+      }, true);
+      window.addEventListener('hashchange', event => snapshot('hashchange', {
+        oldURL: event.oldURL,
+        newURL: event.newURL,
+      }), true);
+      window.addEventListener('popstate', event => snapshot('popstate', {
+        eventState: event.state && { key: event.state.key ?? null, idx: event.state.idx ?? null },
+      }), true);
+      window.addEventListener('scroll', () => {
+        const next = Math.round(window.scrollY);
+        if (Math.abs(next - lastScroll) >= 80) {
+          lastScroll = next;
+          snapshot('scroll');
+        }
+      }, { passive: true });
+    });
     await openEssay(page, 'sergei-yesenin-1921-1925');
     const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
     const trigger = page.locator('.section-chip-btn');
@@ -291,6 +370,9 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
 
       const sample = await page.evaluate(() => ({
         historyState: history.state,
+        stateKey: history.state?.key ?? null,
+        stateIndex: history.state?.idx ?? null,
+        historyLength: history.length,
         scrollY: Math.round(window.scrollY),
       }));
       expect(sample.scrollY).not.toBe(beforeY);
@@ -321,6 +403,9 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       } finally {
         const restored = await page.evaluate(() => ({
           historyState: history.state,
+          stateKey: history.state?.key ?? null,
+          stateIndex: history.state?.idx ?? null,
+          historyLength: history.length,
           scrollY: Math.round(window.scrollY),
         }));
         observations.traversals.push({ label, expected: saved.scrollY, ...restored });
@@ -334,6 +419,8 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       await traverse('forward', hashB, b, 'Forward to B');
       await traverse('forward', hashA, a2, 'Forward to A2');
     } finally {
+      observations.historyTrace = await page.evaluate(() => window.__tlpNativeHistoryTrace ?? []);
+      console.log('W226_NATIVE_FRAGMENT_HISTORY ' + JSON.stringify(observations));
       await testInfo.attach('native-fragment-history.json', {
         body: JSON.stringify(observations, null, 2),
         contentType: 'application/json',
