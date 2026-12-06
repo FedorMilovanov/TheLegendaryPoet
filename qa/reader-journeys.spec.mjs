@@ -1003,14 +1003,32 @@ test('immersive exit survives lost native completion without early overlay relea
 test('immersive root reverses one native entrance without competing opacity writers', async ({ page }) => {
   await page.addInitScript(() => {
     const original = Element.prototype.animate;
-    window.__qaRootFade = { entrance: null, exit: null, exitAnimation: null, escape: [] };
-    window.addEventListener('keydown', event => {
-      if (event.key === 'Escape') window.__qaRootFade.escape.push({
-        at: performance.now(), trusted: event.isTrusted,
-        overlay: window.__TLP_OVERLAY_DEBUG,
+    window.__qaRootFade = {
+      entrance: null, exit: null, exitAnimation: null, escape: [],
+      input: [], immersiveOpenAtExit: null, modalOpenAtExit: null,
+    };
+    const captureInput = event => {
+      const target = event.target instanceof Element ? event.target : null;
+      const state = {
+        type: event.type, at: performance.now(), trusted: event.isTrusted,
+        key: event.key ?? null, button: event.button ?? null,
+        pointerType: event.pointerType ?? null,
+        target: target ? {
+          tag: target.tagName, id: target.id,
+          label: target.getAttribute('aria-label'),
+          className: typeof target.className === 'string' ? target.className : '',
+        } : null,
         focus: document.activeElement?.tagName,
-      });
-    }, true);
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
+        overlay: window.__TLP_OVERLAY_DEBUG ?? null,
+      };
+      window.__qaRootFade.input.push(state);
+      if (window.__qaRootFade.input.length > 24) window.__qaRootFade.input.shift();
+      if (event.type === 'keydown' && event.key === 'Escape') window.__qaRootFade.escape.push(state);
+    };
+    for (const type of ['keydown', 'pointerdown', 'touchstart', 'click']) {
+      window.addEventListener(type, captureInput, true);
+    }
     Element.prototype.animate = function (...args) {
       const animation = original.apply(this, args);
       if (this.getAttribute('aria-labelledby') !== 'immersive-track-title' || !Array.isArray(args[0])) return animation;
@@ -1021,6 +1039,11 @@ test('immersive root reverses one native entrance without competing opacity writ
         window.__qaRootFade.entrance = animation;
       } else if (frames[1]?.opacity === 0) {
         window.__qaRootFade.exitAnimation = animation;
+        // The shared hook creates this root exit only after logicalOpen becomes
+        // false. Record that source-derived state alongside the shared modal
+        // flag so a retained-but-stuck portal can be distinguished from reopen.
+        window.__qaRootFade.immersiveOpenAtExit = false;
+        window.__qaRootFade.modalOpenAtExit = window.__TLP_MODAL_OPEN ?? null;
         window.__qaRootFade.exit = {
           from: frames[0]?.opacity,
           oldState: window.__qaRootFade.entrance?.playState,
@@ -1057,7 +1080,11 @@ test('immersive root reverses one native entrance without competing opacity writ
       } : null;
       return {
         at: performance.now(), visibility: document.visibilityState,
-        escape: probe.escape, overlay: window.__TLP_OVERLAY_DEBUG,
+        escape: probe.escape, input: probe.input,
+        immersiveOpenAtExit: probe.immersiveOpenAtExit,
+        modalOpenAtExit: probe.modalOpenAtExit,
+        modalOpenAtFailure: window.__TLP_MODAL_OPEN ?? null,
+        overlay: window.__TLP_OVERLAY_DEBUG,
         entrance: animation(probe.entrance), exit: probe.exit,
         exitAnimation: animation(probe.exitAnimation),
         dialog: node ? { opacity: getComputedStyle(node).opacity,
