@@ -5,6 +5,8 @@ const common = [
   '--config=playwright.config.mjs',
   '--project=iphone-safari',
   '--workers=1',
+  // Keep the original failing attempt even when its retry passes.
+  '--trace=retain-on-first-failure',
   '--reporter=line,./scripts/qa-github-failure-reporter.mjs',
 ];
 
