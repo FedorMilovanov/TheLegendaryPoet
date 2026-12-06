@@ -117,13 +117,17 @@ it is not authorization to publish or spend credits without a generation request
 
 ## Suno poetry video clips
 
-For requests to create or animate a video clip for a Suno song, read
+For requests to create, animate or edit a creative video (Suno or other projects), read
 `suno/clips/AGENT.md` and `suno/clips/README.md`, then the relevant project or case.
+For motion prompts and video EDIT, use `suno/clips/ANIMATION.md`.
 Use the established visual canon. For N different shots, use N independent briefs
 and generation tasks within verified tool limits. Where the interface supports
 two-candidate battles, use one battle per shot; for one image or edit do not duplicate
 calls to simulate three battles. A single-image request without variants is valid.
-Repository rules never override tool limits. Only explicitly approved saved frames become canonical or enter animation.
+Repository rules never override tool limits. Only explicitly approved, verified saved
+frames enter production as canonical stills. An owner-supplied frame can be used for
+a requested motion prompt without automatically becoming canonical; T2V and video EDIT
+use their own inputs. Do not generate media for a prompt-only request.
 A skipped/no-selection result is not proof of rejection. Keep draft media storage
 separate from the music release workflow.
 

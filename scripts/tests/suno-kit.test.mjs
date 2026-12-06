@@ -96,6 +96,18 @@ test('missing clip document is a failure', () => fixture(directory => {
   fs.unlinkSync(path.join(directory, 'suno/clips/AGENT.md'));
   assert.throws(() => validateKit(directory), /missing suno\/clips\/AGENT\.md/);
 }));
+test('Borodino visual manifest is registered and required', () => fixture(directory => {
+  const relative = 'suno/clips/projects/borodino.md';
+  fs.unlinkSync(path.join(directory, relative));
+  assert.throws(() => validateKit(directory), error =>
+    error.message.split('\n').includes('missing ' + relative));
+}));
+test('Arena reconstruction example respects the owner prompt budget', () => {
+  const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
+  const blocks = readFences(source).blocks.filter(block => block.language === 'arena-motion');
+  assert.equal(blocks.length, 1);
+  assert.ok(blocks[0].text.length > 0 && blocks[0].text.length <= 2400);
+});
 test('missing clip reference is a failure', () => fixture(directory => {
   fs.unlinkSync(path.join(directory, 'suno/clips/references/yesenin-epic/identity-master.jpg'));
   assert.throws(() => validateKit(directory),
