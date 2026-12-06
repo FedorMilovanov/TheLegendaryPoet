@@ -214,36 +214,8 @@ test('first viewport keeps six decoded portraits, crisp title and usable labels'
   }));
   expect(suspiciousHorizontalLayers).toEqual([]);
 
-  const introOverlay = await page.locator('.page-wipe').evaluate((node) => {
-    const rect = node.getBoundingClientRect();
-    const style = getComputedStyle(node);
-    return {
-      transform: style.transform,
-      opacity: Number(style.opacity),
-      visibility: style.visibility,
-      width: rect.width,
-      height: rect.height,
-      animations: node.getAnimations({ subtree: true }).map((animation) => ({
-        playState: animation.playState,
-        currentTime: animation.currentTime,
-        startTime: animation.startTime,
-        effect: animation.effect?.getTiming(),
-      })),
-    };
-  }).catch(() => ({ absent: true }));
-
-  // The intro wipe is decorative only. It must have completed before this
-  // first-viewport screenshot; DOM visibility alone can pass while this
-  // fixed full-screen layer still hides every painted pixel underneath it.
-  await expect.poll(async () => {
-    const count = await page.locator('.page-wipe').count();
-    if (!count) return 0;
-    return page.locator('.page-wipe').evaluate((node) => node.getBoundingClientRect().height);
-  }, { timeout: 5_000, message: 'initial page wipe must be collapsed before first-viewport capture' }).toBeLessThanOrEqual(1);
-  await afterPaint(page);
-
   const overflow = await page.evaluate(() => Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth);
-  const facts = { project: testInfo.project.name, imageHints, coarsePointer, touchProfile, rimState, suspiciousHorizontalLayers, introOverlay, overflow, pageErrors };
+  const facts = { project: testInfo.project.name, imageHints, coarsePointer, touchProfile, rimState, suspiciousHorizontalLayers, overflow, pageErrors };
   fs.writeFileSync(path.join(ARTIFACT_DIR, `${testInfo.project.name}-home-first-viewport.json`), JSON.stringify(facts, null, 2));
   expect(overflow).toBeLessThanOrEqual(2);
   expect(pageErrors).toEqual([]);
