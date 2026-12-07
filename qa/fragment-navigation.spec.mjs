@@ -52,6 +52,47 @@ async function settledDocument(page, differentFrom = null) {
   }), differentFrom);
 }
 
+// A stationary modal must preserve position, not sustain a particular frame
+// rate. Observe live scroll state over the same quiet window independently of
+// compositor cadence; the moving-reader witness still uses settledDocument.
+async function stationaryDocument(page, expectedY) {
+  return page.evaluate(expected => new Promise((resolve, reject) => {
+    const started = performance.now();
+    let samples = 0;
+    let timer;
+    let deadline;
+    const cleanup = () => {
+      clearInterval(timer);
+      clearTimeout(deadline);
+      window.removeEventListener('scroll', sample);
+    };
+    const sample = () => {
+      const y = window.scrollY;
+      if (y !== expected) {
+        cleanup();
+        reject(new Error('Opening TOC moved document: expected=' + expected + ', actual=' + y));
+        return;
+      }
+      if (++samples < 4 || performance.now() - started < 600) return;
+      cleanup();
+      resolve({
+        stateKey: history.state?.key ?? null,
+        stateIndex: history.state?.idx ?? null,
+        historyLength: history.length,
+        hash: location.hash,
+        rawScrollY: y,
+      });
+    };
+    window.addEventListener('scroll', sample, { passive: true });
+    timer = setInterval(sample, 100);
+    deadline = setTimeout(() => {
+      cleanup();
+      reject(new Error('Stationary document observation timed out: samples=' + samples));
+    }, 5_000);
+    sample();
+  }), expectedY);
+}
+
 async function expectVisibleFragment(page, hash) {
   const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top ?? -9999, decodeURIComponent(hash.slice(1)));
   expect(decodeURIComponent(new URL(page.url()).hash)).toBe(decodeURIComponent(hash));
@@ -508,7 +549,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           };
           await tapReachable(trigger);
           await expect(panel).toBeVisible();
-          const opened = await settledDocument(page);
+          const opened = await stationaryDocument(page, initial.rawScrollY);
           expect(opened.rawScrollY, label + ' opening the TOC must not move the document').toBe(initial.rawScrollY);
           expect(opened.hash).toBe(initial.hash);
           expect(opened.historyLength).toBe(initial.historyLength);
