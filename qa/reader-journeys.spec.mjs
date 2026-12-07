@@ -500,6 +500,32 @@ test.describe('animated modal exit lifetime', () => {
       test(`${surface} retains focus and background ownership until exit ends; reduced=${reduced}`, async ({ page }, testInfo) => {
         await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
         const runtime = attachRuntimeDiagnostics(page);
+        await page.addInitScript(() => {
+          const state = { longTaskSupported: false, longTasks: [] };
+          window.__tlpModalPerfDiagnostics = state;
+          try {
+            const supported = typeof PerformanceObserver !== 'undefined'
+              ? PerformanceObserver.supportedEntryTypes ?? []
+              : [];
+            if (supported.includes('longtask')) {
+              state.longTaskSupported = true;
+              const observer = new PerformanceObserver(list => {
+                for (const entry of list.getEntries()) {
+                  state.longTasks.push({
+                    startTime: Math.round(entry.startTime),
+                    duration: Math.round(entry.duration),
+                    name: entry.name,
+                  });
+                }
+                if (state.longTasks.length > 20) state.longTasks.splice(0, state.longTasks.length - 20);
+              });
+              observer.observe({ type: 'longtask', buffered: true });
+            }
+          } catch {
+            // WebKit may not expose the Long Tasks API; resource and image state
+            // below remain available as independent first-use diagnostics.
+          }
+        });
         const touch = testInfo.project.name === 'android-pixel7' || testInfo.project.name === 'iphone-safari';
         let opener;
         if (surface === 'immersive-player') {
@@ -532,6 +558,40 @@ test.describe('animated modal exit lifetime', () => {
           let maxGap = 0;
           let stable = 0;
           let last = null;
+          const diagnostics = () => {
+            const images = Array.from(document.images).map(image => {
+              const rect = image.getBoundingClientRect();
+              return {
+                src: image.currentSrc || image.src,
+                complete: image.complete,
+                naturalWidth: image.naturalWidth,
+                loading: image.loading,
+                decoding: image.decoding,
+                visible: rect.width > 0 && rect.height > 0,
+                inDialog: node.contains(image),
+              };
+            }).filter(image => image.visible || image.inDialog).slice(-16);
+            const imageResources = performance.getEntriesByType('resource')
+              .filter(entry => entry.initiatorType === 'img' || ['.avif', '.webp', '.png', '.jpg', '.jpeg'].some(extension => entry.name.toLowerCase().includes(extension)))
+              .slice(-16)
+              .map(entry => ({
+                name: entry.name.split('/').pop(),
+                startTime: Math.round(entry.startTime),
+                duration: Math.round(entry.duration),
+                transferSize: entry.transferSize,
+                encodedBodySize: entry.encodedBodySize,
+                decodedBodySize: entry.decodedBodySize,
+              }));
+            const perf = window.__tlpModalPerfDiagnostics;
+            return {
+              visibility: document.visibilityState,
+              hasFocus: document.hasFocus(),
+              longTaskSupported: perf?.longTaskSupported ?? false,
+              longTasks: perf?.longTasks?.slice(-12) ?? [],
+              images,
+              imageResources,
+            };
+          };
           const finish = () => {
             cancelAnimationFrame(frame);
             clearTimeout(deadline);
@@ -539,7 +599,7 @@ test.describe('animated modal exit lifetime', () => {
           const deadline = setTimeout(() => {
             finish();
             reject(new Error('Natural exit entrance never became paint-ready: ' + JSON.stringify({
-              samples, maxGap, elapsed: performance.now() - started, last,
+              samples, maxGap, elapsed: performance.now() - started, last, diagnostics: diagnostics(),
             })));
           }, 5000);
           const observe = () => {
@@ -552,12 +612,12 @@ test.describe('animated modal exit lifetime', () => {
               (animation.pending || animation.playState === 'running') &&
               animation.effect?.getKeyframes().some(keyframe => keyframe.opacity !== undefined));
             last = { opacity, activeOpacityAnimations: runningOpacity.length,
-              visibility: document.visibilityState, connected: node.isConnected };
+              visibility: document.visibilityState, hasFocus: document.hasFocus(), connected: node.isConnected };
             stable = node.isConnected && document.visibilityState === 'visible' &&
               opacity >= 0.99 && runningOpacity.length === 0 ? stable + 1 : 0;
             if (stable >= 3) {
               finish();
-              resolve({ samples, maxGap, elapsed: now - started, last });
+              resolve({ samples, maxGap, elapsed: now - started, last, diagnostics: diagnostics() });
             } else frame = requestAnimationFrame(observe);
           };
           frame = requestAnimationFrame(observe);
@@ -797,6 +857,20 @@ for (const interruption of ['cancel', 'hidden']) {
     }, interruption);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
+    const releaseState = await page.evaluate(() => {
+      const root = document.getElementById('root');
+      return {
+        rootInert: root?.inert ?? null,
+        rootInertAttribute: root?.getAttribute('inert'),
+        rootAriaHidden: root?.getAttribute('aria-hidden'),
+        overlay: window.__TLP_OVERLAY_DEBUG,
+        inertNodes: [...document.querySelectorAll('[inert]')].map(node => ({
+          tag: node.tagName, id: node.id, className: typeof node.className === 'string' ? node.className : '',
+          ariaHidden: node.getAttribute('aria-hidden'),
+        })),
+      };
+    });
+    console.log('TOUCH_OVERLAY_RELEASE_STATE', JSON.stringify(releaseState));
     await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
     await expect(opener).toBeFocused();
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[inert], [aria-hidden="true"]')))).toBe(false);
@@ -929,7 +1003,32 @@ test('immersive exit survives lost native completion without early overlay relea
 test('immersive root reverses one native entrance without competing opacity writers', async ({ page }) => {
   await page.addInitScript(() => {
     const original = Element.prototype.animate;
-    window.__qaRootFade = { entrance: null, exit: null };
+    window.__qaRootFade = {
+      entrance: null, exit: null, exitAnimation: null, escape: [],
+      input: [], immersiveOpenAtExit: null, modalOpenAtExit: null,
+    };
+    const captureInput = event => {
+      const target = event.target instanceof Element ? event.target : null;
+      const state = {
+        type: event.type, at: performance.now(), trusted: event.isTrusted,
+        key: event.key ?? null, button: event.button ?? null,
+        pointerType: event.pointerType ?? null,
+        target: target ? {
+          tag: target.tagName, id: target.id,
+          label: target.getAttribute('aria-label'),
+          className: typeof target.className === 'string' ? target.className : '',
+        } : null,
+        focus: document.activeElement?.tagName,
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
+        overlay: window.__TLP_OVERLAY_DEBUG ?? null,
+      };
+      window.__qaRootFade.input.push(state);
+      if (window.__qaRootFade.input.length > 24) window.__qaRootFade.input.shift();
+      if (event.type === 'keydown' && event.key === 'Escape') window.__qaRootFade.escape.push(state);
+    };
+    for (const type of ['keydown', 'pointerdown', 'touchstart', 'click']) {
+      window.addEventListener(type, captureInput, true);
+    }
     Element.prototype.animate = function (...args) {
       const animation = original.apply(this, args);
       if (this.getAttribute('aria-labelledby') !== 'immersive-track-title' || !Array.isArray(args[0])) return animation;
@@ -939,6 +1038,12 @@ test('immersive root reverses one native entrance without competing opacity writ
         animation.currentTime = 180;
         window.__qaRootFade.entrance = animation;
       } else if (frames[1]?.opacity === 0) {
+        window.__qaRootFade.exitAnimation = animation;
+        // The shared hook creates this root exit only after logicalOpen becomes
+        // false. Record that source-derived state alongside the shared modal
+        // flag so a retained-but-stuck portal can be distinguished from reopen.
+        window.__qaRootFade.immersiveOpenAtExit = false;
+        window.__qaRootFade.modalOpenAtExit = window.__TLP_MODAL_OPEN ?? null;
         window.__qaRootFade.exit = {
           from: frames[0]?.opacity,
           oldState: window.__qaRootFade.entrance?.playState,
@@ -961,7 +1066,36 @@ test('immersive root reverses one native entrance without competing opacity writ
   expect(opacity).toBeGreaterThan(0);
   expect(opacity).toBeLessThan(1);
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  try {
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  } catch (error) {
+    // Preserve the five-second gate. Capture the failed attempt before retry
+    // so missing input, missing ownership and native exit stalls are distinct.
+    const diagnostic = await page.evaluate(() => {
+      const probe = window.__qaRootFade;
+      const node = document.querySelector('[aria-labelledby="immersive-track-title"]');
+      const animation = value => value ? {
+        state: value.playState, pending: value.pending,
+        currentTime: value.currentTime, progress: value.effect?.getComputedTiming().progress,
+      } : null;
+      return {
+        at: performance.now(), visibility: document.visibilityState,
+        escape: probe.escape, input: probe.input,
+        immersiveOpenAtExit: probe.immersiveOpenAtExit,
+        modalOpenAtExit: probe.modalOpenAtExit,
+        modalOpenAtFailure: window.__TLP_MODAL_OPEN ?? null,
+        overlay: window.__TLP_OVERLAY_DEBUG,
+        entrance: animation(probe.entrance), exit: probe.exit,
+        exitAnimation: animation(probe.exitAnimation),
+        dialog: node ? { opacity: getComputedStyle(node).opacity,
+          focusInside: node.contains(document.activeElement),
+          animations: node.getAnimations().map(animation) } : null,
+        inert: document.getElementById('root')?.inert,
+      };
+    }).catch(error => ({ captureError: String(error) }));
+    console.error('IMMERSIVE_ROOT_FADE_FAILURE', JSON.stringify(diagnostic));
+    throw error;
+  }
   const proof = await page.evaluate(() => window.__qaRootFade.exit);
   expect(proof).toBeTruthy();
   expect(proof.from).toBeCloseTo(opacity, 3);

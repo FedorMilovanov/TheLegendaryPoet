@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { classifyChangedFiles, globToRegExp } from './classify-merge-certification.mjs';
 import { laneTimeoutFailures } from './merge-certification-timeouts.mjs';
 
@@ -126,6 +128,88 @@ for (const spec of laneSpecs) {
     const representative = pattern.endsWith('/**') ? `${pattern.slice(0, -3)}/representative.file` : pattern;
     expect(globToRegExp(pattern).test(representative), `glob classifier cannot match ${spec.id} pattern: ${pattern}`);
   }
+}
+
+// Exercise the actual CLI and Git output, not just already-decoded path arrays.
+// A temporary repository makes the rename and quoting cases independent of this checkout.
+const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'tlp-cert-'));
+try {
+  const git = (...args) => execFileSync('git', args, { cwd: fixture, encoding: 'utf8' }).trim();
+  git('init', '-q', '--object-format=sha1');
+  git('config', 'user.name', 'Merge certification regression');
+  git('config', 'user.email', 'qa@example.invalid');
+  git('config', 'commit.gpgsign', 'false');
+  git('config', 'core.autocrlf', 'false');
+  git('config', 'core.quotePath', 'true');
+  git('config', 'diff.renames', 'true');
+  fs.mkdirSync(path.join(fixture, 'src'));
+  fs.mkdirSync(path.join(fixture, 'docs'));
+  const scriptDir = path.join(fixture, 'script with space');
+  fs.mkdirSync(scriptDir);
+  const cli = path.join(scriptDir, 'classify-merge-certification.mjs');
+  fs.copyFileSync(path.join(root, 'scripts/classify-merge-certification.mjs'), cli);
+  fs.copyFileSync(path.join(root, 'docs/merge-certification.json'), path.join(fixture, 'docs/merge-certification.json'));
+  const write = (name, value) => fs.writeFileSync(path.join(fixture, name), value);
+  const commit = (message) => {
+    git('add', '-f', '-A', '--', 'src', 'docs');
+    git('commit', '-qm', message);
+    return git('rev-parse', 'HEAD');
+  };
+  const run = (base, head) => {
+    const reportFile = path.join(fixture, 'merge-certification-scope.json');
+    const outputFile = path.join(fixture, 'github-output.txt');
+    const summaryFile = path.join(fixture, 'github-summary.md');
+    for (const file of [reportFile, outputFile, summaryFile]) fs.rmSync(file, { force: true });
+    const stdout = execFileSync(process.execPath, [cli, '--base', base, '--head', head], {
+      cwd: fixture, encoding: 'utf8',
+      env: { ...process.env, GITHUB_OUTPUT: outputFile, GITHUB_STEP_SUMMARY: summaryFile },
+    });
+    const report = JSON.parse(fs.readFileSync(reportFile, 'utf8'));
+    expect(JSON.stringify(JSON.parse(stdout)) === JSON.stringify(report), 'CLI stdout and persisted scope must agree');
+    expect(report.baseSha === base && report.headSha === head, 'CLI scope must preserve exact base/head identity');
+    return { report, output: fs.readFileSync(outputFile, 'utf8'), summary: fs.readFileSync(summaryFile, 'utf8') };
+  };
+  const requireSite = (result, reason) => {
+    expect(result.report.lanes['brand-painted-contrast']?.required === true, reason + ': painted contrast must be required');
+    expect(result.report.lanes['site-browser-release']?.required === true, reason + ': browser QA must be required');
+    expect(result.output.includes('brand_contrast_required=true\n') && result.output.includes('browser_qa_required=true\n'), reason + ': workflow outputs must require both lanes');
+  };
+  write('src/entry.ts', 'export const entry = 1;\n');
+  write('src/keep.ts', 'export const keep = 1;\n');
+  const base = commit('baseline');
+  git('mv', 'src/entry.ts', 'docs/entry.ts');
+  const renamed = commit('move runtime owner outside source');
+  for (const setting of ['true', 'false']) {
+    git('config', 'diff.renames', setting);
+    const result = run(base, renamed);
+    expect(JSON.stringify(result.report.changedFiles) === JSON.stringify(['docs/entry.ts', 'src/entry.ts']), 'rename must retain both endpoints with diff.renames=' + setting);
+    requireSite(result, 'source rename with diff.renames=' + setting);
+  }
+  write('docs/notes.md', 'documentation only\n');
+  const docsOnly = commit('documentation control');
+  const docsResult = run(renamed, docsOnly);
+  expect(JSON.stringify(docsResult.report.changedFiles) === JSON.stringify(['docs/notes.md']), 'docs-only path must remain exact');
+  expect(Object.values(docsResult.report.lanes).every((lane) => !lane.required), 'docs-only negative control must not require conditional lanes');
+  expect(docsResult.output.includes('brand_contrast_required=false\n') && docsResult.output.includes('browser_qa_required=false\n'), 'docs-only outputs must not require browser or brand');
+  const specialPaths = ['src/тест.ts'];
+  if (process.platform !== 'win32') specialPaths.push('src/line\nbreak.ts', 'src/trailing.ts ', 'src/literal\\\\pair.ts', 'src/a|b.ts');
+  for (const name of specialPaths) write(name, 'fixture\n');
+  const special = commit('literal filenames');
+  const specialResult = run(docsOnly, special);
+  expect(JSON.stringify(specialResult.report.changedFiles) === JSON.stringify([...specialPaths].sort()), 'CLI must preserve exact Unicode and literal Git paths');
+  requireSite(specialResult, 'literal filenames');
+  for (const lane of ['brand-painted-contrast', 'site-browser-release']) {
+    expect(JSON.stringify(specialResult.report.lanes[lane]?.matches.map((match) => match.file)) === JSON.stringify([...specialPaths].sort()), lane + ' must match every literal source path');
+  }
+  if (process.platform !== 'win32') {
+    expect(specialResult.summary.includes('line\\nbreak.ts') && specialResult.summary.includes('a&#124;b.ts'), 'summary must escape newline and table delimiters without changing report paths');
+  }
+  expect(globToRegExp('src/**').test('src/nested/line\nbreak.ts'), 'recursive glob must include literal newline');
+  expect(!globToRegExp('src/*').test('src/nested/entry.ts'), 'single-star glob must not cross a slash');
+} catch (error) {
+  failures.push('merge certification CLI/Git regression: ' + (error instanceof Error ? error.message : String(error)));
+} finally {
+  fs.rmSync(fixture, { recursive: true, force: true });
 }
 
 const outside = classifyChangedFiles(['README.md', 'docs/research/example.md'], contract);

@@ -22,7 +22,7 @@ env:
 jobs:
   browser-qa:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout exact browser tested head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -117,6 +117,10 @@ jobs:
             qa-artifacts/poet-reading-index-*.png
           if-no-files-found: error
           retention-days: 7
+      # Fail fast on isolated WebKit lifecycle regressions before the larger Chromium/Android matrix.
+      - name: Run base iPhone Safari QA in fresh browser processes
+        if: ${{ always() && steps.production_build.outcome == 'success' }}
+        run: node scripts/run-webkit-process-isolated.mjs
       - name: Run Chromium and Android Chrome QA
         run: >-
           npx playwright test
@@ -168,9 +172,6 @@ jobs:
           --project=chromium-core
           --workers=1
           --reporter=line,github
-      - name: Run base iPhone Safari QA in fresh browser processes
-        if: ${{ always() && steps.production_build.outcome == 'success' }}
-        run: node scripts/run-webkit-process-isolated.mjs
       - name: Upload core browser QA evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
