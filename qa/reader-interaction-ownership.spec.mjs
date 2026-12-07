@@ -54,21 +54,36 @@ test.describe('reader interaction ownership', () => {
     await expect(page).toHaveURL(/#poem-/);
   });
 
-  test('mobile chapter chip is hidden in chrome and usable during reading', async ({ page }) => {
+  test('mobile chapter chip remains reachable in both reading chrome states', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openSettled(page, '/essays/brik-case');
     const chip = page.locator('.section-chip');
-    await expect(chip).toBeHidden();
+    const button = chip.getByRole('button', { name: 'Оглавление статьи' });
+    const panel = page.locator('#essay-toc-popover');
+    await expect(button).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 2200));
     await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
-    await expect(chip).toBeVisible();
-    expect(await chip.evaluate((el) => el.inert)).toBe(false);
+    const reachable = () => button.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return r.top >= 0 && r.bottom <= innerHeight && !!hit && el.contains(hit);
+    });
+    await expect.poll(reachable).toBe(true);
+    expect(await chip.evaluate(el => el.inert)).toBe(false);
     expect(await chip.getAttribute('aria-hidden')).not.toBe('true');
-    await chip.locator('button[popovertarget]').click();
-    await expect(page.locator('#essay-toc-popover')).toBeVisible();
-    await page.locator('#essay-toc-popover button').nth(1).click();
-    await expect(page).toHaveURL(/#[^#]+$/);
+    await page.evaluate(() => window.scrollBy(0, -180));
+    await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
+    await expect.poll(reachable).toBe(true);
+    await button.click();
+    await expect(panel).toBeVisible();
+    const row = panel.getByRole('link').nth(1);
+    const hash = await row.getAttribute('href');
+    expect(hash).toMatch(/^#/);
+    await row.click();
+    await expect(panel).toBeHidden();
+    await expect(page).toHaveURL(url => decodeURIComponent(url.hash) === decodeURIComponent(hash));
+    await expect(page.locator('[id=' + JSON.stringify(decodeURIComponent(hash.slice(1))) + ']')).toBeFocused();
   });
 
   test('floated documentary image buttons own their pointer hit region', async ({ page }) => {

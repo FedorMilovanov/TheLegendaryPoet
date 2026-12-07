@@ -1,4 +1,11 @@
-import type { EssayBlock } from '../../types/essay';
+import type { EssayBlock, EssayImageKind } from '../../types/essay';
+
+export const imageKindLabels: Record<EssayImageKind, string> = {
+  archive: 'Архив',
+  restoration: 'Цифровая реставрация',
+  reconstruction: 'Художественная реконструкция',
+  document: 'Документ',
+};
 
 /**
  * Essay engine — design tokens.

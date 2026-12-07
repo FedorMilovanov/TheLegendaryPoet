@@ -187,8 +187,20 @@ for (const profile of [
       await expect(essaySectionTarget).toBeVisible({ timeout: 20_000 });
       // Structural headings are rendered through the site's titleCase authority.
       await expect(essaySectionTarget).toContainText('Когда и Где Появилось Стихотворение');
-      await expect.poll(async () => essaySectionTarget.evaluate((node) => node.getBoundingClientRect().top), { timeout: 15_000 }).toBeGreaterThanOrEqual(80);
-      await expect.poll(async () => essaySectionTarget.evaluate((node) => node.getBoundingClientRect().top), { timeout: 15_000 }).toBeLessThanOrEqual(128);
+      if (profile.mobile) {
+        const clearance = () => essaySectionTarget.evaluate(node => {
+          const chip = document.querySelector('.section-chip').getBoundingClientRect();
+          const header = document.querySelector('.site-header').getBoundingClientRect();
+          return node.getBoundingClientRect().top - Math.max(chip.bottom, header.bottom);
+        });
+        await expect(page.getByRole('button', { name: 'Оглавление статьи' })).toBeVisible();
+        await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
+        await expect.poll(clearance, { timeout: 15_000 }).toBeGreaterThanOrEqual(6);
+        await expect.poll(clearance, { timeout: 15_000 }).toBeLessThanOrEqual(16);
+      } else {
+        await expect.poll(async () => essaySectionTarget.evaluate(node => node.getBoundingClientRect().top), { timeout: 15_000 }).toBeGreaterThanOrEqual(80);
+        await expect.poll(async () => essaySectionTarget.evaluate(node => node.getBoundingClientRect().top), { timeout: 15_000 }).toBeLessThanOrEqual(128);
+      }
 
       const essaySectionProof = await page.evaluate(() => ({
         href: `${location.pathname}${location.hash}`,
