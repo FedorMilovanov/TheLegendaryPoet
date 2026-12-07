@@ -43,6 +43,8 @@ export interface EssayImageData {
 }
 
 export interface EssayCitationData {
+  /** Stable author-owned identity for prose with an explicit citation contract. */
+  citationId?: string;
   /** Stable ids from the essay bibliography, rendered as inline source markers. */
   sourceIds?: string[];
 }

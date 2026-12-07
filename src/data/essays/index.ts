@@ -43,6 +43,15 @@ import { publishEssay, publishEssayCatalog } from './publishEssay';
 import { simonovSonArtilleristaPublished } from './simonovSonArtilleristaPublished';
 import { benislavskayaPublished } from './benislavskayaPublished';
 
+// Build-time citation validation uses this canonical catalog boundary.
+export {
+  attachEssayCitations,
+  sameCitationSources,
+  mayakovskyPartOneCitationRules,
+  mayakovskyPartTwoCitationRules,
+  brikCitationRules,
+} from './essayCitations';
+
 function uniqueSources(sources: readonly EssaySource[] = []): EssaySource[] {
   const seen = new Set<string>();
   return sources.filter((source) => {
