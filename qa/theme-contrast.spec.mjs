@@ -955,7 +955,8 @@ for (const theme of ['dark', 'light']) {
             const first = toc.getByRole('link').first();
             const target = await first.getAttribute('href');
             await first.click();
-            await expect(page.locator(target)).toBeInViewport();
+            const id = decodeURIComponent(target.slice(1));
+            await expect(page.locator('[id=' + JSON.stringify(id) + ']')).toBeInViewport();
           }
           expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
         }
