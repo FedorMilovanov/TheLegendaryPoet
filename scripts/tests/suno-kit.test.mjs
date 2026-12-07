@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import './clip-shot-controller.test.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -62,6 +63,14 @@ test('missing document is a failure', () => fixture(directory => {
 for (const file of ['WORKBENCH.md', 'EXPERIENCE.md', 'NEW_YEAR_SERIES.md']) {
   test(`missing seasonal/workbench document fails: ${file}`, () => fixture(directory => {
     const relative = `suno/${file}`;
+    fs.unlinkSync(path.join(directory, relative));
+    assert.throws(() => validateKit(directory), error =>
+      error.message.split('\n').includes(`missing ${relative}`));
+  }));
+}
+
+for (const relative of ['suno/songs/README.md', 'suno/songs/borodino/README.md']) {
+  test(`missing song dossier fails: ${relative}`, () => fixture(directory => {
     fs.unlinkSync(path.join(directory, relative));
     assert.throws(() => validateKit(directory), error =>
       error.message.split('\n').includes(`missing ${relative}`));
