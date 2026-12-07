@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import type { EssayBlock } from '../src/types/essay';
-import { essays } from '../src/data/essays/index';
 import {
-  attachEssayCitations, sameCitationSources, mayakovskyPartOneCitationRules,
+  essays, attachEssayCitations, sameCitationSources, mayakovskyPartOneCitationRules,
   mayakovskyPartTwoCitationRules, brikCitationRules,
-} from '../src/data/essays/essayCitations';
+} from '../src/data/essays/index';
 
 const errors: string[] = [];
 const warnings: string[] = [];
