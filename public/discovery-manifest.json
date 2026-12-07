@@ -122,7 +122,7 @@
       "routeId": "home",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "53c2e9e3feccb3abf46692d6f70f56990604039c9b461acf811e3f7994cf4d6d"
+      "fingerprint": "c817013ae8294aabb0afc2f1602bff28e924b1d055a824112b1efab76204c51a"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/",
@@ -130,7 +130,7 @@
       "routeId": "poets",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "0e2b48c54ae8e309cb730fa9090b5fb3dd0f2f374442f8a73e7e0165ccd5a8ba"
+      "fingerprint": "bf0ee20348fa680712654263f74636b21e96571f01ef436f3d92fac9bc8aaa4e"
     },
     {
       "url": "https://thelegendarypoet.ru/ratings/",
@@ -138,7 +138,7 @@
       "routeId": "ratings",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "141aeacdc9f35c7f6cc9093f32b07ff0aff63e43160625b0360ffef864c97a9c"
+      "fingerprint": "ad30ce19d2b4ae4f14ba44be7c669c6da90c2fa711d9e19c550af891e6cef6ef"
     },
     {
       "url": "https://thelegendarypoet.ru/articles/",
@@ -378,7 +378,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "56e064a115ab787e274299c503b2671aa0a9829f1089747ff4b511640e1d075b"
+      "fingerprint": "e672ab7c5743ad883e3d0f3b9cfc7cd99c92fb3805968e1d92a9b9000b256d8f"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/alexander-pushkin/",
