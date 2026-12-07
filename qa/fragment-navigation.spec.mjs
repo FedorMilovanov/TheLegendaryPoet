@@ -52,42 +52,58 @@ async function settledDocument(page, differentFrom = null) {
   }), differentFrom);
 }
 
-// A stationary modal must preserve position, not sustain a particular frame
-// rate. Observe live scroll state over the same quiet window independently of
-// compositor cadence; the moving-reader witness still uses settledDocument.
-async function stationaryDocument(page, expectedY) {
+// Observe stationary geometry using real scroll events and live reads, not a
+// minimum compositor frame rate. A moving-reader sample still requires RAF.
+async function stationaryDocument(page, expectedY = null) {
   return page.evaluate(expected => new Promise((resolve, reject) => {
-    const started = performance.now();
+    let lastY = window.scrollY;
+    let quietSince = performance.now();
     let samples = 0;
     let timer;
     let deadline;
     const cleanup = () => {
       clearInterval(timer);
       clearTimeout(deadline);
-      window.removeEventListener('scroll', sample);
+      window.removeEventListener('scroll', onScroll);
+    };
+    const observe = () => {
+      const y = window.scrollY;
+      if (expected !== null && y !== expected) {
+        cleanup();
+        reject(new Error('TOC moved document: expected=' + expected + ', actual=' + y));
+        return false;
+      }
+      if (y !== lastY) {
+        lastY = y;
+        quietSince = performance.now();
+        samples = 0;
+      }
+      return true;
+    };
+    const onScroll = () => {
+      if (!observe()) return;
+      quietSince = performance.now();
+      samples = 0;
     };
     const sample = () => {
-      const y = window.scrollY;
-      if (y !== expected) {
-        cleanup();
-        reject(new Error('Opening TOC moved document: expected=' + expected + ', actual=' + y));
-        return;
-      }
-      if (++samples < 4 || performance.now() - started < 600) return;
+      if (!observe()) return;
+      if (++samples < 4 || performance.now() - quietSince < 600) return;
       cleanup();
       resolve({
+        historyState: history.state,
         stateKey: history.state?.key ?? null,
         stateIndex: history.state?.idx ?? null,
         historyLength: history.length,
         hash: location.hash,
-        rawScrollY: y,
+        rawScrollY: lastY,
+        scrollY: Math.round(lastY),
       });
     };
-    window.addEventListener('scroll', sample, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     timer = setInterval(sample, 100);
     deadline = setTimeout(() => {
       cleanup();
-      reject(new Error('Stationary document observation timed out: samples=' + samples));
+      reject(new Error('Stationary document observation timed out: scrollY=' + window.scrollY + ', samples=' + samples));
     }, 5_000);
     sample();
   }), expectedY);
@@ -377,7 +393,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
       }
       await expect.poll(async () => (await observe()).reachable).toBe(true);
-      const settled = await settledDocument(page);
+      const settled = await stationaryDocument(page);
       const before = await observe();
       expect(before.scrollY).toBe(settled.rawScrollY);
       const item = { before };
@@ -385,7 +401,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         // A genuine touch at a proven hit point cannot invoke locator auto-scroll.
         await page.touchscreen.tap(before.x, before.y);
         await expect(panel).toBeVisible();
-        item.open = await settledDocument(page);
+        item.open = await stationaryDocument(page, before.scrollY);
         expect(item.open.rawScrollY).toBe(before.scrollY);
         expect(item.open.hash).toBe(before.hash);
         expect(item.open.historyLength).toBe(before.historyLength);
@@ -400,7 +416,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         expect(point.hit).toBe(true);
         await page.touchscreen.tap(point.x, point.y);
         await expect(panel).toBeHidden();
-        item.closed = await settledDocument(page);
+        item.closed = await stationaryDocument(page, before.scrollY);
         expect(item.closed.rawScrollY).toBe(before.scrollY);
         expect(item.closed.hash).toBe(before.hash);
         expect(item.closed.historyLength).toBe(before.historyLength);
@@ -525,7 +541,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       expect(hashB).toMatch(/^#sec-/);
 
       const activate = async (hash, scrollInput, label) => {
-        const initial = await settledDocument(page);
+        const initial = await stationaryDocument(page);
         const historyBefore = initial.historyLength;
         if (mobile && observations.activations.length) {
           expect(initial.scrollY, label + ' previous reading position must remain settled').toBe(observations.activations.at(-1).scrollY);
@@ -579,7 +595,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
 
         // Save a reader-owned position using real input. Never seed history
         // restoration with window.scrollTo(), which bypasses the reader path.
-        const beforeY = (await settledDocument(page)).scrollY;
+        const beforeY = (await stationaryDocument(page)).scrollY;
         if (mobile) {
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {
