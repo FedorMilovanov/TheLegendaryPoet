@@ -122,7 +122,7 @@
       "routeId": "home",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c4831bdf106377043c1436abf65fdb87a720775fb861e57df9d24d9cd8f53f87"
+      "fingerprint": "c817013ae8294aabb0afc2f1602bff28e924b1d055a824112b1efab76204c51a"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/",
@@ -130,7 +130,7 @@
       "routeId": "poets",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "35aef6a1a2e2e29c25054c122de2ee13fc54e67547dd3d9a78ee266083c5bce2"
+      "fingerprint": "bf0ee20348fa680712654263f74636b21e96571f01ef436f3d92fac9bc8aaa4e"
     },
     {
       "url": "https://thelegendarypoet.ru/ratings/",
@@ -138,7 +138,7 @@
       "routeId": "ratings",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "0fbf33916c68976368c9d28dac01cfc725688d5a074ac70950b711ec60ab8586"
+      "fingerprint": "ad30ce19d2b4ae4f14ba44be7c669c6da90c2fa711d9e19c550af891e6cef6ef"
     },
     {
       "url": "https://thelegendarypoet.ru/articles/",
@@ -378,7 +378,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "e34ef2fe8755ce7a044ab34c2627212f0c10629e5aaf73a500888cbe7e453119"
+      "fingerprint": "e672ab7c5743ad883e3d0f3b9cfc7cd99c92fb3805968e1d92a9b9000b256d8f"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/alexander-pushkin/",
@@ -442,7 +442,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "d4aaafaf035e414a1fe2c524811daacad094625b3450528f6fc89bff5737a1dc"
+      "fingerprint": "ad443f70a5514118589af4f41f7afc677709c126c1f07874836f541d3450dbb1"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/marina-tsvetaeva/",
