@@ -1,0 +1,218 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { readIntrinsicSize } from '../lib/image-metrics.mjs';
+import { selectDecoder } from '../validate-image-integrity.mjs';
+import { replay, nextShot } from '../lib/clip-shot-state.mjs';
+const plan = (shot='A', extra={}) => ({type:'plan',shot,brief:'One photograph',function:'intro',composition:shot,camera:'low',ratio:[16,9],refs:[],historyRequired:false,identityRequired:false,...extra});
+const route = (extra={}) => ({type:'route',route:'chat',medium:'chatgpt',session:'old',method:'context',capability:'contextual',...extra});
+const start = (attempt='a1',extra={}) => ({type:'start',attempt,shot:'A',route:'chat',outputs:1,confirmedRefs:[],briefEvidence:'single shot described',...extra});
+const reject = (attempt='a1',d='collage') => ({type:'finish',attempt,candidates:[{id:attempt+'-c',verdict:'reject',defects:[d],review:'observed defect'}]});
+const pass = (attempt='a1',extra={}) => ({type:'finish',attempt,candidates:[{id:attempt+'-c',verdict:'pass',defects:[],review:'pixels checked',qa:{scene:true,standalone:true,distinct:true,realism:true,history:'na',identity:'na'},file:{path:'x.png',sha256:'a'.repeat(64),width:1920,height:1080,decoded:true},...extra}]});
+const initial = [plan(),plan('B'),route()];
+const retry = start('a2',{change:'composition',changeEvidence:'changed camera'});
+const blocked = [...initial,start(),reject(),retry,reject('a2')];
+test('clip: one job, persisted active attempt prevents new start',()=> {
+  assert.throws(()=>replay([...initial,start(),start('a2',{shot:'B'})]),/unfinished/);
+  assert.equal(nextShot(replay([...initial,start()]),'chat'),null);
+});
+test('clip: repeat system fault blocks route across waves and shots',()=>{
+  const state=replay(JSON.parse(JSON.stringify(blocked)));
+  assert.equal(state.routes[0].blocked,true);
+  assert.equal(nextShot(state,'chat'),null);
+  assert.throws(()=>replay([...blocked,start('a3',{shot:'B',change:'composition',changeEvidence:'new wording'})]),/route blocked/);
+});
+test('clip: first fault requires recorded material correction',()=>assert.throws(()=>replay([...initial,start(),reject(),start('a2')]),/material change/));
+test('clip: renaming route cannot clear block',()=>assert.throws(()=>replay([...blocked,route({route:'renamed'})]),/already registered/));
+test('clip: changed route pilot leaves original blocked',()=>{
+  const s=replay([...blocked,route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'opened new session'}),start('a3',{route:'fresh'}),pass('a3')]);
+  assert.equal(s.routes[0].blocked,true); assert.equal(s.routes[1].pilotPassed,true);
+  assert.equal(nextShot(s,'fresh'),'B');
+});
+test('clip: reference evidence is required, not the name alone',()=>{
+  assert.throws(()=>replay([plan('A',{identityRequired:true}),route()]),/identity master/);
+  const e=[plan('A',{identityRequired:true,refs:[{id:'portrait',role:'identity',source:'museum'}]}),route()];
+  assert.throws(()=>replay([...e,start()]),/not confirmed/);
+  assert.throws(()=>replay([...e,start('a1',{confirmedRefs:['portrait']})]),/delivery evidence/);
+});
+test('clip: historic claim needs source and checked applicability',()=>{
+  assert.throws(()=>replay([plan('A',{historyRequired:true})]),/historical source/);
+  assert.throws(()=>replay([plan('A',{historyRequired:true,historySource:'museum'}),route(),start(),pass()]),/visual QA/);
+});
+test('clip: wrong ratio, absent file, or failed visual checks cannot pass',()=>{
+  const base=pass().candidates[0];
+  for(const [extra,pattern] of [[{file:{...base.file,width:1672,height:941}},/aspect ratio/],[{file:undefined},/decoded/],[{qa:{...base.qa,standalone:false}},/visual QA/]]) {
+    assert.throws(()=>replay([...initial,start(),pass('a1',extra)]),pattern);
+  }
+});
+test('clip: passed candidate is not owner accepted and is skipped by continue',()=>{
+  const events=[...initial,start(),pass()];
+  const state=replay(events); assert.equal(state.shots[0].status,'candidate');
+  assert.equal(nextShot(state,'chat'),'B');
+  assert.throws(()=>replay([...events,start('a2')]),/not eligible/);
+  assert.equal(replay([...events,{type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'explicit approval'}]).shots[0].status,'accepted');
+});
+test('clip: same file cannot close a different shot',()=>assert.throws(()=>replay([...initial,start(),pass(),start('a2',{shot:'B'}),pass('a2')]),/exact file duplicate/));
+test('clip: same composition needs explicit intentional repeat',()=>assert.throws(()=>replay([plan(),plan('B',{composition:'A'})]),/composition key/));
+test('clip: owner choice on HOLD is recorded but not accepted',()=>{
+  const p=pass().candidates[0];
+  const s=replay([...initial,start(),{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['format']}]},{type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'choice'}]).shots[0];
+  assert.equal(s.chosen,'a1-c');assert.equal(s.accepted,null);assert.equal(s.status,'hold');
+});
+test('clip: interrupted call remains active until explicit reconciliation',()=>{
+  const s=replay([...initial,start(),{type:'abort',attempt:'a1',reason:'no result after interruption'}]);
+  assert.equal(s.active,null);assert.equal(nextShot(s,'chat'),'A');
+});
+test('clip: Arena battle supports two candidates, contextual call does not',()=>{
+  assert.throws(()=>replay([...initial,start('a1',{outputs:2})]),/one shot/);
+  const s=replay([plan(),route({medium:'arena',route:'arena'}),start('a1',{route:'arena',outputs:2}),{type:'finish',attempt:'a1',candidates:[...reject().candidates,...pass().candidates.map(c=>({...c,id:'second'}))]}]);
+  assert.equal(s.shots[0].status,'candidate');assert.equal(s.attempts[0].candidates.length,2);
+});
+test('clip: aborted attempt and duplicate candidate IDs are not successful output',()=>{
+  assert.throws(()=>replay([...initial,start(),{type:'abort',attempt:'a1',reason:'cancelled'},pass()]),/not active/);
+  assert.throws(()=>replay([plan(),route({medium:'arena',route:'arena'}),start('a1',{route:'arena',outputs:2}),{type:'finish',attempt:'a1',candidates:[...reject().candidates,...reject().candidates]}]),/candidate ID/);
+});
+
+test('clip: explicit stop survives replay and resume never resets route block',()=>{
+  const stopped=[...blocked,{type:'stop',ownerEvidence:'stop'}];
+  assert.equal(nextShot(replay(stopped),'chat'),null);
+  assert.throws(()=>replay([...stopped,start('a3')]),/stopped/);
+  const resumed=replay([...stopped,{type:'resume',ownerEvidence:'resume'}]);
+  assert.equal(resumed.stopped,false); assert.equal(resumed.routes[0].blocked,true);
+});
+test('clip: replacement pilot cannot scale on HOLD or failure',()=>{
+  const events=[...blocked,route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),start('a3',{route:'fresh'}),reject('a3','historical')];
+  assert.equal(nextShot(replay(events),'fresh'),'A');
+  assert.throws(()=>replay([...events,start('a4',{route:'fresh',shot:'B'})]),/clean pilot/);
+});
+test('clip: technical HOLD can be rechecked without spending a generation',()=>{
+  const p=pass().candidates[0];
+  const events=[...initial,start(),{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['format']}]},{type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'choice'}];
+  const s=replay([...events,{type:'recheck',shot:'A',candidate:'a1-c',file:p.file,qa:p.qa,evidence:'derived exact format and reviewed'}]);
+  assert.equal(s.attempts.length,1); assert.equal(s.shots[0].status,'candidate');
+  assert.equal(s.shots[0].chosen,'a1-c'); assert.equal(s.shots[0].accepted,null);
+});
+test('clip: systemic failed candidate cannot be laundered by recheck',()=>{
+  const p=pass().candidates[0];
+  const events=[...initial,start(),{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['collage']}]}];
+  assert.throws(()=>replay([...events,{type:'recheck',shot:'A',candidate:'a1-c',file:p.file,qa:p.qa,evidence:'renamed'}]),/systemic/);
+});
+
+test('clip: replay and recheck never mutate persisted events',()=>{
+  const p=pass().candidates[0];
+  const events=[...initial,start(),{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['format']}]},{type:'recheck',shot:'A',candidate:'a1-c',file:p.file,qa:p.qa,evidence:'normalization checked'}];
+  const before=JSON.stringify(events);
+  assert.equal(replay(events).shots[0].status,'candidate');
+  assert.equal(JSON.stringify(events),before);
+  assert.equal(replay(events).shots[0].status,'candidate');
+});
+
+test('clip: same medium cannot silently bypass a blocked route with a fresh label',()=>{
+  assert.throws(()=>replay([...blocked,route({route:'fresh',session:'new'})]),/replacement pilot/);
+});
+
+const cliPath = fileURLToPath(new URL('../clip-shot-controller.mjs', import.meta.url));
+function cliFixture(run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clip-controller-test-'));
+  const ledger = path.join(dir,'shots.json');
+  const cli = (command,event,routeId) => spawnSync(process.execPath,[cliPath,command,ledger,...(routeId?[routeId]:[])],{encoding:'utf8',input:event===undefined?undefined:JSON.stringify(event),timeout:45_000});
+  const append = event => {
+    const r=cli('append',event);
+    assert.equal(r.status,0,r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  try { run({dir,ledger,cli,append}); }
+  finally { fs.rmSync(dir,{recursive:true,force:true}); }
+}
+test('clip CLI: restart, exclusive lock, rejected event and no phantom completion',()=>cliFixture(({dir,ledger,cli,append})=>{
+  assert.notEqual(cli('status').status,0);
+  assert.equal(fs.existsSync(ledger),false);
+  for(const event of [...initial,start()]) append(event);
+  const bytes=fs.readFileSync(ledger,'utf8');
+  assert.equal(JSON.parse(cli('status').stdout).active,'a1');
+  fs.writeFileSync(ledger+'.lock','existing writer');
+  assert.notEqual(cli('append',reject()).status,0);
+  assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
+  fs.unlinkSync(ledger+'.lock');
+  assert.notEqual(cli('append',start('a2',{shot:'B'})).status,0);
+  assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
+  append(reject()); append(retry); append(reject('a2'));
+  assert.equal(JSON.parse(cli('next',undefined,'chat').stdout).shot,null);
+  assert.deepEqual(fs.readdirSync(dir),['shots.json']);
+}));
+test('clip CLI: fabricated file metadata does not pass and active attempt is retained',()=>cliFixture(({ledger,cli,append})=>{
+  for(const event of [...initial,start()]) append(event);
+  const bytes=fs.readFileSync(ledger,'utf8');
+  assert.notEqual(cli('append',pass()).status,0);
+  assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
+  assert.equal(JSON.parse(cli('status').stdout).active,'a1');
+}));
+test('clip CLI: real file proof and immutable selection',t=>{
+  try { selectDecoder(); } catch { t.skip('full image decoder unavailable'); return; }
+  cliFixture(({dir,cli,append})=>{
+    const source=fileURLToPath(new URL('../../public/images/fet-480.jpg',import.meta.url));
+    const file=path.join(dir,'candidate.jpg'); fs.copyFileSync(source,file);
+    const {width,height}=readIntrinsicSize(fs.readFileSync(file),'.jpg');
+    for(const event of [plan('A',{ratio:[width,height]}),route(),start()]) append(event);
+    const p=pass().candidates[0];
+    append({type:'finish',attempt:'a1',candidates:[{...p,file:{path:'candidate.jpg',sha256:'f'.repeat(64),width:1,height:1}}]});
+    const actual=JSON.parse(cli('status').stdout).attempts[0].candidates[0].file;
+    assert.equal(actual.width,width);assert.equal(actual.height,height);
+    assert.notEqual(actual.sha256,'f'.repeat(64));
+    fs.appendFileSync(file,'changed');
+    assert.notEqual(cli('append',{type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'explicit approval'}).status,0);
+    assert.equal(JSON.parse(cli('status').stdout).shots[0].accepted,null);
+    fs.copyFileSync(source,file);
+    append({type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'explicit approval'});
+    assert.equal(JSON.parse(cli('status').stdout).shots[0].status,'accepted');
+  });
+});
+
+test('clip: one successful Arena candidate is not a failed route',()=>{
+  const e=[plan(),route({medium:'arena',route:'arena'}),start('a1',{route:'arena',outputs:2}),{type:'finish',attempt:'a1',candidates:[...reject().candidates,...pass().candidates.map(c=>({...c,id:'second'}))]}];
+  const r=replay(e).routes[0];assert.equal(r.failures,0);assert.equal(r.pilotPassed,true);
+});
+test('clip: unavailable identity can be deferred before spending a generation',()=>{
+  const e=[plan('A',{identityRequired:true,refs:[{id:'portrait',role:'identity',source:'museum'}]}),plan('B'),route(),{type:'defer',shot:'A',reason:'input unavailable'}];
+  assert.equal(nextShot(replay(e),'chat'),'B');
+  assert.throws(()=>replay([...e,start()]),/not eligible/);
+  assert.equal(nextShot(replay([...e,{type:'release-hold',shot:'A',evidence:'input restored'}]),'chat'),'A');
+});
+test('clip: technical format HOLD with proven visual QA does not stall replacement pilot',()=>{
+  const p=pass('a3').candidates[0];
+  const e=[...blocked,route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),start('a3',{route:'fresh'}),{type:'finish',attempt:'a3',candidates:[{...p,verdict:'hold',defects:['format'],file:{...p.file,width:1672,height:941}}]}];
+  const s=replay(e); assert.equal(s.routes[1].pilotPassed,true);assert.equal(s.shots[0].status,'hold');assert.equal(nextShot(s,'fresh'),'B');
+});
+test('clip: false or absent visual QA cannot clear format-only pilot',()=>{
+  const p=pass('a3').candidates[0];
+  const e=[...blocked,route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),start('a3',{route:'fresh'}),{type:'finish',attempt:'a3',candidates:[{...p,verdict:'hold',defects:['format'],qa:undefined,file:{...p.file,width:1672,height:941}}]}];
+  assert.equal(replay(e).routes[1].pilotPassed,false);assert.equal(nextShot(replay(e),'fresh'),null);
+});
+test('clip: after two ordinary failures next skips exhausted shot; owner can request more',()=>{
+  const e=[...initial,start(),reject('a1','realism'),start('a2'),reject('a2','realism')];
+  assert.equal(nextShot(replay(e),'chat'),'B');
+  assert.throws(()=>replay([...e,start('a3')]),/two attempts/);
+  assert.equal(replay([...e,start('a3',{ownerVariation:'explicit third attempt'})]).active,'a3');
+});
+test('clip: pre-registered uncertified same-medium route cannot evade block',()=>{
+  const e=[...initial,route({route:'other',session:'new'}),start(),reject(),retry,reject('a2')];
+  assert.equal(nextShot(replay(e),'other'),null);
+  assert.throws(()=>replay([...e,start('a3',{route:'other'})]),/replacement pilot/);
+});
+test('clip: existing archive enters review without fabricated generation or acceptance',()=>{
+  const p=pass().candidates[0];const e=[...initial,{type:'existing',shot:'A',record:'old-image',provenance:'archive inventory',candidate:{...p,verdict:'hold',defects:['unknown']}}];
+  const s=replay(e);assert.equal(s.shots[0].status,'hold');assert.equal(s.attempts[0].kind,'existing');assert.equal(s.routes[0].pilotPassed,false);
+  assert.equal(nextShot(s,'chat'),'B');
+  assert.equal(replay([...e,{type:'recheck',shot:'A',candidate:p.id,file:p.file,qa:p.qa,evidence:'existing file reviewed'}]).shots[0].status,'candidate');
+});
+
+test('clip: historical block imports without invented attempts or successful pilot',()=>{
+  const e=[...initial,{type:'block-route',route:'chat',evidence:'prior wave-state documents repeated wrong-scene failures'}];
+  const s=replay(e);assert.equal(s.routes[0].blocked,true);assert.equal(s.attempts.length,0);
+  assert.equal(nextShot(s,'chat'),null);assert.throws(()=>replay([...e,start()]),/route blocked/);
+  assert.throws(()=>replay([...initial,{type:'block-route',route:'chat'}]),/evidence/);
+});
