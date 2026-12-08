@@ -6,9 +6,19 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      run_production_memory_diagnostics:
+        description: Run the live 16-author Memory Places production acceptance
+        required: false
+        default: false
+        type: boolean
+  workflow_run:
+    workflows: ["Deploy to GitHub Pages"]
+    types: [completed]
+    branches: [main]
 
 concurrency:
-  group: site-route-integrity-${{ github.event.pull_request.number || github.ref }}
+  group: site-route-integrity-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -16,6 +26,7 @@ permissions:
 
 jobs:
   route-audit:
+    if: ${{ github.event_name != 'workflow_run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -67,6 +78,16 @@ jobs:
           --config=playwright.route-audit.config.mjs
           --reporter=line,html
 
+      - name: Diagnose live production Memory Places runtime
+        if: ${{ (github.event_name == 'pull_request' && github.head_ref == 'fix/memory-places-production-20261201') || (github.event_name == 'workflow_dispatch' && inputs.run_production_memory_diagnostics) }}
+        run: >-
+          npx playwright test
+          qa/memory-places-production.spec.mjs
+          --config=playwright.config.mjs
+          --project=chromium-core
+          --workers=1
+          --reporter=line
+
       - name: Upload route integrity evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -74,11 +95,73 @@ jobs:
           name: site-route-integrity-evidence
           path: |
             qa-artifacts/site-route-integrity
+            qa-artifacts/museum-production
+            test-results
             playwright-report/site-route-integrity
-            test-results/site-route-integrity
             route-audit-preview.log
             public/sitemap.xml
             public/discovery-manifest.json
             public/feed.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  museum-production-smoke:
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PLAYWRIGHT_HTML_OPEN: never
+    steps:
+      - name: Checkout exact successfully deployed source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Set up exact Node dependencies
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Validate locked browser runtime
+        run: npm run validate:browser-runtime
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify live production Memory Places after Pages deployment
+        env:
+          EXPECTED_SITE_SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SITE_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SITE_SOURCE_SHA"
+          mkdir -p qa-artifacts/museum-production
+          check_site_source() {
+            local phase="$1"
+            local witness="qa-artifacts/museum-production/site-source-${phase}.txt"
+            curl -fsSL --max-time 10 -H 'Cache-Control: no-cache' \
+              "https://thelegendarypoet.ru/site-source.txt?verify=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${phase}" \
+              -o "$witness"
+            if [[ "$(cat "$witness")" != "$EXPECTED_SITE_SOURCE_SHA" ]]; then
+              echo "::error::Live site source mismatch (${phase}); expected $EXPECTED_SITE_SOURCE_SHA"
+              exit 1
+            fi
+            echo "Verified live source (${phase}): $EXPECTED_SITE_SOURCE_SHA"
+          }
+          check_site_source before
+          npx playwright test qa/memory-places-production.spec.mjs \
+            --config=playwright.config.mjs --project=chromium-core --workers=1 --reporter=line
+          check_site_source after
+
+      - name: Upload post-deploy museum evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: museum-production-post-deploy-${{ github.event.workflow_run.head_sha }}
+          path: |
+            qa-artifacts/museum-production
+            test-results
+            playwright-report
           if-no-files-found: warn
           retention-days: 7

@@ -32,7 +32,7 @@ function buildFragmentUrl(text: string): string {
 }
 
 
-const privateRegion = 'input,textarea,select,[contenteditable],[data-community-target]';
+const privateRegion = 'input,textarea,select,[contenteditable],[data-community-target],.section-chip';
 
 function readPublicSelection(scope: HTMLElement | null) {
   const selection = document.getSelection();

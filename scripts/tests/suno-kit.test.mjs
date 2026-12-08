@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import './clip-shot-controller.test.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -177,7 +178,31 @@ test('poetry preflight measures UTF-16 and permits empty Exclude', () => {
   assert.equal(preflight(payload).valid, true);
   assert.equal(preflight({ ...payload, lyrics: 'а'.repeat(4999) + '🎵' }).valid, false);
   assert.equal(preflight({ ...payload, style: ' '.repeat(5) }).valid, false);
+  assert.equal(preflight({ ...payload, exclude: 'а'.repeat(1000) }).valid, true);
+  assert.deepEqual(preflight({ ...payload, exclude: 'а'.repeat(999) + '🎵' }).errors, ['exclude']);
   assert.equal(preflight({ lyrics: 'слово', style: 'piano' }).valid, false);
+});
+test('poetry preflight rejects malformed lyric delimiters before generation', () => {
+  const payload = { lyrics: '[Verse 2]\nНад рекой (рекой...)\nСвет погас', style: 'piano', exclude: '' };
+  assert.equal(preflight(payload).valid, true);
+  for (const lyrics of [
+    '[Verse 2]\nНад рекой (рекой...) (ре\nСвет погас',
+    '[Verse 2\nНад рекой',
+    'Над рекой)',
+    '[Verse (2])',
+  ]) {
+    const result = preflight({ ...payload, lyrics });
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.includes('lyrics_delimiters'));
+  }
+  const malformed = { ...payload, lyrics: payload.lyrics + ' (ре' };
+  const readback = comparePayload(payload, payload, malformed);
+  assert.equal(readback.valid, false);
+  assert.deepEqual(readback.mismatches, [{ stage: 'returned', field: 'lyrics', reason: 'different' }]);
+  assert.equal(comparePayload(malformed, malformed, malformed).valid, false);
+  const extraEcho = { ...payload, lyrics: payload.lyrics.replace('(рекой...)', '(рекой... рекой...)') };
+  assert.equal(preflight(extraEcho).valid, true); // Structurally valid is not owner authorization.
+  assert.deepEqual(comparePayload(payload, payload, extraEcho).mismatches, [{ stage: 'returned', field: 'lyrics', reason: 'different' }]);
 });
 test('readback catches truncation, substitution and unknown fields; CRLF is transport only', () => {
   const payload = { lyrics: 'Все звёзды\nСвет', style: 'a'.repeat(900), exclude: '' };

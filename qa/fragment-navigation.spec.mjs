@@ -8,9 +8,110 @@ async function openEssay(page, slug, hash = '') {
   await expect(page.locator('.essay-body > div').first()).toBeAttached();
 }
 
+// Sample the browser's real document position, not two potentially stale
+// reads during a compositor pause. A quiet period requires painted frames.
+async function settledDocument(page, differentFrom = null) {
+  return page.evaluate(previousY => new Promise((resolve, reject) => {
+    let lastY = window.scrollY;
+    let lastFrame = performance.now();
+    let quietSince = lastFrame;
+    let stableFrames = 0;
+    let frame = 0;
+    const deadline = setTimeout(() => {
+      cancelAnimationFrame(frame);
+      reject(new Error('Document did not settle: scrollY=' + scrollY + ', previous=' + previousY));
+    }, 5_000);
+    const tick = () => {
+      const now = performance.now();
+      const y = window.scrollY;
+      if (y !== lastY || now - lastFrame > 250) {
+        quietSince = now;
+        stableFrames = 0;
+      } else {
+        stableFrames++;
+      }
+      lastY = y;
+      lastFrame = now;
+      if (stableFrames >= 4 && now - quietSince >= 600 &&
+          (previousY === null || Math.round(y) !== previousY)) {
+        clearTimeout(deadline);
+        resolve({
+          historyState: history.state,
+          stateKey: history.state?.key ?? null,
+          stateIndex: history.state?.idx ?? null,
+          historyLength: history.length,
+          hash: location.hash,
+          rawScrollY: y,
+          scrollY: Math.round(y),
+        });
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  }), differentFrom);
+}
+
+// Observe stationary geometry using real scroll events and live reads, not a
+// minimum compositor frame rate. A moving-reader sample still requires RAF.
+async function stationaryDocument(page, expectedY = null) {
+  return page.evaluate(expected => new Promise((resolve, reject) => {
+    let lastY = window.scrollY;
+    let quietSince = performance.now();
+    let samples = 0;
+    let timer;
+    let deadline;
+    const cleanup = () => {
+      clearInterval(timer);
+      clearTimeout(deadline);
+      window.removeEventListener('scroll', onScroll);
+    };
+    const observe = () => {
+      const y = window.scrollY;
+      if (expected !== null && y !== expected) {
+        cleanup();
+        reject(new Error('TOC moved document: expected=' + expected + ', actual=' + y));
+        return false;
+      }
+      if (y !== lastY) {
+        lastY = y;
+        quietSince = performance.now();
+        samples = 0;
+      }
+      return true;
+    };
+    const onScroll = () => {
+      if (!observe()) return;
+      quietSince = performance.now();
+      samples = 0;
+    };
+    const sample = () => {
+      if (!observe()) return;
+      if (++samples < 4 || performance.now() - quietSince < 600) return;
+      cleanup();
+      resolve({
+        historyState: history.state,
+        stateKey: history.state?.key ?? null,
+        stateIndex: history.state?.idx ?? null,
+        historyLength: history.length,
+        hash: location.hash,
+        rawScrollY: lastY,
+        scrollY: Math.round(lastY),
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    timer = setInterval(sample, 100);
+    deadline = setTimeout(() => {
+      cleanup();
+      reject(new Error('Stationary document observation timed out: scrollY=' + window.scrollY + ', samples=' + samples));
+    }, 5_000);
+    sample();
+  }), expectedY);
+}
+
 async function expectVisibleFragment(page, hash) {
   const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top ?? -9999, decodeURIComponent(hash.slice(1)));
-  expect(decodeURIComponent(new URL(page.url()).hash)).toBe(hash);
+  expect(decodeURIComponent(new URL(page.url()).hash)).toBe(decodeURIComponent(hash));
   expect(top).toBeGreaterThan(80);
   expect(top).toBeLessThan(170);
 }
@@ -21,12 +122,14 @@ test.describe('native fragment navigation and stable geometry', () => {
     const target = page.locator('aside nav a[href^="#sec-"]').nth(2);
     const hash = await target.getAttribute('href');
     expect(hash).toMatch(/^#sec-/);
-    if ((page.viewportSize()?.width ?? 1280) < 768) {
+    if ((page.viewportSize()?.width ?? 1280) < 1024) {
       await page.evaluate(() => window.scrollTo(0, 2400));
       await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
-      await page.locator('.section-chip button[popovertarget]').click();
+      await page.locator('.section-chip-btn').click();
       await expect(page.locator('#essay-toc-popover')).toBeVisible();
-      await page.locator('#essay-toc-popover button').nth(2).click();
+      const row = page.locator('#essay-toc-popover').getByRole('link').nth(2);
+      await expect(row).toHaveAttribute('href', hash);
+      await row.click();
     } else {
       await target.focus();
       await page.keyboard.press('Enter');
@@ -115,16 +218,26 @@ test('share selection rejects private or stale ranges and preserves later reader
   await expect(intro).toBeVisible();
   await expect(community).toBeAttached();
   await expect(verse).toBeAttached();
+  // This helper prepares a synthetic Range, not a user-scroll contract.
+  // Avoid an extra actionability/stability round-trip when the target is
+  // already in the viewport. Keep a real geometry assertion for setup.
   const select = async locator => {
-    await locator.scrollIntoViewIfNeeded();
-    await locator.evaluate(node => {
+    const intersectsViewport = await locator.evaluate(node => {
+      const visible = rect => rect.width > 0 && rect.height > 0 &&
+        rect.bottom > 0 && rect.top < innerHeight &&
+        rect.right > 0 && rect.left < innerWidth;
+      if (!visible(node.getBoundingClientRect())) {
+        node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
       const range = document.createRange();
-    range.selectNodeContents(node);
-    const selection = document.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
+      range.selectNodeContents(node);
+      const selection = document.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
       document.dispatchEvent(new Event('selectionchange'));
+      return [...range.getClientRects()].some(visible);
     });
+    expect(intersectsViewport, 'selection setup must expose a real text rect').toBe(true);
   };
 
   await select(intro);
@@ -240,4 +353,552 @@ test('share selection reports clipboard rejection and supports retry', async ({ 
   })).toBe(true);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect(chip).toHaveCount(0);
+});
+
+
+test.describe('Reader release witnesses W223/W226/W262', () => {
+  test('cold deep link to collapsed source 13 clears the mobile chapter chip', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      const samples = [];
+      const record = (phase) => {
+        const source = document.getElementById('source-brik-variants');
+        const chip = document.querySelector('.section-chip');
+        if (!source || !chip || samples.length >= 100) return;
+        const rect = source.getBoundingClientRect();
+        samples.push({
+          phase, at: performance.now(), scrollY, top: rect.top,
+          transform: getComputedStyle(source).transform,
+          listTransform: getComputedStyle(source.parentElement).transform,
+          scrollMarginTop: getComputedStyle(source).scrollMarginTop,
+          chipBottom: chip.getBoundingClientRect().bottom,
+          chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        });
+      };
+      Object.defineProperty(window, '__tlpSource13Samples', { value: samples });
+      const scrollTo = window.scrollTo.bind(window);
+      window.scrollTo = function (...args) {
+        record('before-scrollTo');
+        const result = scrollTo(...args);
+        record('after-scrollTo');
+        requestAnimationFrame(() => record('next-frame'));
+        return result;
+      };
+    });
+    await openEssay(page, 'brik-case', '#source-brik-variants');
+    const source = page.locator('#source-brik-variants');
+    await expect(source).toBeAttached();
+    await expect(source).toBeVisible();
+
+    // Wait for SourceLibrary expansion, both scroll owners, sticky transitions,
+    // and the bounded post-layout alignment to finish before measuring paint.
+    await page.waitForTimeout(1_400);
+    const geometry = await page.evaluate(() => {
+      const source = document.getElementById('source-brik-variants');
+      const chip = document.querySelector('.section-chip');
+      const button = chip?.querySelector('.section-chip-btn');
+      const header = document.querySelector('.site-header');
+      if (!source || !chip || !button || !header) return null;
+      const sourceRect = source.getBoundingClientRect();
+      const chipRect = button.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      const wrapperRect = chip.getBoundingClientRect();
+      return {
+        sourceNumber: source.querySelector('span')?.textContent?.trim(),
+        sourceTop: sourceRect.top,
+        sourceBottom: sourceRect.bottom,
+        sourceTransform: getComputedStyle(source).transform,
+        sourceScrollMarginTop: getComputedStyle(source).scrollMarginTop,
+        sourceDocumentTop: sourceRect.top + scrollY,
+        chipTop: chipRect.top,
+        chipBottom: chipRect.bottom,
+        chipHeight: chipRect.height,
+        chipCssTop: getComputedStyle(chip).top,
+        chipWrapper: { top: wrapperRect.top, bottom: wrapperRect.bottom, height: wrapperRect.height },
+        chipButton: { top: chipRect.top, bottom: chipRect.bottom, height: chipRect.height },
+        placementSamples: window.__tlpSource13Samples ?? [],
+        headerTop: headerRect.top,
+        headerBottom: headerRect.bottom,
+        rootFontSize: getComputedStyle(document.documentElement).fontSize,
+        essayTocTop: getComputedStyle(document.documentElement).getPropertyValue('--essay-toc-top').trim(),
+        chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        hash: location.hash,
+        scrollY,
+        viewportHeight: innerHeight,
+      };
+    });
+    console.log('W223_SOURCE_13_GEOMETRY ' + JSON.stringify(geometry));
+    await testInfo.attach('source-13-mobile-clearance.json', {
+      body: JSON.stringify(geometry, null, 2),
+      contentType: 'application/json',
+    });
+    expect(geometry).not.toBeNull();
+    expect(geometry.sourceNumber).toBe('13');
+    expect(geometry.hash).toBe('#source-brik-variants');
+    expect(geometry.chromeHidden).toBe(false);
+    expect(geometry.headerTop).toBeGreaterThanOrEqual(-1);
+    expect(geometry.headerBottom).toBeGreaterThanOrEqual(80);
+    expect(geometry.headerBottom).toBeLessThan(geometry.chipTop);
+    expect(geometry.chipBottom).toBeLessThanOrEqual(geometry.sourceTop - 8);
+    expect(geometry.placementSamples.length).toBeGreaterThan(0);
+    for (const sample of geometry.placementSamples) {
+      expect(sample.transform, sample.phase + ' source anchor geometry').toBe('none');
+      expect(sample.listTransform, sample.phase + ' source list geometry').toBe('none');
+    }
+    expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
+    expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
+  });
+
+  test('opening a reachable mobile TOC preserves the settled document position', async ({ page }, testInfo) => {
+    test.skip(!['android-pixel7', 'iphone-safari'].includes(testInfo.project.name), 'mobile native popover');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openEssay(page, 'sergei-yesenin-1921-1925');
+    await page.evaluate(() => document.fonts.ready);
+    const panel = page.locator('#essay-toc-popover');
+    const observe = () => page.evaluate(() => {
+      const button = document.querySelector('.section-chip-btn');
+      const rect = button.getBoundingClientRect();
+      const x = (rect.left + rect.right) / 2, y = (rect.top + rect.bottom) / 2;
+      return {
+        scrollY, x, y,
+        reachable: rect.top >= 0 && rect.bottom <= innerHeight && button.contains(document.elementFromPoint(x, y)),
+        focus: document.activeElement?.id || document.activeElement?.tagName,
+        chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        hash: location.hash, historyLength: history.length,
+        stateKey: history.state?.key ?? null, stateIndex: history.state?.idx ?? null,
+      };
+    });
+    for (const hidden of [true, false]) {
+      // Geometry setup only, not a substitute for the real-input A/B/A witness.
+      await page.evaluate(() => window.scrollTo({ top: 3200, behavior: 'instant' }));
+      await expect(page.locator('html')).toHaveClass(/chrome-hidden/);
+      if (!hidden) {
+        await page.evaluate(() => window.scrollBy({ top: -180, behavior: 'instant' }));
+        await expect(page.locator('html')).not.toHaveClass(/chrome-hidden/);
+      }
+      await expect.poll(async () => (await observe()).reachable).toBe(true);
+      const settled = await stationaryDocument(page);
+      const before = await observe();
+      expect(before.scrollY).toBe(settled.rawScrollY);
+      const item = { before };
+      try {
+        // A genuine touch at a proven hit point cannot invoke locator auto-scroll.
+        await page.touchscreen.tap(before.x, before.y);
+        await expect(panel).toBeVisible();
+        item.open = await stationaryDocument(page, before.scrollY);
+        expect(item.open.rawScrollY).toBe(before.scrollY);
+        expect(item.open.hash).toBe(before.hash);
+        expect(item.open.historyLength).toBe(before.historyLength);
+        expect(item.open.stateKey).toBe(before.stateKey);
+        expect(item.open.stateIndex).toBe(before.stateIndex);
+        const close = panel.getByRole('button', { name: /Закрыть/ });
+        const point = await close.evaluate(node => {
+          const r = node.getBoundingClientRect();
+          const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+          return { x, y, hit: node.contains(document.elementFromPoint(x, y)) };
+        });
+        expect(point.hit).toBe(true);
+        await page.touchscreen.tap(point.x, point.y);
+        await expect(panel).toBeHidden();
+        item.closed = await stationaryDocument(page, before.scrollY);
+        expect(item.closed.rawScrollY).toBe(before.scrollY);
+        expect(item.closed.hash).toBe(before.hash);
+        expect(item.closed.historyLength).toBe(before.historyLength);
+        expect(item.closed.stateKey).toBe(before.stateKey);
+        expect(item.closed.stateIndex).toBe(before.stateIndex);
+      } finally {
+        await testInfo.attach('mobile-toc-position-' + (hidden ? 'hidden' : 'visible') + '.json', {
+          body: JSON.stringify(item, null, 2), contentType: 'application/json',
+        });
+      }
+    }
+  });
+
+  test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      const trace = [];
+      let lastScroll = 0;
+      const snapshot = (kind, detail = {}) => {
+        trace.push({
+          kind,
+          at: performance.now(),
+          hash: location.hash,
+          scrollY: Math.round(window.scrollY),
+          activeElement: document.activeElement?.id || document.activeElement?.tagName || null,
+          historyLength: history.length,
+          scrollRestoration: history.scrollRestoration,
+          state: history.state && {
+            key: history.state.key ?? null,
+            idx: history.state.idx ?? null,
+          },
+          ...detail,
+        });
+        if (trace.length > 400) trace.shift();
+      };
+      Object.defineProperty(window, '__tlpNativeHistoryTrace', { value: trace });
+      Object.defineProperty(window, '__tlpNativeHistorySnapshot', { value: snapshot });
+      const replaceState = history.replaceState.bind(history);
+      history.replaceState = function (state, unused, url) {
+        const result = replaceState(state, unused, url);
+        snapshot('replaceState', { writtenState: state && { key: state.key ?? null, idx: state.idx ?? null } });
+        return result;
+      };
+      const pushState = history.pushState.bind(history);
+      history.pushState = function (state, unused, url) {
+        const result = pushState(state, unused, url);
+        snapshot('pushState', { writtenState: state && { key: state.key ?? null, idx: state.idx ?? null } });
+        return result;
+      };
+      const scrollTo = window.scrollTo.bind(window);
+      window.scrollTo = function (...args) {
+        snapshot('scrollTo', { args: args.map(value => typeof value === 'object' ? { ...value } : value) });
+        return scrollTo(...args);
+      };
+      document.addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest('a[href^="#sec-"]');
+        if (link) {
+          const detail = { href: link.getAttribute('href'), trusted: event.isTrusted, button: event.button };
+          snapshot('toc-click-capture', { ...detail, defaultPrevented: event.defaultPrevented });
+          setTimeout(() => snapshot('toc-click-after-dispatch', { ...detail, defaultPrevented: event.defaultPrevented }), 0);
+        }
+      }, true);
+      window.addEventListener('keydown', event => {
+        if (event.key === 'PageDown') snapshot('reader-keydown', { trusted: event.isTrusted, key: event.key });
+      }, true);
+      window.addEventListener('wheel', event => {
+        const node = event.target instanceof Element ? event.target : null;
+        snapshot('reader-wheel', {
+          trusted: event.isTrusted, deltaY: event.deltaY,
+          article: Boolean(node?.closest('article .essay-body')),
+          rail: Boolean(node?.closest('.reader-sticky-panel')),
+        });
+      }, { capture: true, passive: true });
+      window.addEventListener('hashchange', event => snapshot('hashchange', {
+        oldURL: event.oldURL,
+        newURL: event.newURL,
+      }), true);
+      window.addEventListener('popstate', event => snapshot('popstate', {
+        eventState: event.state && { key: event.state.key ?? null, idx: event.state.idx ?? null },
+      }), true);
+      window.addEventListener('scroll', () => {
+        const next = Math.round(window.scrollY);
+        if (next !== lastScroll) {
+          lastScroll = next;
+          snapshot('scroll');
+        }
+      }, { passive: true });
+    });
+    await openEssay(page, 'sergei-yesenin-1921-1925');
+    const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
+    const trigger = page.locator('.section-chip-btn');
+    const panel = page.locator('#essay-toc-popover');
+
+    const readHashes = async () => {
+      if (!mobile) {
+        return page.locator('aside nav a[href^="#sec-"]').evaluateAll(
+          anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
+        );
+      }
+      await trigger.scrollIntoViewIfNeeded();
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      await expect(panel).toBeVisible();
+      const values = await panel.locator('nav a[href^="#sec-"]').evaluateAll(
+        anchors => anchors.slice(0, 2).map(anchor => anchor.getAttribute('href')),
+      );
+      await panel.getByRole('button', { name: /Закрыть/ }).click();
+      await expect(panel).toBeHidden();
+      return values;
+    };
+
+    const observations = { activations: [], traversals: [] };
+    const mark = (phase, label) => page.evaluate(({ phase, label }) => {
+      window.__tlpNativeHistorySnapshot?.(phase, { label });
+    }, { phase, label });
+
+    try {
+      const hashes = await readHashes();
+      expect(hashes).toHaveLength(2);
+      const [hashA, hashB] = hashes;
+      expect(hashA).toMatch(/^#sec-/);
+      expect(hashB).toMatch(/^#sec-/);
+
+      const activate = async (hash, scrollInput, label) => {
+        const initial = await stationaryDocument(page);
+        const historyBefore = initial.historyLength;
+        if (mobile && observations.activations.length) {
+          expect(initial.scrollY, label + ' previous reading position must remain settled').toBe(observations.activations.at(-1).scrollY);
+        }
+        await mark('before-activation', label);
+        if (mobile) {
+          const tapReachable = async (locator) => {
+            const point = await locator.evaluate(node => {
+              const rect = node.getBoundingClientRect();
+              const x = Math.round((rect.left + rect.right) / 2);
+              const y = Math.round((rect.top + rect.bottom) / 2);
+              return {
+                x, y,
+                reachable: rect.width > 0 && rect.height > 0 &&
+                  rect.top >= 0 && rect.bottom <= innerHeight &&
+                  node.contains(document.elementFromPoint(x, y)),
+              };
+            });
+            expect(point.reachable, label + ' touch target must already be reachable; do not auto-scroll it').toBe(true);
+            await page.touchscreen.tap(point.x, point.y);
+          };
+          await tapReachable(trigger);
+          await expect(panel).toBeVisible();
+          const opened = await stationaryDocument(page, initial.rawScrollY);
+          expect(opened.rawScrollY, label + ' opening the TOC must not move the document').toBe(initial.rawScrollY);
+          expect(opened.hash).toBe(initial.hash);
+          expect(opened.historyLength).toBe(initial.historyLength);
+          expect(opened.stateKey).toBe(initial.stateKey);
+          expect(opened.stateIndex).toBe(initial.stateIndex);
+          await mark('popover-open', label);
+          const link = panel.locator('nav a[href="' + hash + '"]');
+          await expect(link).toBeVisible();
+          await tapReachable(link);
+          await expect(panel).toBeHidden();
+          await mark('popover-closed', label);
+        } else {
+          const link = page.locator('aside nav a[href="' + hash + '"]');
+          await expect(link).toBeVisible();
+          await link.click();
+        }
+
+        await expect(page).toHaveURL(url => url.hash === hash);
+        await expect.poll(() => page.evaluate(() => history.length)).toBe(historyBefore + 1);
+        const targetId = decodeURIComponent(hash.slice(1));
+        const target = page.locator('[id="' + targetId + '"]');
+        await expect(target).toBeVisible();
+        await expect.poll(() => target.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.top < innerHeight && rect.bottom > 0;
+        })).toBe(true);
+
+        // Save a reader-owned position using real input. Never seed history
+        // restoration with window.scrollTo(), which bypasses the reader path.
+        const beforeY = (await stationaryDocument(page)).scrollY;
+        if (mobile) {
+          for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
+        } else {
+          // The previous click leaves the pointer inside the independently
+          // scrollable TOC rail. Wheel over the article, not the sidebar.
+          const point = await page.locator('article .essay-body').evaluate(body => {
+            const rect = body.getBoundingClientRect();
+            const x = Math.round((Math.max(0, rect.left) + Math.min(innerWidth, rect.right)) / 2);
+            for (const fraction of [0.5, 0.35, 0.65]) {
+              const y = Math.round(innerHeight * fraction);
+              const hit = document.elementFromPoint(x, y);
+              if (hit && body.contains(hit)) return { x, y };
+            }
+            return null;
+          });
+          expect(point, label + ' must have a hit-tested article wheel target').not.toBeNull();
+          await page.mouse.move(point.x, point.y);
+          await page.mouse.wheel(0, scrollInput);
+        }
+        await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
+        const sample = await settledDocument(page, beforeY);
+        observations.activations.push({ label, ...sample });
+        await mark('reading-position-sampled', label);
+        expect(sample.scrollY).not.toBe(beforeY);
+        return sample;
+      };
+
+      const scrollInputs = mobile ? [1, 2, 3] : [160, 320, 480];
+      const a1 = await activate(hashA, scrollInputs[0], 'A1');
+      const b = await activate(hashB, scrollInputs[1], 'B');
+      const a2 = await activate(hashA, scrollInputs[2], 'A2');
+      expect(new Set([a1.scrollY, b.scrollY, a2.scrollY]).size).toBe(3);
+      Object.assign(observations, { a1, b, a2 });
+
+      const traverse = async (direction, hash, saved, label) => {
+        await mark('before-traversal', label);
+        try {
+          await page.evaluate(dir => history[dir](), direction);
+          await expect(page).toHaveURL(url => url.hash === hash);
+          await expect.poll(async () => {
+            const first = await page.evaluate(() => Math.round(window.scrollY));
+            await page.waitForTimeout(100);
+            const second = await page.evaluate(() => Math.round(window.scrollY));
+            return first === second ? second : null;
+          }, {
+            timeout: 5_000,
+            message: label + ' must restore its own scroll position',
+          }).toBe(saved.scrollY);
+          await page.waitForTimeout(600);
+        } finally {
+          const restored = await page.evaluate(() => ({
+            historyState: history.state,
+            stateKey: history.state?.key ?? null,
+            stateIndex: history.state?.idx ?? null,
+            historyLength: history.length,
+            scrollY: Math.round(window.scrollY),
+          }));
+          observations.traversals.push({ label, expected: saved.scrollY, ...restored });
+        }
+        expect(observations.traversals.at(-1).scrollY, label + ' must remain settled').toBe(saved.scrollY);
+        expect(observations.traversals.at(-1).stateKey, label + ' must retain entry identity').toBe(saved.stateKey);
+        expect(observations.traversals.at(-1).stateIndex, label + ' must retain entry index').toBe(saved.stateIndex);
+      };
+
+      await traverse('back', hashB, b, 'Back to B');
+      await traverse('back', hashA, a1, 'Back to A1');
+      await traverse('forward', hashB, b, 'Forward to B');
+      await traverse('forward', hashA, a2, 'Forward to A2');
+    } finally {
+      observations.historyTrace = await page.evaluate(() => window.__tlpNativeHistoryTrace ?? []);
+      console.log('W226_NATIVE_FRAGMENT_HISTORY ' + JSON.stringify(observations));
+      await testInfo.attach('native-fragment-history.json', {
+        body: JSON.stringify(observations, null, 2),
+        contentType: 'application/json',
+      });
+    }
+  });
+
+  test('first native citation activation transfers focus to the revealed source', async ({ page }) => {
+    await openEssay(page, 'brik-case');
+    const discovered = page.locator('.essay-body a[href^="#source-"]').first();
+    await expect(discovered).toBeVisible();
+    const href = await discovered.getAttribute('href');
+    expect(href).toMatch(/^#source-/);
+    const sourceId = decodeURIComponent(href.slice(1));
+    const citation = page.locator('.essay-body a[href="' + href + '"]').first();
+
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(url => decodeURIComponent(url.hash.slice(1)) === sourceId);
+    const source = page.locator('[id="' + sourceId + '"]');
+    await expect(source).toBeVisible();
+    await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
+    await expect(source).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('repeated same-hash citation activation transfers focus to the re-revealed source', async ({ page }) => {
+    await openEssay(page, 'brik-case');
+    const discovered = page.locator('.essay-body a[href^="#source-"]').first();
+    await expect(discovered).toBeVisible();
+    const href = await discovered.getAttribute('href');
+    expect(href).toMatch(/^#source-/);
+    const sourceId = decodeURIComponent(href.slice(1));
+    const source = page.locator('[id="' + sourceId + '"]');
+    const citation = page.locator('.essay-body a[href="' + href + '"]').first();
+
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+    await expect(source).toBeVisible();
+    const historyBefore = await page.evaluate(() => history.length);
+
+    await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+    await expect(source).toBeHidden();
+    await citation.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(source).toBeVisible();
+    expect(decodeURIComponent(new URL(page.url()).hash.slice(1))).toBe(sourceId);
+    expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+    await expect.poll(() => page.evaluate(id => document.activeElement?.id === id, sourceId)).toBe(true);
+    await expect(source).toHaveAttribute('tabindex', '-1');
+  });
+
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    test('repeat source navigation yields to new focus before placement (' + reducedMotion + ')', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await openEssay(page, 'brik-case', '#source-brik-variants');
+      const source = page.locator('#source-brik-variants');
+      const citation = page.locator('.essay-body a[href="#source-brik-variants"]').first();
+      const other = page.locator('.essay-body a[href^="#source-"]:not([href="#source-brik-variants"])').first();
+      await expect(source).toBeVisible();
+      await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+      await expect(source).toBeHidden();
+      await citation.scrollIntoViewIfNeeded();
+      await citation.focus();
+      const historyBefore = await page.evaluate(() => history.length);
+      await page.evaluate(() => {
+        const next = document.querySelector('.essay-body a[href^="#source-"]:not([href="#source-brik-variants"])');
+        const state = { focusTaken: false, placements: 0 };
+        window.__tlpSourceYield = state;
+        const scrollIntoView = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (...args) {
+          if (this.id === 'source-brik-variants') state.placements += 1;
+          return scrollIntoView.apply(this, args);
+        };
+        window.addEventListener('click', () => {
+          // The document-level repeat handler schedules its first RAF before
+          // this bubble listener. Take focus between its first and second RAF.
+          requestAnimationFrame(() => {
+            next.focus({ preventScroll: true });
+            state.focusTaken = document.activeElement === next;
+          });
+        }, { once: true });
+      });
+      await page.keyboard.press('Enter');
+      await expect(source).toBeVisible();
+      await expect.poll(() => page.evaluate(() => window.__tlpSourceYield.focusTaken)).toBe(true);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(other).toBeFocused();
+      expect(await page.evaluate(() => window.__tlpSourceYield.placements)).toBe(0);
+      expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+      await expect(page).toHaveURL(url => url.hash === '#source-brik-variants');
+    });
+  }
+
+  test('same-document citation re-reveals filtered source 13 with mobile chapter clearance', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openEssay(page, 'brik-case', '#source-brik-variants');
+    const source = page.locator('#source-brik-variants');
+    await expect(source).toBeVisible();
+    await page.waitForTimeout(1_400);
+
+    await page.locator('#sources button').filter({ hasText: 'Архивы' }).first().click();
+    await expect(source).toBeHidden();
+
+    const citation = page.locator('.essay-body a[href="#source-brik-variants"]').first();
+    await expect(citation).toBeVisible();
+    await citation.scrollIntoViewIfNeeded();
+    await citation.focus();
+    const historyBefore = await page.evaluate(() => history.length);
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(url => url.hash === '#source-brik-variants');
+    await expect(source).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('source-brik-variants');
+    await expect(source).toHaveAttribute('tabindex', '-1');
+    expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+    await page.waitForTimeout(1_400);
+
+    const geometry = await page.evaluate(() => {
+      const source = document.getElementById('source-brik-variants');
+      const chip = document.querySelector('.section-chip-btn');
+      const header = document.querySelector('.site-header');
+      if (!source || !chip || !header) return null;
+      const sourceRect = source.getBoundingClientRect();
+      const chipRect = chip.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      return {
+        sourceNumber: source.querySelector('span')?.textContent?.trim(),
+        sourceTop: sourceRect.top,
+        sourceBottom: sourceRect.bottom,
+        chipTop: chipRect.top,
+        chipBottom: chipRect.bottom,
+        headerBottom: headerRect.bottom,
+        chromeHidden: document.documentElement.classList.contains('chrome-hidden'),
+        hash: location.hash,
+        viewportHeight: innerHeight,
+      };
+    });
+    expect(geometry).not.toBeNull();
+    expect(geometry.sourceNumber).toBe('13');
+    expect(geometry.hash).toBe('#source-brik-variants');
+    expect(geometry.chromeHidden).toBe(false);
+    expect(geometry.sourceTop).toBeLessThan(geometry.viewportHeight);
+    expect(geometry.sourceBottom).toBeGreaterThan(geometry.sourceTop);
+    expect(geometry.sourceTop).toBeGreaterThan(Math.max(geometry.chipBottom, geometry.headerBottom) + 8);
+  });
+
 });

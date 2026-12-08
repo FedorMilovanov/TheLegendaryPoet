@@ -1,6 +1,6 @@
 # CANONICAL_POEM_REGISTRY.md — реестр сверки текстов стихов
 
-Инвентаризация: 2026-11-04. Базовый реестр создан 2026-07-16. Проверка соответствует текущим 34 публикациям в `src/data/library`.
+Ручной текстологический реестр начат 2026-07-16; историческая сверка исходного корпуса — 2026-11-04. Текущая каноническая библиотека на 2026-12-01: 115 уникальных произведений / 16 авторов. Полный инвентарь 115 стабильных ID добавлен в конце документа; он не заменяет текстологическую экспертизу и не является разрешением на публикацию.
 
 ## Назначение
 
@@ -8,11 +8,12 @@
 минимум по двум независимым источникам, хотя бы один A+ (см. иерархию в
 `PROJECT_CHARTER.md`, `POET_AUTHORING_GUIDE.md` §11).
 
-**Состояние проверки:** исходные 26 строк ниже сохранены как *исторический реестр ссылок*. Отмеченные в них уровни A+/A нужно перепроверять по самим изданиям, а не принимать автоматически. В 2026-11-04 открыт дополнительный блок с восемью неучтёнными публикациями. Для них приведён проверенный ориентир и честно отмечены незавершённые сверки. Каталожная карточка, вторичный веб-текст и факсимиле не являются взаимозаменяемыми свидетельствами.
+**Состояние проверки:** исходные 26 строк и последующие W77–W81 сохранены как ручной исследовательский журнал. Уровни A+/A нужно читать в контексте каждой записи, а не переносить автоматически. Инвентарь W10 фиксирует все 115 текущих записей; наличие `sourceUrl`, `textualNote` или `textualSourceUrl` не доказывает независимость свидетелей и не заменяет фактическую построчную коллацию. Каталожная карточка, вторичный веб-текст и факсимиле не являются взаимозаменяемыми свидетельствами.
 
 **Правила ведения:**
 - При добавлении нового стиха — сразу заноси его сюда со ссылками.
 - При смене редакции текста — обнови ссылки и отметь дату.
+- При добавлении/удалении произведения обнови W10-инвентарь вместе с каноническим модулем; `validate-library.ts` проверяет ID, sourceUrl и текстологические metadata.
 - Мёртвая ссылка = регресс: проверь и замени или удали.
 - Уровни: **A+** (автограф / академ. ПСС / ФЭБ / РВБ / Библ. Поэта со ссылкой на
   автограф / первая публ.), **A** (академ. Викитека, culture.ru, сайт-музей,
@@ -143,14 +144,14 @@
 
 ## Сводка
 
-- **Стихов в библиотеке:** 34 = 26 прежних записей + 8 добавленных выше.
-- **Аттестация 2 независимых свидетелей + A+: не закрыта для всех 34.** Полнота реестра и полнота коллации — разные показатели.
+- **Каноническая библиотека:** 115 произведений / 16 авторов / 115 уникальных стабильных ID. Историческая цифра 34 относится к состоянию реестра 04.11.2026 и не является текущим числом произведений.
+- **W10-инвентарь:** 115/115 ID и первичных sourceUrl представлены; у 79/115 есть textualNote + textualSourceUrl; у 36/115 нет ни одного из этих двух полей.
+- **Текстологическая аттестация:** две независимые редакции и хотя бы один A+ не закрыты для всех 115. Наличие двух URL не доказывает независимость, а наличие textualNote не доказывает полноту коллации.
+- **Объём и права:** не выводятся из инвентаря. Draft PR #633 содержит пять явных excerpt HOLD и ноль самостоятельных publication approvals; остальные записи требуют индивидуальной проверки scope, edition и rights.
 - **Известные дефекты исправлены:** пять несоответствий URL/заголовков, две конкретные записи Лермонтова и уточнение датировки «Silentium!». Другие унаследованные строки требуют URL- и source-аудита.
-- **Новая находка:** датировки «Слова» и «Шестого чувства» Гумилёва необходимо разделить на создание и публикацию; единое числовое поле `year` в карточке пока не различает эти значения.
-- **Исправлено в раунде 2026-07:** «Наш век» (Тютчев) — восстановлен канонический
-  текст по автографу ИРЛИ; «с голубыми губами» (Ахматова) — вербатим из «Реквиема».
-- Полный отчёт сверки (с фактическими и библейскими проверками) —
-  `docs/VERIFICATION_REPORT_2026-07.md`.
+- **Новая находка:** датировки «Слова» и «Шестого чувства» Гумилёва необходимо разделять на создание и публикацию; единое числовое поле `year` в карточке пока не различает эти значения.
+- **Исправлено в раунде 2026-07:** «Наш век» (Тютчев) — восстановлен канонический текст по автографу ИРЛИ; «с голубыми губами» (Ахматова) — вербатим из «Реквиема».
+- Полный отчёт сверки (с фактическими и библейскими проверками) — `docs/VERIFICATION_REPORT_2026-07.md`.
 
 ## Орфографическая оговорка
 
@@ -228,3 +229,138 @@
 - **fet-11 — Дифирамб на Новый год**: [основной текст](https://imwerden.de/pdf/fet_sobranie_sochinenij_v_20tt_tom01_2002__ocr.pdf#page=324); [свидетель / комментарий](https://imwerden.de/pdf/fet_sobranie_sochinenij_v_20tt_tom01_2002__ocr.pdf#page=492). Основной текст — непосредственно просмотренный скан издания 2002 года, т. 1, с. 322; 36 строк и шесть строф. РВБ № 537 (1959, с. 400–401) сопоставлена по всему тексту: различаются капитализация, акценты, пунктуация и «лейте»/«пейте» в предпоследней строке; сохраняем чтение 2002 года. Угловые скобки обозначают предположительно восстановленные места под чернильными пятнами, как объясняет комментарий на с. 490. Письмо и первая печать 1924 года (с. 65–66) непосредственно не просмотрены: доступ к полному скану книги НЭБ ограничен читальными залами. В письме Фета к И. И. Введенскому от 28 ноября 1840 года; датировка условная. Впервые напечатан Г. П. Блоком в 1924 году, с. 65–66, по комментарию издания 2002 года.
 
 Полный цикл музыкальных источников: восемь поэтических карточек (fet-4–fet-11), прозаическое письмо сохраняет отдельно обозначенную условную атрибуцию. Редакционные оценки карточек не являются статистикой пользователей.
+
+
+---
+
+## 2026-12-01 — полный инвентарь канонической библиотеки (115 записей)
+
+Этот блок сверяется с 16 модулями `src/data/library/*.ts`. Он фиксирует **наличие записи и ссылки**, но не удостоверяет качество издания, независимость свидетелей, построчную коллацию, полноту текста, авторскую датировку или право на публикацию. `sourceUrl` — выбранный текстовый источник; `textualSourceUrl` — материал, указанный для текстологической справки, а не автоматически второй независимый свидетель или A+. Читайте само поле `textualNote` в канонической карточке.
+
+| Stable ID | Автор — произведение | Год / метка | Основной текст | Текстологический материал | Metadata |
+|---|---|---|---|---|---|
+<!-- BEGIN CANONICAL POEM INVENTORY -->
+| `fet-1` | Афанасий Фет — Шепот, робкое дыханье... | 1850 | [текст](<https://rvb.ru/19vek/fet/bp/text/221.html>) | — | note: no; material: no |
+| `fet-2` | Афанасий Фет — Я пришёл к тебе с приветом | 1843 | [текст](<https://rvb.ru/19vek/fet/bp/text/285.html>) | — | note: no; material: no |
+| `fet-3` | Афанасий Фет — Сияла ночь. Луной был полон сад... | 1877 | [текст](<https://rvb.ru/19vek/fet/bp/text/174.html>) | — | note: no; material: no |
+| `fet-4` | Афанасий Фет — Певице | 1857 | [текст](<https://rvb.ru/19vek/fet/bp/text/168.html>) | [материал](<https://www.academia.edu/54372416>) | note: yes; material: yes |
+| `fet-5` | Афанасий Фет — Скрип шагов вдоль улиц белых… | 1858 | [текст](<https://rvb.ru/19vek/fet/bp/text/129.html>) | [материал](<https://ru.wikisource.org/wiki/Страница:Полное_собрание_стихотворений_А._А._Фета._Т._1_(1901).djvu/582>) | note: yes; material: yes |
+| `fet-6` | Афанасий Фет — Благовонная ночь, благодатная ночь… | 1887 | [текст](<https://ru.wikisource.org/wiki/Страница:Полное_собрание_стихотворений_А._А._Фета._Т._1_(1901).djvu/534>) | [материал](<https://ru.djvu.online/file/08uRl6ksGwbcf>) | note: yes; material: yes |
+| `fet-7` | Афанасий Фет — На двойном стекле узоры… | 1847 | [текст](<https://rvb.ru/19vek/fet/bp/text/128.html>) | [материал](<https://imwerden.de/pdf/fet_sobranie_sochinenij_v_20tt_tom01_2002__ocr.pdf#page=433>) | note: yes; material: yes |
+| `fet-8` | Афанасий Фет — Сегодня все звезды так пышно… | 1888 | [текст](<https://ru.wikisource.org/wiki/Страница:Полное_собрание_стихотворений_А._А._Фета._Т._1_(1901).djvu/553>) | [материал](<https://rvb.ru/19vek/fet/bp/text/229.html>) | note: yes; material: yes |
+| `fet-9` | Афанасий Фет — Если зимнее небо звезда́ми горит… | 1843 | [текст](<https://rvb.ru/19vek/fet/bp/text/147.html>) | [материал](<https://imwerden.de/pdf/fet_sobranie_sochinenij_v_20tt_tom01_2002__ocr.pdf#page=436>) | note: yes; material: yes |
+| `fet-10` | Афанасий Фет — В руке с тамбурином, в глазах с упоеньем… | 1842 | [текст](<https://imwerden.de/pdf/fet_sobranie_sochinenij_v_20tt_tom01_2002__ocr.pdf#page=69>) | [материал](<https://commons.wikimedia.org/wiki/File:Москвитянин_1842_ч_4_№_8.pdf?page=5>) | note: yes; material: yes |
+| `fet-11` | Афанасий Фет — Дифирамб на Новый год | 1840 | [текст](<https://imwerden.de/pdf/fet_sobranie_sochinenij_v_20tt_tom01_2002__ocr.pdf#page=324>) | [материал](<https://imwerden.de/pdf/fet_sobranie_sochinenij_v_20tt_tom01_2002__ocr.pdf#page=492>) | note: yes; material: yes |
+| `ak-tolstoy-sred-shumnogo-bala-fragment` | Алексей Константинович Толстой — Средь шумного бала, случайно… | 1851 | [текст](<https://ru.wikisource.org/wiki/Средь_шумного_бала,_случайно_(А._К._Толстой)>) | — | note: no; material: no |
+| `ak-tolstoy-kolokolchiki-fragment` | Алексей Константинович Толстой — Колокольчики мои… | — | [текст](<https://ru.wikisource.org/wiki/Колокольчики_мои_(А._К._Толстой)/1840-е_(ВТ)>) | — | note: no; material: no |
+| `blok-1` | Александр Блок — Ночь, улица, фонарь, аптека | 1912 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0548.html>) | — | note: no; material: no |
+| `blok-2` | Александр Блок — Незнакомка | 1906 | [текст](<https://rvb.ru/20vek/blok/pss20/vol2/text/0443.html>) | — | note: no; material: no |
+| `blok-3` | Александр Блок — О доблестях, о подвигах, о славе | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0576.html>) | — | note: no; material: no |
+| `blok-4` | Александр Блок — О, я хочу безумно жить | 1914 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0593.html>) | — | note: no; material: no |
+| `blok-5` | Александр Блок — Россия | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0745.html>) | — | note: no; material: no |
+| `blok-6` | Александр Блок — На поле Куликовом — часть 1 («Река раскинулась…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0740.html>) | — | note: no; material: no |
+| `blok-7` | Александр Блок — На поле Куликовом — часть 2 («Мы, сам-друг…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0741.html>) | — | note: no; material: no |
+| `blok-9` | Александр Блок — На поле Куликовом — III («В ночь, когда Мамай залег с ордою…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0742.html>) | — | note: no; material: no |
+| `blok-10` | Александр Блок — На поле Куликовом — IV («Опять с вековою тоскою…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0743.html>) | — | note: no; material: no |
+| `blok-11` | Александр Блок — На поле Куликовом — V («Опять над полем Куликовым…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0744.html>) | — | note: no; material: no |
+| `blok-8` | Александр Блок — Скифы | 1918 | [текст](<https://ilibrary.ru/text/1233/p.1/index.html>) | — | note: no; material: no |
+| `blok-12` | Александр Блок — Рождество | 1906 | [текст](<https://ilibrary.ru/text/5113/p.1/index.html>) | [материал](<https://ru.djvu.online/file/doZyyXDXLRrt9>) | note: yes; material: yes |
+| `blok-13` | Александр Блок — Сочельник в лесу | 1912 | [текст](<https://djvu.online/jpg1/d/o/Z/doZyyXDXLRrt9/220.webp>) | [материал](<https://ru.djvu.online/file/doZyyXDXLRrt9>) | note: yes; material: yes |
+| `blok-14` | Александр Блок — Ночь на Новый год | 1901 | [текст](<https://ilibrary.ru/text/1995/p.1/index.html>) | [материал](<https://djvu.online/jpg1/1/B/2/1B2qAqphzPBgT/091.webp>) | note: yes; material: yes |
+| `blok-15` | Александр Блок — Старый год уносит сны… | 1901 | [текст](<https://www.culture.ru/poems/2875/staryi-god-unosit-sny>) | [материал](<https://djvu.online/jpg1/1/B/2/1B2qAqphzPBgT/089.webp>) | note: yes; material: yes |
+| `blok-16` | Александр Блок — Снежная вязь | 1907 | [текст](<https://rvb.ru/20vek/blok/pss20/vol2/text/0460.html>) | [материал](<https://djvu.online/jpg1/j/a/0/ja04njhYHcPjy/142.webp>) | note: yes; material: yes |
+| `blok-17` | Александр Блок — Настигнутый метелью | 1907 | [текст](<https://rvb.ru/20vek/blok/pss20/vol2/text/0464.html>) | [материал](<https://djvu.online/jpg1/j/a/0/ja04njhYHcPjy/145.webp>) | note: yes; material: yes |
+| `blok-18` | Александр Блок — На зов метелей | 1907 | [текст](<https://rvb.ru/20vek/blok/pss20/vol2/text/0465.html>) | [материал](<https://djvu.online/jpg1/j/a/0/ja04njhYHcPjy/146.webp>) | note: yes; material: yes |
+| `blok-19` | Александр Блок — Голоса | 1907 | [текст](<https://rvb.ru/20vek/blok/pss20/vol2/text/0473.html>) | [материал](<https://djvu.online/jpg1/j/a/0/ja04njhYHcPjy/157.webp>) | note: yes; material: yes |
+| `blok-20` | Александр Блок — Сквозь винный хрусталь | 1907 | [текст](<https://rvb.ru/20vek/blok/pss20/vol2/text/0477.html>) | [материал](<https://djvu.online/jpg1/j/a/0/ja04njhYHcPjy/163.webp>) | note: yes; material: yes |
+| `blok-21` | Александр Блок — Вот явилась. Заслонила… | 1906 | [текст](<https://rvb.ru/20vek/blok/pss20/vol2/text/0489.html>) | [материал](<https://djvu.online/jpg1/j/a/0/ja04njhYHcPjy/172.webp>) | note: yes; material: yes |
+| `pushkin-1` | Александр Пушкин — Пророк | 1826 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1826/0420.htm>) | [материал](<https://feb-web.ru/feb/pushkin/texts/push17/vol03/y32-b23-.htm?cmd=p>) | note: yes; material: yes |
+| `pushkin-2` | Александр Пушкин — Я вас любил: любовь ещё, быть может | 1829 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1829/0505.htm>) | [материал](<https://feb-web.ru/feb/pushkin/texts/push17/vol03/y32-b23-.htm?cmd=p>) | note: yes; material: yes |
+| `pushkin-3` | Александр Пушкин — Я памятник себе воздвиг нерукотворный | 1836 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1836/0617.htm>) | [материал](<https://feb-web.ru/feb/pushkin/texts/push17/vol03/y32-b23-.htm?cmd=p>) | note: yes; material: yes |
+| `pushkin-4` | Александр Пушкин — Зимнее утро | 1829 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1829/0504.htm>) | [материал](<https://books.google.ru/books?id=t_XmCicRuMYC&pg=PA9>) | note: yes; material: yes |
+| `pushkin-5` | Александр Пушкин — Анчар | 1828 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1828/0480.htm>) | [материал](<https://www.shamardanov.ru/severnye-czvety-za-1825-1831-gg-skachat-pdf.html>) | note: yes; material: yes |
+| `pushkin-6` | Александр Пушкин — К *** («Я помню чудное мгновенье…») | 1825 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1825/0378.htm>) | [материал](<https://commons.wikimedia.org/wiki/File:%D0%A1%D0%B5%D0%B2%D0%B5%D1%80%D0%BD%D1%8B%D0%B5_%D1%86%D0%B2%D0%B5%D1%82%D1%8B_%D0%BD%D0%B0_1827_%D0%B3%D0%BE%D0%B4_1827.pdf>) | note: yes; material: yes |
+| `pushkin-7` | Александр Пушкин — К Чаадаеву | 1818 | [текст](<https://rvb.ru/pushkin/01text/01versus/0217_22/1818/0036.htm>) | [материал](<https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BE%D1%87%D0%B8%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F_%D0%9F%D1%83%D1%88%D0%BA%D0%B8%D0%BD%D0%B0_%D0%A2%D0%BE%D0%BC_2_1818-1820_1905.pdf>) | note: yes; material: yes |
+| `pushkin-8` | Александр Пушкин — Зимний вечер | 1825 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1825/0389.htm>) | [материал](<https://www.shamardanov.ru/severnye-czvety-za-1825-1831-gg-skachat-pdf.html>) | note: yes; material: yes |
+| `pushkin-9` | Александр Пушкин — «Если жизнь тебя обманет…» | 1825 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1825/0380.htm>) | [материал](<https://books.google.ru/books?id=8aFoAAAAcAAJ&pg=PA37>) | note: yes; material: yes |
+| `pushkin-10` | Александр Пушкин — «Во глубине сибирских руд…» | 1827 | [текст](<https://rvb.ru/pushkin/01text/01versus/0423_36/1827/0432.htm>) | [материал](<https://commons.wikimedia.org/wiki/File:%D0%9F%D0%BE%D0%BB%D1%8F%D1%80%D0%BD%D0%B0%D1%8F_%D0%B7%D0%B2%D0%B5%D0%B7%D0%B4%D0%B0_%D0%BD%D0%B0_1856_%D0%9A%D0%BD%D0%B8%D0%B6%D0%BA%D0%B0_2_1856.djvu>) | note: yes; material: yes |
+| `akhmatova-1` | Анна Ахматова — Реквием (фрагмент «Посвящения» и глава X «Распятие») | 1940 | [текст](<https://www.culture.ru/poems/10174/rekviem>) | — | note: no; material: no |
+| `akhmatova-2` | Анна Ахматова — Сжала руки под тёмной вуалью | 1911 | [текст](<https://ru.wikisource.org/wiki/Сжала_руки_под_темной_вуалью_(Ахматова)>) | [материал](<https://ru.wikisource.org/wiki/Файл:Akhmatova_Vecher_1912.pdf?page=19>) | note: yes; material: yes |
+| `akhmatova-3` | Анна Ахматова — Мужество | 1942 | [текст](<https://www.culture.ru/poems/8905/muzhestvo>) | — | note: no; material: no |
+| `pasternak-2` | Борис Пастернак — Февраль. Достать чернил и плакать! | 1912 | [текст](<https://rvb.ru/20vek/silver-age/1910-e/09/093-boris-pasternak.html>) | — | note: no; material: no |
+| `pasternak-3` | Борис Пастернак — Гамлет | 1946 | [текст](<https://www.b-pasternak.ru/vse-stixotvoreniya/1-gamlet>) | — | note: no; material: no |
+| `pasternak-4` | Борис Пастернак — Зимняя ночь | 1946 | [текст](<https://www.culture.ru/poems/14024/zimnyaya-noch>) | — | note: no; material: no |
+| `tyutchev-1` | Фёдор Тютчев — Silentium! | 1830 | [текст](<https://rvb.ru/19vek/tyutchev/bp/poems/073.html>) | [материал](<https://rvb.ru/19vek/tyutchev/bp/notes/notes.html>) | note: yes; material: yes |
+| `tyutchev-2` | Фёдор Тютчев — Наш век | 1851 | [текст](<https://feb-web.ru/feb/tyutchev/texts/pss06/tu2/tu2-040-.htm?cmd=p>) | [материал](<https://feb-web.ru/feb/tyutchev/texts/pss06/tu2/tu2-333-.htm?cmd=p>) | note: yes; material: yes |
+| `tyutchev-3` | Фёдор Тютчев — Умом Россию не понять | 1866 | [текст](<https://rvb.ru/19vek/tyutchev/bp/poems/292.html>) | [материал](<https://rvb.ru/19vek/tyutchev/bp/notes/notes.html>) | note: yes; material: yes |
+| `tyutchev-4` | Фёдор Тютчев — Я встретил вас — и всё былое | 1870 | [текст](<https://feb-web.ru/feb/tyutchev/texts/pss06/tu2/tu2-219-.htm?cmd=p>) | [материал](<https://rvb.ru/19vek/tyutchev/bp/notes/notes.html>) | note: yes; material: yes |
+| `tyutchev-5` | Фёдор Тютчев — О, как убийственно мы любим | 1851 | [текст](<https://feb-web.ru/feb/tyutchev/texts/selected/tl1/tl1-131-.htm?cmd=p>) | [материал](<https://feb-web.ru/feb/tyutchev/texts/pss06/tu2/tu2-333-.htm?cmd=p>) | note: yes; material: yes |
+| `tyutchev-6` | Фёдор Тютчев — Весенняя гроза | 1828 | [текст](<https://rvb.ru/19vek/tyutchev/bp/poems/036.html>) | [материал](<https://commons.wikimedia.org/wiki/File:Sovremennik_1854_03-04.pdf>) | note: yes; material: yes |
+| `tyutchev-7` | Фёдор Тютчев — «Есть в осени первоначальной…» | 1857 | [текст](<https://rvb.ru/19vek/tyutchev/bp/poems/226.html>) | [материал](<https://commons.wikimedia.org/wiki/File:%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%B1%D0%B5%D1%81%D0%B5%D0%B4%D0%B0_1858_%D0%9A%D0%BD%D0%B8%D0%B3%D0%B0_10.pdf>) | note: yes; material: yes |
+| `tyutchev-8` | Фёдор Тютчев — «Нам не дано предугадать…» | 1869 | [текст](<https://rvb.ru/19vek/tyutchev/bp/poems/317.html>) | [материал](<https://godliteratury.ru/articles/2015/03/10/stroki-dnya-tyutchev-2>) | note: yes; material: yes |
+| `tyutchev-9` | Фёдор Тютчев — День и ночь | 1839 | [текст](<https://rvb.ru/19vek/tyutchev/bp/poems/135.html>) | [материал](<https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BE%D0%B2%D1%80%D0%B5%D0%BC%D0%B5%D0%BD%D0%BD%D0%B8%D0%BA_1839_14.pdf>) | note: yes; material: yes |
+| `tyutchev-10` | Фёдор Тютчев — «Эти бедные селенья…» | 1855 | [текст](<https://rvb.ru/19vek/tyutchev/bp/poems/213.html>) | [материал](<https://commons.wikimedia.org/wiki/File:%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%B1%D0%B5%D1%81%D0%B5%D0%B4%D0%B0_1857_%D0%9A%D0%BD%D0%B8%D0%B3%D0%B0_%D1%85%D1%85.pdf>) | note: yes; material: yes |
+| `tyutchev-11` | Фёдор Тютчев — «Зима недаром злится…» | 1836 | [текст](<https://rvb.ru/19vek/tyutchev/bp/poems/118.html>) | [материал](<https://commons.wikimedia.org/wiki/File:039_tom_Russkiy_arhiv_1879_vip_5-8.pdf>) | note: yes; material: yes |
+| `simonov-zhdi-menya-short-excerpt` | Константин Симонов — Жди меня (короткая цитата) | 1941 | [текст](<https://godliteratury.ru/articles/2015/07/29/stroki-dnya-konstantin-simonov>) | — | note: no; material: no |
+| `simonov-ty-pomnish-alesha-short-excerpt` | Константин Симонов — Ты помнишь, Алёша, дороги Смоленщины… (краткая цитата) | 1941 | [текст](<https://www.nkj.ru/archive/articles/26304/>) | — | note: no; material: no |
+| `tsvetaeva-moim-stiham-fragment` | Марина Цветаева — Моим стихам, написанным так рано… | 1913 | [текст](<https://ru.wikisource.org/wiki/Моим_стихам,_написанным_так_рано_(Цветаева)>) | — | note: no; material: no |
+| `tsvetaeva-mne-nravitsya-fragment` | Марина Цветаева — Мне нравится, что Вы больны не мной… | 1915 | [текст](<https://ru.wikisource.org/wiki/Мне_нравится,_что_Вы_больны_не_мной_(Цветаева)>) | — | note: no; material: no |
+| `lermontov-1` | Михаил Лермонтов — Молитва ("В минуту жизни трудную...") | 1839 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/378.html>) | [материал](<https://rvb.ru/19vek/lermontov/ss4/vol1/notes/378.html>) | note: yes; material: yes |
+| `lermontov-2` | Михаил Лермонтов — Пророк | 1841 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/413.html>) | [материал](<https://rvb.ru/19vek/lermontov/ss4/vol1/notes/413.html>) | note: yes; material: yes |
+| `lermontov-3` | Михаил Лермонтов — Парус | 1832 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/309.html>) | [материал](<https://rvb.ru/19vek/lermontov/ss4/vol1/notes/309.html>) | note: yes; material: yes |
+| `lermontov-4` | Михаил Лермонтов — Выхожу один я на дорогу | 1841 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/422.html>) | [материал](<https://rvb.ru/19vek/lermontov/ss4/vol1/notes/422.html>) | note: yes; material: yes |
+| `lermontov-5` | Михаил Лермонтов — Бородино | 1837 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/342.html>) | [материал](<https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BE%D0%B2%D1%80%D0%B5%D0%BC%D0%B5%D0%BD%D0%BD%D0%B8%D0%BA_1837_06.pdf>) | note: yes; material: yes |
+| `lermontov-6` | Михаил Лермонтов — Родина | 1841 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/403.html>) | [материал](<https://djvu.online/jpg1/X/C/3/XC3Xv3h3tt4Ak/070.webp>) | note: yes; material: yes |
+| `lermontov-7` | Михаил Лермонтов — Дума | 1838 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/368.html>) | [материал](<https://djvu.online/jpg1/X/C/3/XC3Xv3h3tt4Ak/033.webp>) | note: yes; material: yes |
+| `lermontov-8` | Михаил Лермонтов — Тучи | 1840 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/391.html>) | [материал](<https://djvu.online/jpg1/X/C/3/XC3Xv3h3tt4Ak/060.webp>) | note: yes; material: yes |
+| `lermontov-9` | Михаил Лермонтов — Утёс | 1841 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/412.html>) | [материал](<https://djvu.online/jpg1/X/C/3/XC3Xv3h3tt4Ak/077.webp>) | note: yes; material: yes |
+| `lermontov-10` | Михаил Лермонтов — «Когда волнуется желтеющая нива…» | 1837 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/337.html>) | [материал](<https://djvu.online/jpg1/X/C/3/XC3Xv3h3tt4Ak/021.webp>) | note: yes; material: yes |
+| `lermontov-11` | Михаил Лермонтов — Смерть поэта | 1837 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/334.html>) | [материал](<https://commons.wikimedia.org/wiki/File:%D0%9B%D0%B5%D1%80%D0%BC%D0%BE%D0%BD%D1%82%D0%BE%D0%B2_%D0%9C._%D0%AE._%D0%A1%D0%BE%D1%87%D0%B8%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F_(%D0%9F%D0%BE%D0%B4_%D1%80%D0%B5%D0%B4._%D0%9F._%D0%90._%D0%92%D0%B8%D1%81%D0%BA%D0%BE%D0%B2%D0%B0%D1%82%D0%BE%D0%B2%D0%B0_1889-1991)._%D0%A2%D0%BE%D0%BC_1.pdf>) | note: yes; material: yes |
+| `lermontov-12` | Михаил Лермонтов — 1-е января | 1840 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/380.html>) | [материал](<https://feb-web.ru/feb/lermont/texts/lerm06/vol02/le2-1362.htm?cmd=p>) | note: yes; material: yes |
+| `lermontov-13` | Михаил Лермонтов — Из-под таинственной холодной полумаски… | 1840 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/400.html>) | [материал](<https://feb-web.ru/feb/lermont/texts/lerm06/vol02/le2-185-.htm?cmd=p>) | note: yes; material: yes |
+| `lermontov-14` | Михаил Лермонтов — Трубецкому | 1831 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/244-260.html>) | [материал](<https://djvu.online/file/3wV8JAwd38jdw>) | note: yes; material: yes |
+| `lermontov-15` | Михаил Лермонтов — Нарышкиной | 1831 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/244-260.html>) | [материал](<https://djvu.online/file/3wV8JAwd38jdw>) | note: yes; material: yes |
+| `lermontov-16` | Михаил Лермонтов — Додо | 1831 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/244-260.html>) | [материал](<https://djvu.online/file/3wV8JAwd38jdw>) | note: yes; material: yes |
+| `lermontov-17` | Михаил Лермонтов — Башилову | 1831 | [текст](<https://rvb.ru/19vek/lermontov/ss4/vol1/poems/244-260.html>) | [материал](<https://djvu.online/file/3wV8JAwd38jdw>) | note: yes; material: yes |
+| `gumilev-1` | Николай Гумилёв — Жираф | 1907 | [текст](<https://ru.wikisource.org/wiki/Жираф_(Гумилёв)>) | [материал](<https://gumilev.ru/verses/375/var>) | note: yes; material: yes |
+| `gumilev-2` | Николай Гумилёв — Капитаны (I) | 1909 | [текст](<https://ru.wikisource.org/wiki/На_полярных_морях_и_на_южных_(Гумилёв)>) | [материал](<https://www.prlib.ru/item/1312480>) | note: yes; material: yes |
+| `gumilev-3` | Николай Гумилёв — Слово | 1921 | [текст](<https://ru.wikisource.org/wiki/Слово_(Гумилёв)>) | — | note: no; material: no |
+| `gumilev-4` | Николай Гумилёв — Шестое чувство | 1920 | [текст](<https://ru.wikisource.org/wiki/Шестое_чувство_(Гумилёв)>) | — | note: no; material: no |
+| `nekrasov-vcherashniy-den-fragment` | Николай Некрасов — Вчерашний день, часу в шестом… | 1848 | [текст](<https://rvb.ru/19vek/nekrasov/ss15/vol01/poems/0030.html>) | — | note: no; material: no |
+| `nekrasov-vnimaya-uzhasam-fragment` | Николай Некрасов — Внимая ужасам войны… | 1855 | [текст](<https://rvb.ru/19vek/nekrasov/ss15/vol02/poems/0178.html>) | — | note: no; material: no |
+| `mandelstam-dano-mne-telo-fragment` | Осип Мандельштам — Дано мне тело — что мне делать с ним… | 1909 | [текст](<https://rvb.ru/20vek/mandelstam/01text/vol_1/01versus/01versus/1_015.htm>) | — | note: no; material: no |
+| `mandelstam-my-zhivem-fragment` | Осип Мандельштам — Мы живём, под собою не чуя страны… (фрагмент) | 1933 | [текст](<https://rvb.ru/20vek/mandelstam/01text/vol_3/01versus/01versus/3_064.htm>) | — | note: no; material: no |
+| `yesenin-1` | Сергей Есенин — Не жалею, не зову, не плачу... | 1921 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/096.html>) | [материал](<https://rvb.ru/20vek/esenin/pss7/vol1/notes/096.html>) | note: yes; material: yes |
+| `yesenin-2` | Сергей Есенин — Письмо матери | 1924 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/104.html>) | [материал](<https://rvb.ru/20vek/esenin/pss7/vol1/notes/104.html>) | note: yes; material: yes |
+| `yesenin-3` | Сергей Есенин — Гой ты, Русь, моя родная | 1914 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/028.html>) | [материал](<https://rvb.ru/20vek/esenin/pss7/vol1/notes/028.html>) | note: yes; material: yes |
+| `yesenin-4` | Сергей Есенин — «Отговорила роща золотая…» | 1924 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/119.html>) | [материал](<https://magzdb.ru/num/4105742>) | note: yes; material: yes |
+| `yesenin-5` | Сергей Есенин — «Шаганэ ты моя, Шаганэ!..» | 1924 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/143.html>) | [материал](<https://djvu.online/jpg2/v/z/2/vz2dupX7YPiEG/231.webp>) | note: yes; material: yes |
+| `yesenin-6` | Сергей Есенин — «Я покинул родимый дом…» | 1918 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/084.html>) | [материал](<https://djvu.online/jpg2/v/z/2/vz2dupX7YPiEG/138.webp>) | note: yes; material: yes |
+| `yesenin-7` | Сергей Есенин — «Клён ты мой опавший, клён заледенелый…» | 1925 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol4/poems/355.html>) | [материал](<https://djvu.online/jpg1/M/i/m/MimaUmviIKL2g/247.webp>) | note: yes; material: yes |
+| `yesenin-8` | Сергей Есенин — Песнь о собаке | 1915 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/086.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `yesenin-9` | Сергей Есенин — Берёза | 1913 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol4/poems/243.html>) | [материал](<https://sytin-and-esenin.ru/images/blocks/2.23.24.jpg>) | note: yes; material: yes |
+| `yesenin-10` | Сергей Есенин — Письмо к женщине | 1924 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol2/poems/192.html>) | [материал](<https://djvu.online/jpg1/M/i/m/MimaUmviIKL2g/174.webp>) | note: yes; material: yes |
+| `yesenin-11` | Сергей Есенин — «Слышишь — мчатся сани, слышишь — сани мчатся…» | 1925 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/158.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `yesenin-12` | Сергей Есенин — «Эх вы, сани! А кони, кони!..» | 1925 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/156.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `yesenin-13` | Сергей Есенин — «Снежная замять дробится и колется…» | 1925 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/157.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `yesenin-14` | Сергей Есенин — «Я по первому снегу бреду…» | 1917 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/072.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `yesenin-15` | Сергей Есенин — «Свищет ветер, серебряный ветер…» | 1925 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/165.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `yesenin-16` | Сергей Есенин — Пороша | 1914 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol4/poems/253.html>) | [материал](<https://djvu.online/file/MimaUmviIKL2g>) | note: yes; material: yes |
+| `yesenin-17` | Сергей Есенин — «Мелколесье. Степь и дали…» | 1925 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/166.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `yesenin-18` | Сергей Есенин — «Я обманывать себя не стану…» | 1922 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/097.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `yesenin-19` | Сергей Есенин — Хулиган | 1919 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/091.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
+| `bryusov-yunomu-poetu-fragment` | Валерий Брюсов — Юному поэту | 1896 | [текст](<https://ru.wikisource.org/wiki/Юному_поэту_(Брюсов)/ПСС_1913_(ВТ:Ё)>) | — | note: no; material: no |
+| `bryusov-tvorchestvo-fragment` | Валерий Брюсов — Творчество | 1894 | [текст](<https://ru.wikisource.org/wiki/Творчество_(Брюсов)/ПСС_1913_(ВТ:Ё)>) | — | note: no; material: no |
+| `bryusov-gryadushchie-gunny` | Валерий Брюсов — Грядущие гунны | 1905 | [текст](<https://ru.wikisource.org/wiki/Грядущие_гунны_(Брюсов)/Stephanos,_1906_(ВТ:Ё)>) | [материал](<https://ru.wikisource.org/wiki/Страница:Валерий_Брюсов_-_Стефанос,_1906.pdf/147>) | note: yes; material: yes |
+| `mayak-1` | Владимир Маяковский — Облако в штанах (отрывок) | 1915 | [текст](<https://ru.wikisource.org/wiki/Облако_в_штанах_(Маяковский)>) | — | note: no; material: no |
+| `mayak-2` | Владимир Маяковский — Послушайте! | 1914 | [текст](<https://ru.wikisource.org/wiki/Послушайте!_(Маяковский)>) | — | note: no; material: no |
+| `mayak-3` | Владимир Маяковский — Лиличка! (Вместо письма) | 1916 | [текст](<https://ru.wikisource.org/wiki/Лиличка!_(Маяковский)>) | — | note: no; material: no |
+<!-- END CANONICAL POEM INVENTORY -->
+
+### Отдельный scope / rights gate
+
+- В основной модели `Poem` права и объём цитирования пока не представлены отдельными обязательными полями. Эта инвентаризация не означает разрешение на публикацию полного текста.
+- Draft PR #633 assigns 82 stable slugs to 16 authors but explicitly grants **zero** standalone publication approvals. Its five explicit excerpt HOLD records are `mandelstam-my-zhivem-fragment`, `simonov-zhdi-menya-short-excerpt`, `simonov-ty-pomnish-alesha-short-excerpt`, `mayak-1`, `akhmatova-1`. The other assigned records still require individual scope, edition and rights review; records without a slug remain held.
+- The known Mandelstam and Simonov legal HOLDs in W80/W81 remain in force. Do not infer clearance from an author being in the library, a source link existing, or a short excerpt already appearing on an author page.
+
+**Inventory result:** 115/115 unique IDs; 115/115 primary source URLs; 79/115 textological notes plus source material recorded; 36/115 with neither field. Independent-witness and A+ certification remains per-work and is not closed by this table.

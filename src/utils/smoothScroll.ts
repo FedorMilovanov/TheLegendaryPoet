@@ -34,13 +34,21 @@ export function isSmoothScrollPaused() {
   return pauseTokens.size > 0;
 }
 
+/** Keep the existing default offset for every other route. The mobile essay
+ * disclosure occupies its own sticky strip, so its targets need enough room
+ * under both the revealed header and chapter control, even on first hash load. */
+export function anchorScrollOffset(target: HTMLElement) {
+  if (!target.closest('[data-essay-toc-grid]')?.querySelector<HTMLElement>('.section-chip')?.offsetHeight) return FIXED_HEADER_OFFSET;
+  return Number.parseFloat(getComputedStyle(target).scrollMarginTop) || FIXED_HEADER_OFFSET;
+}
+
 export function scrollToId(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
   const prefersReduced =
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const top = el.getBoundingClientRect().top + window.scrollY - FIXED_HEADER_OFFSET;
+  const top = el.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(el);
 
   window.scrollTo({
     top: Math.max(0, top),

@@ -32,28 +32,16 @@ function buildSourceReferences(sources: EssaySource[]): EssaySourceReferenceMap 
 }
 
 function blockLayout(block: EssayBlock): { className: string; direction: 'up' | 'left' | 'right' } {
-  if (block.type === 'image' && block.placement === 'left') {
+  if (block.type === 'image' && (block.placement === 'left' || block.placement === 'right')) {
+    const left = block.placement === 'left';
     return {
-      className: 'relative z-10 lg:float-left lg:mr-9 lg:mb-5 lg:w-[46%] lg:[&_figure]:my-2',
-      direction: 'right',
-    };
-  }
-  if (block.type === 'image' && block.placement === 'right') {
-    return {
-      className: 'relative z-10 lg:float-right lg:ml-9 lg:mb-5 lg:w-[46%] lg:[&_figure]:my-2',
-      direction: 'left',
+      className: 'relative z-10 lg:mb-5 lg:w-[46%] lg:[&_figure]:my-2 ' + (left ? 'lg:float-left lg:mr-9' : 'lg:float-right lg:ml-9'),
+      direction: left ? 'right' : 'left',
     };
   }
 
   const clearFloat =
-    block.type === 'section' ||
-    block.type === 'image' ||
-    block.type === 'pullquote' ||
-    block.type === 'poem' ||
-    block.type === 'voice' ||
-    block.type === 'note' ||
-    block.type === 'reflection' ||
-    block.type === 'divider';
+    ['section', 'image', 'pullquote', 'poem', 'voice', 'note', 'reflection', 'divider'].includes(block.type);
 
   return {
     className: clearFloat ? 'clear-both' : '',
