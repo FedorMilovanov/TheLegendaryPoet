@@ -25,6 +25,7 @@ const routeContract = JSON.parse(read('src/routes/route-contract.json')) as {
 expect(!fs.existsSync(path.join(root, 'src/routes/routeModules.tsx')), 'routeModules.tsx must not shadow the live route runtime');
 const link = read('src/components/ui/Link.tsx');
 const smooth = read('src/components/SmoothScroll.tsx');
+const scrollUtility = read('src/utils/smoothScroll.ts');
 const boundary = read('src/components/ErrorBoundary.tsx');
 const cursor = read('src/components/CustomCursor.tsx');
 const browserStorage = read('src/utils/browserStorage.ts');
@@ -158,8 +159,21 @@ expect(smoothAst.hasModuleImport('../utils/smoothScroll') && smoothAst.hasMethod
   'the hash coordinator must use the shared safe fragment decoder');
 expect(sourceLibraryAst.hasModuleImport('../../utils/smoothScroll') && sourceLibraryAst.hasMethodCall('decodeHash') && !sourceLibraryAst.hasMethodCall('decodeURIComponent'),
   'the source library must use the same safe fragment decoder');
-expect(smooth.includes('FIXED_HEADER_OFFSET'), 'hash navigation must compensate for the fixed header');
-expect(smooth.includes('getBoundingClientRect().top + window.scrollY'), 'native hash scrolling must apply the fixed-header offset');
+expect(
+  smoothAst.hasModuleImport('../utils/smoothScroll') && smoothAst.hasMethodCall('anchorScrollOffset'),
+  'the hash coordinator must use the shared anchor-offset authority',
+);
+expect(
+  scrollUtility.includes('const FIXED_HEADER_OFFSET = 96')
+    && scrollUtility.includes('getComputedStyle(target).scrollMarginTop')
+    && scrollUtility.includes('FIXED_HEADER_OFFSET'),
+  'the shared anchor offset must honor CSS scroll margin and preserve the fixed-header fallback',
+);
+expect(
+  smooth.includes('target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target)')
+    && scrollUtility.includes('el.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(el)'),
+  'programmatic hash and shared scroll helpers must apply the same anchor offset to target geometry',
+);
 expect(smoothAst.hasEventListener('tlp-scroll-top'), 'the persistent shell must retain the explicit scroll-to-top command');
 
 // Mutation-style proof that equivalent focus-option spelling is accepted semantically.
