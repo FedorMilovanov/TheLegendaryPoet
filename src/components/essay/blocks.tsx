@@ -89,8 +89,8 @@ function ParagraphBlock({ block, citations }: { block: Block<'paragraph'>; citat
 function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit' | 'sourceUrl' | 'kind'> }) {
   const kind = block.kind ?? 'archive';
   return (
-    <figcaption className="theme-functional-muted mt-3 flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-1 text-xs sm:text-[13px] leading-relaxed">
-      <span className="min-w-0 flex-1">
+    <figcaption className="theme-functional-muted mt-3 flex flex-col items-start gap-1 px-1 text-xs sm:text-[13px] leading-relaxed">
+      <span className="w-full min-w-0">
         <span className="theme-functional-muted mr-2 inline-flex rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em]">
           {imageKindLabels[kind]}
         </span>
