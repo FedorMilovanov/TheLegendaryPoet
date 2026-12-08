@@ -431,35 +431,60 @@ test('Fet collection links the album, source map, reader and poet across respons
   expect(errors).toEqual([]);
 });
 
-// Real-route visual evidence for the owner-selected Borodino article, on the
-// existing Chromium, Android and iPhone projects. Never mock the cover.
-test('Borodino literary article preserves source figures and responsive reading', async ({ page }, testInfo) => {
-  test.setTimeout(90_000);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(`${BASE_URL}/essays/borodino-lermontov-istoriya-sozdaniya`, { waitUntil: 'domcontentloaded' });
-  await waitForSettledRoute(page);
-  await expect(page.getByRole('heading', { level: 1, name: /Как Лермонтов Написал «Бородино»/i })).toBeVisible();
-  const hero = page.locator('header img[src*="borodino-origin-hero.webp"]').first();
-  await expect(hero).toBeVisible();
-  await expect.poll(() => hero.evaluate(img => img.complete && img.naturalWidth === 1280 && img.naturalHeight === 720)).toBe(true);
-  await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-hero.png`)});
-  const figures = page.locator('.essay-body figure img');
-  await expect(figures).toHaveCount(4);
-  const document = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
-  await document.scrollIntoViewIfNeeded();
-  await expect(document).toHaveCSS('object-fit', 'contain');
-  await expect.poll(() => document.evaluate(img => img.complete && img.naturalWidth > 0), {timeout: 20_000}).toBe(true);
-  await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-first-print.png`)});
-  const portrait = page.locator('.essay-body figure img[src*="Denisdavydov.jpg"]');
-  await portrait.scrollIntoViewIfNeeded();
-  await expect.poll(() => portrait.evaluate(img => img.complete && img.naturalWidth > 0), {timeout: 20_000}).toBe(true);
-  await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-literary-context.png`)});
-  await expect(page.locator('#two-camps')).toBeAttached();
-  const geometry = await page.evaluate(() => ({
-    viewport: document.documentElement.clientWidth,
-    overflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth,
-    figureWidths: [...document.querySelectorAll('.essay-body figure img')].map(img => img.getBoundingClientRect().width),
-  }));
-  expect(geometry.overflow).toBeLessThanOrEqual(2);
-  expect(geometry.figureWidths.every(width => width > 0 && width <= geometry.viewport)).toBe(true);
-});
+// Real-route visual evidence for the owner-selected Borodino article.
+// Runs in the existing Chromium, Android and iPhone projects. No mocked art.
+for (const theme of ['dark', 'light']) {
+  test(`Borodino: responsive reading and complete archival figures (${theme})`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(mode => localStorage.setItem('tlp-theme-mode', mode), theme);
+    await page.goto(`${BASE_URL}/essays/borodino-lermontov-istoriya-sozdaniya`, { waitUntil: 'domcontentloaded' });
+    await waitForSettledRoute(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.getByRole('heading', { level: 1, name: /Как Лермонтов Написал «Бородино»/i })).toBeVisible();
+    const hero = page.locator('header img[src*="borodino-origin-hero.webp"]').first();
+    await expect(hero).toBeVisible();
+    await expect.poll(() => hero.evaluate(img => img.complete && img.naturalWidth === 1280 && img.naturalHeight === 720)).toBe(true);
+    await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-hero.png`)});
+    const figures = page.locator('.essay-body figure img');
+    await expect(figures).toHaveCount(4);
+    for (let i = 0; i < 4; i++) {
+      const img = figures.nth(i);
+      await img.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
+      await expect.poll(() => img.evaluate(node => node.complete && node.naturalWidth > 0), {timeout: 20_000}).toBe(true);
+      await expect(img).toBeVisible();
+      await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-figure-${i + 1}.png`)});
+    }
+    const documentImage = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
+    await expect(documentImage).toHaveCSS('object-fit', 'contain');
+    const docFigure = documentImage.locator('xpath=ancestor::figure[1]');
+    await expect(docFigure.getByRole('link', {name:'Источник'})).toHaveAttribute('href', /File:Lermontov-Borodino-Sovremennik1837\.jpg$/);
+    await expect(page.locator('#two-camps')).toBeAttached();
+    const geometry = () => page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      overflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth,
+      figures: [...document.querySelectorAll('.essay-body figure img')].map(img => ({
+        width: img.getBoundingClientRect().width,
+        placement: getComputedStyle(img.closest('figure').parentElement).cssFloat,
+      })),
+    }));
+    const normal = await geometry();
+    expect(normal.overflow).toBeLessThanOrEqual(2);
+    expect(normal.figures.every(f => f.width > 0 && f.width <= normal.viewport)).toBe(true);
+    if (normal.viewport >= 1024) {
+      expect(normal.figures.map(f => f.placement)).toEqual(['right','none','left','right']);
+    } else {
+      expect(normal.figures.every(f => f.placement === 'none')).toBe(true);
+    }
+    // A genuinely narrow viewport in the same Chromium context, not a second
+    // browser process. Verify the complete editorial layout does not overflow.
+    if (testInfo.project.name === 'chromium-core') {
+      await page.setViewportSize({width:320,height:740});
+      const narrow = await geometry();
+      expect(narrow.overflow).toBeLessThanOrEqual(2);
+      expect(narrow.figures.every(f => f.width > 0 && f.width <= narrow.viewport && f.placement === 'none')).toBe(true);
+      await documentImage.evaluate(node => node.scrollIntoView({block:'center', behavior:'instant'}));
+      await page.screenshot({path:path.join(ARTIFACT_DIR,`chromium-320-borodino-${theme}-document.png`)});
+    }
+  });
+}
