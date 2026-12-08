@@ -237,6 +237,53 @@ test.describe('W5 premium reader certification', () => {
     assertDiagnostics(diagnostics);
   });
 
+  test('late essay search preserves the chosen release and appends articles until the next edit', async ({ page }, testInfo) => {
+    const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
+    await page.setViewportSize({ width: mobile ? 390 : 1200, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    let requests = 0, release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.context().route('**/data/essay-search-index.json*', async route => {
+      requests++;
+      await gate;
+      await route.continue();
+    });
+    try {
+      await page.goto(BASE_URL + '/privacy');
+      await expect(page.locator('main h1').first()).toBeVisible();
+      const opener = page.getByRole('button', { name: mobile ? 'Открыть поиск и все разделы' : 'Открыть поиск — Ctrl K' });
+      await opener.click();
+      const input = page.getByRole('combobox');
+      const rows = page.getByRole('listbox').locator('[role="option"][id]');
+      const ids = () => rows.evaluateAll(nodes => nodes.map(n => n.id));
+      const track = 'command-option-track-yesenin-ya-ustalym-takim-eshche-ne-byl';
+      await expect.poll(() => requests).toBeGreaterThan(0);
+      await input.fill('ещё');
+      await expect(page.locator('#' + track)).toBeAttached();
+      const before = await ids();
+      for (let i = 0; i < before.indexOf(track); i++) await input.press('ArrowDown');
+      await expect(input).toHaveAttribute('aria-activedescendant', track);
+      release();
+      await expect(page.getByText('Загрузка поиска по статьям…')).toBeHidden();
+      await expect.poll(async () => (await ids()).length).toBeGreaterThan(before.length);
+      const after = await ids();
+      expect(after.slice(0, before.length)).toEqual(before);
+      expect(new Set(after).size).toBe(after.length);
+      await expect(input).toHaveAttribute('aria-activedescendant', track);
+      await expect(page.getByRole('option', { selected: true })).toHaveAttribute('id', track);
+      await input.press('Enter');
+      await expect(page).toHaveURL(/\/music\/yesenin-ya-ustalym-takim-eshche-ne-byl\/?$/);
+      await expect(page.locator('main h1')).toBeVisible();
+      await opener.click();
+      await input.fill('ещё');
+      const fresh = await ids();
+      const article = after.find(id => id.startsWith('command-option-essay-'));
+      expect(article).toBeTruthy();
+      expect(fresh).toContain(article);
+      expect(fresh.indexOf(article)).toBeLessThan(fresh.indexOf(track));
+    } finally { release(); }
+  });
+
   test('keyboard search keeps the active option inside its own short scrollport', async ({ page }, testInfo) => {
     const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
     await page.setViewportSize({ width: mobile ? 390 : 1024, height: 600 });

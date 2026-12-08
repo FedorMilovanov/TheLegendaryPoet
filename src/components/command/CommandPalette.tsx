@@ -5,14 +5,21 @@ import { useDialogSurface } from '../../hooks/useDialogSurface';
 import { revealInScrollport } from '../../utils/focusRuntime';
 import { matchesRussianSearch } from '../../utils/searchText';
 import { useAppNavigate } from '../ui/Link';
-import { getCommandItems } from './commandItems';
+import { getCommandItems, type CommandItem } from './commandItems';
 import type { EssaySearchEntry } from '../../data/essaySearchIndex.generated';
 import CommandResult from './CommandResult';
 import './commandPaletteChrome.css';
 
+function rankCommandItems(items: readonly CommandItem[], query: string) {
+  return query.trim()
+    ? items.filter(item => matchesRussianSearch(query, [item.label, item.description, item.group])).slice(0, 10)
+    : items.slice(0, 8);
+}
+
 export default function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [earlyResults, setEarlyResults] = useState<CommandItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [essayIndex, setEssayIndex] = useState<readonly EssaySearchEntry[] | null>(null);
   const [essayLoadError, setEssayLoadError] = useState(false);
@@ -58,16 +65,19 @@ export default function CommandPalette() {
   }, [open, essayIndex]);
 
   const items = useMemo(() => getCommandItems(essayIndex ?? []), [essayIndex]);
+  // A late optional index may add options, but cannot move one already
+  // exposed to the reader. A new query starts with the complete ranking.
   const results = useMemo(() => {
-    if (!query.trim()) return items.slice(0, 8);
-    return items
-      .filter((item) => matchesRussianSearch(query, [item.label, item.description, item.group]))
-      .slice(0, 10);
-  }, [items, query]);
+    const ranked = rankCommandItems(items, query);
+    return earlyResults.length
+      ? [...earlyResults, ...ranked.filter(item => !earlyResults.some(early => early.id === item.id))]
+      : ranked;
+  }, [items, query, earlyResults]);
 
   const close = useCallback(() => {
     setOpen(false);
     setQuery('');
+    setEarlyResults([]);
     setActiveIndex(0);
   }, []);
 
@@ -175,7 +185,12 @@ export default function CommandPalette() {
           <input
             ref={inputRef}
             value={query}
-            onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
+            onChange={(event) => {
+              const next = event.target.value;
+              setQuery(next);
+              setEarlyResults(essayIndex ? [] : rankCommandItems(items, next));
+              setActiveIndex(0);
+            }}
             onKeyDown={onInputKeyDown}
             placeholder="Найти поэта, стихотворение, статью, трек или раздел..."
             aria-label="Поисковый запрос"
