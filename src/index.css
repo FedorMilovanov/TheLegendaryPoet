@@ -324,12 +324,17 @@ html.chrome-hidden .mobile-dock {
 .reading-progress { top: var(--tlp-header-height); transition: top 0.55s cubic-bezier(0.16, 1, 0.3, 1); }
 html.chrome-hidden .reading-progress { top: 0; }
 
-/* Scroll-top button sits above the dock on phones; when the dock hides it
-   settles into the freed corner. Desktop keeps its fixed corner. */
+/* Scroll-top joins the existing immersive-reading chrome on phones instead
+   of drifting down onto the prose. An already-focused control stays usable;
+   otherwise visibility also removes the hidden control from sequential focus.
+   Scrolling upward reveals all chrome together. Desktop keeps its corner. */
 .scroll-top-btn { bottom: calc(var(--tlp-mobile-dock-bottom, 0.8rem) + var(--tlp-mobile-dock-clearance, 4.75rem) + var(--tlp-fixed-chrome-gap, 0.75rem)); transition: bottom 0.55s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease, color 0.3s ease; }
 @media (min-width: 768px) { .scroll-top-btn { bottom: 2rem; } }
 @media (max-width: 767px) {
-  html.chrome-hidden .scroll-top-btn { bottom: calc(1.15rem + env(safe-area-inset-bottom)); }
+  html.chrome-hidden .scroll-top-btn:not(:focus) {
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
 
 /* Desktop floating "Ctrl K" pill joins reading mode too. */
