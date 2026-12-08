@@ -464,8 +464,8 @@ for (const theme of ['dark', 'light']) {
     await waitForPaintedImage(hero);
     await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-hero.png`), animations: 'disabled'});
     const title = page.getByRole('heading', { level: 1, name: /Как Лермонтов Написал «Бородино»/i });
-    await title.scrollIntoViewIfNeeded();
-    await expect(title).toBeInViewport();
+    await title.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
+    await expect(title).toBeInViewport({ ratio: 0.95 });
     await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-title.png`), animations: 'disabled'});
     const figures = page.locator('.essay-body figure img');
     await expect(figures).toHaveCount(4);
@@ -479,6 +479,13 @@ for (const theme of ['dark', 'light']) {
       await expect(img.locator('xpath=ancestor::button[1]')).toHaveAttribute('data-essay-image-presentation', 'faithful');
       const caption = img.locator('xpath=ancestor::figure[1]').locator('figcaption');
       expect(await caption.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
+      const captionLayout = await caption.evaluate(el => {
+        const text = el.firstElementChild.getBoundingClientRect();
+        const link = el.querySelector('a').getBoundingClientRect();
+        return { width: text.width / el.clientWidth, linkBelow: link.top >= text.bottom - 1 };
+      });
+      expect(captionLayout.width).toBeGreaterThanOrEqual(0.9);
+      expect(captionLayout.linkBelow).toBe(true);
       await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-figure-${i + 1}.png`), animations: 'disabled'});
     }
     const documentImage = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
