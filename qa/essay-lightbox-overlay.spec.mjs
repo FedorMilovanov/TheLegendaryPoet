@@ -128,10 +128,15 @@ for (const mobile of [false, true]) {
             for (let node = img; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
             return opacity;
           })).toBeGreaterThanOrEqual(0.99);
-          if (mobile && route !== 'articles') {
-            const imageBox = await image.boundingBox();
-            const creditsBox = await page.locator('[data-cover-credits]').boundingBox();
-            expect(creditsBox.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height);
+          if (route !== 'articles') {
+            const credits = page.locator('[data-cover-credits]');
+            await expect(credits).toHaveCount(1);
+            await expect(credits).toBeVisible();
+            if (mobile) {
+              const imageBox = await image.boundingBox();
+              const creditsBox = await credits.boundingBox();
+              expect(creditsBox.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height);
+            }
           }
           await page.screenshot({ path: testInfo.outputPath(`yesenin-${route === 'articles' ? 'card' : 'hero'}.png`) });
         }
