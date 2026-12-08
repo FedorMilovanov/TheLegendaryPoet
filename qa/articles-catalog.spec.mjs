@@ -434,7 +434,9 @@ test('Fet collection links the album, source map, reader and poet across respons
 // A decoded raster can still be invisible under a reveal/opacity transition.
 // Capture only when the image and all its ancestors are fully painted.
 async function waitForPaintedImage(img) {
+  await img.scrollIntoViewIfNeeded();
   await img.evaluate(node => node.decode());
+  await expect(img).toBeInViewport({ ratio: 0.6 });
   await expect.poll(() => img.evaluate(node => {
     if (!node.complete || node.naturalWidth <= 0) return false;
     for (let el = node; el; el = el.parentElement) {
@@ -503,7 +505,11 @@ for (const theme of ['dark', 'light']) {
       const narrow = await geometry();
       expect(narrow.overflow).toBeLessThanOrEqual(2);
       expect(narrow.figures.every(f => f.width > 0 && f.width <= narrow.viewport && f.placement === 'none')).toBe(true);
-      await documentImage.evaluate(node => node.scrollIntoView({block:'center', behavior:'instant'}));
+      // Re-enter the route at the narrow viewport so the evidence is not a
+      // transitional frame from the old desktop scroll position.
+      await page.goto(`${BASE_URL}/essays/borodino-lermontov-istoriya-sozdaniya`, { waitUntil: 'domcontentloaded' });
+      await waitForSettledRoute(page);
+      await documentImage.scrollIntoViewIfNeeded();
       await waitForPaintedImage(documentImage);
       await page.screenshot({path:path.join(ARTIFACT_DIR,`chromium-320-borodino-${theme}-document.png`), animations: 'disabled'});
     }
