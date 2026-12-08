@@ -489,11 +489,22 @@ for (const theme of ['dark', 'light']) {
       await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-figure-${i + 1}.png`), animations: 'disabled'});
     }
     const documentImage = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
+    if (theme === 'light') {
+      await expect(documentImage.locator('xpath=ancestor::button[1]')).toHaveCSS('background-color', 'rgb(244, 236, 219)');
+    }
     await expect(documentImage).toHaveCSS('object-fit', 'contain');
     const docFigure = documentImage.locator('xpath=ancestor::figure[1]');
     await expect(docFigure.getByRole('link', {name:'Источник'})).toHaveAttribute('href', /File:Lermontov-Borodino-Sovremennik1837\.jpg$/);
     // Capture actual literary reading rhythms, not just isolated pictures.
     const poemFrames = page.locator('.essay-body [data-essay-block="poem"]');
+    if (await page.evaluate(() => innerWidth < 640)) {
+      await expect(poemFrames.first()).toHaveCSS('padding-left', '20px');
+    }
+    if (await page.evaluate(() => innerWidth < 768)) {
+      await expect(page.locator('.site-header')).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 250, 240)' : 'rgb(5, 5, 5)');
+      await expect(page.locator('.dock-rail')).toHaveCSS('backdrop-filter', 'none');
+      await expect(page.locator('.section-chip-btn')).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 252, 245)' : 'rgb(10, 11, 15)');
+    }
     await expect(poemFrames).toHaveCount(3);
     for (let i = 0; i < 3; i++) {
       const poem = poemFrames.nth(i);
@@ -556,6 +567,12 @@ test('shared essay renderer: narrow-width corpus geometry', async ({ page }, tes
       await page.goto(`${BASE_URL}${href}`, { waitUntil: 'domcontentloaded' });
       await waitForSettledRoute(page);
       await expect(page.locator('.essay-body')).toBeVisible();
+      await expect(page.locator('.site-header')).toHaveCSS('backdrop-filter', 'none');
+      await expect(page.locator('.dock-rail')).toHaveCSS('backdrop-filter', 'none');
+      const poemFrame = page.locator('.essay-body [data-essay-block="poem"]').first();
+      if (await poemFrame.count()) await expect(poemFrame).toHaveCSS('padding-left', '20px');
+      // Record another real rendering for every article, not only the pilot.
+      await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-320-corpus-${href.split('/').pop()}.png`), animations: 'disabled'});
       const geometry = await page.evaluate(() => {
         const viewport = document.documentElement.clientWidth;
         const overflow = Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - viewport;
