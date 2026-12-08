@@ -430,3 +430,36 @@ test('Fet collection links the album, source map, reader and poet across respons
   await expect(page.getByRole('link', { name: 'Новогодняя Симфония Русской Поэзии' })).toHaveAttribute('href', '/music#new-year-symphony');
   expect(errors).toEqual([]);
 });
+
+// Real-route visual evidence for the owner-selected Borodino article, on the
+// existing Chromium, Android and iPhone projects. Never mock the cover.
+test('Borodino literary article preserves source figures and responsive reading', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${BASE_URL}/essays/borodino-lermontov-istoriya-sozdaniya`, { waitUntil: 'domcontentloaded' });
+  await waitForSettledRoute(page);
+  await expect(page.getByRole('heading', { level: 1, name: /Как Лермонтов Написал «Бородино»/i })).toBeVisible();
+  const hero = page.locator('header img[src*="borodino-origin-hero.webp"]').first();
+  await expect(hero).toBeVisible();
+  await expect.poll(() => hero.evaluate(img => img.complete && img.naturalWidth === 1280 && img.naturalHeight === 720)).toBe(true);
+  await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-hero.png`)});
+  const figures = page.locator('.essay-body figure img');
+  await expect(figures).toHaveCount(4);
+  const document = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
+  await document.scrollIntoViewIfNeeded();
+  await expect(document).toHaveCSS('object-fit', 'contain');
+  await expect.poll(() => document.evaluate(img => img.complete && img.naturalWidth > 0), {timeout: 20_000}).toBe(true);
+  await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-first-print.png`)});
+  const portrait = page.locator('.essay-body figure img[src*="Denisdavydov.jpg"]');
+  await portrait.scrollIntoViewIfNeeded();
+  await expect.poll(() => portrait.evaluate(img => img.complete && img.naturalWidth > 0), {timeout: 20_000}).toBe(true);
+  await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-literary-context.png`)});
+  await expect(page.locator('#two-camps')).toBeAttached();
+  const geometry = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    overflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth,
+    figureWidths: [...document.querySelectorAll('.essay-body figure img')].map(img => img.getBoundingClientRect().width),
+  }));
+  expect(geometry.overflow).toBeLessThanOrEqual(2);
+  expect(geometry.figureWidths.every(width => width > 0 && width <= geometry.viewport)).toBe(true);
+});

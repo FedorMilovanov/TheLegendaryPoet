@@ -189,11 +189,13 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
           decoding="async"
           sizes={sizes}
           data-image-state={imageState}
-          className={`h-full w-full object-cover grayscale-[0.08] transition-[opacity,transform,filter] duration-700 ease-out group-hover:scale-[1.022] group-hover:contrast-[1.045] ${imageReady ? 'opacity-100' : 'opacity-0'}`}
+          className={`h-full w-full ${block.kind === 'document' ? 'object-contain' : 'object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out ${imageReady ? 'opacity-100' : 'opacity-0'}`}
           style={{ objectPosition: block.objectPosition || '50% 50%' }}
         />
-        <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/38 via-transparent to-white/[0.035]" />
-        <span className="pointer-events-none absolute -inset-12 opacity-0 blur-3xl transition-opacity duration-700 group-hover:opacity-100 [background:radial-gradient(circle_at_72%_18%,rgba(212,175,55,0.12),transparent_38%)]" />
+        {block.kind !== 'document' && <>
+          <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/38 via-transparent to-white/[0.035]" />
+          <span className="pointer-events-none absolute -inset-12 opacity-0 blur-3xl transition-opacity duration-700 group-hover:opacity-100 [background:radial-gradient(circle_at_72%_18%,rgba(212,175,55,0.12),transparent_38%)]" />
+        </>}
       </motion.span>
       <span className="pointer-events-none absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/65 opacity-0 backdrop-blur-md transition-all duration-300 group-hover:scale-105 group-hover:opacity-100 group-focus-visible:opacity-100">
         <Maximize2 size={15} aria-hidden="true" />

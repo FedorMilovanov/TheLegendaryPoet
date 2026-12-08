@@ -600,3 +600,21 @@ assets:
     credit: "THE LEGENDARY POET — frame from owner's final clip"
     depiction_disclosure: "Imagined palace ball interior, not a historical photograph or identified building."
     notes: "Frame extracted from the owner-confirmed final MP4 for this site integration; separate artwork approval/visual acceptance is pending before promotion."
+
+  - path: public/images/essays/lermontov/borodino-origin-hero.webp
+    role: essay_hero_and_card
+    origin_class: local_cinematic_editorial_reconstruction
+    evidence: https://github.com/FedorMilovanov/TheLegendaryPoet/issues/677
+    source_use: not_primary_evidence
+    review_status: VERIFIED-LOCAL-EDITORIAL
+    owner_approved_at: 2026-12-08
+    source_sha256: 26f56ee59e8876f0c9da419bbc06b816a1e2987ab7923f20083e3961e77c2301
+    source_bytes: 164718
+    source_intrinsic: 2048x1143
+    production_recipe: "Pillow ImageOps.fit, centered Lanczos 1280x720; WebP quality 82 method 6; no generative edits"
+    intrinsic: 1280x720
+    bytes: 91482
+    sha256: be7c9b67eee7cbd6e79a3396d392695a5030a04e9ec69f049f30bccf0f4108e7
+    credit: "THE LEGENDARY POET · утверждённая владельцем ИИ-реконструкция; воображаемая сцена, не историческое свидетельство"
+    depiction_disclosure: "Воображаемая сцена создания стихотворения; Лермонтов родился после сражения. Рукопись — художественный реквизит, не факсимиле."
+    notes: "Owner-supplied final selected WebP; earlier generation/reference chain not fully recovered. Only the optimized derivative enters Git."
