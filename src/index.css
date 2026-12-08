@@ -578,11 +578,10 @@ html.chrome-hidden {
   gap: 0.45rem;
   padding: 0.45rem 0.9rem;
   border-radius: 9999px;
-  background: rgba(10, 11, 15, 0.82);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  /* A sticky reading control must not show text moving through its label. */
+  background: #0a0b0f;
   border: 1px solid rgba(212, 175, 55, 0.22);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.38);
   color: rgba(240, 244, 255, 0.85);
   font-size: 0.8rem;
   font-weight: 600;
@@ -632,13 +631,37 @@ html.chrome-hidden {
 }
 .section-chip-row:active { background: rgba(255, 255, 255, 0.05); }
 
-html.theme-light .section-chip-btn,
 html.theme-light .section-chip-pop {
   background: rgba(255, 252, 245, 0.94);
   border-color: rgba(146, 106, 20, 0.28);
   color: #3a3324;
   box-shadow: 0 18px 44px rgba(77, 59, 38, 0.18);
 }
+html.theme-light .section-chip-btn {
+  background: #fffcf5;
+  border-color: rgba(146, 106, 20, 0.28);
+  color: #3a3324;
+  box-shadow: 0 5px 16px rgba(77, 59, 38, 0.15);
+}
+
+/* Shared editorial frames: keep the original document pixels, but use a
+   paper-toned mount for contained facsimiles in the light reading theme. */
+html.theme-light .essay-body [data-essay-image-presentation="faithful"]:has(img.object-contain) {
+  background-color: var(--tlp-surface-elevated);
+  border-color: var(--tlp-border-subtle);
+}
+
+/* At narrow widths the verse itself needs the space, not its ornament.
+   Desktop keeps the existing spacious editorial composition. */
+@media (max-width: 639px) {
+  .essay-body [data-essay-block="poem"] {
+    padding-inline: 1.25rem;
+    padding-block: 1.75rem;
+    margin-block: 2rem;
+    border-radius: 1.5rem;
+  }
+}
+
 /* The essay cover lifts off the page with a 60%-black shadow 90px wide, which
    is the depth a dark hero wants. On the light theme's cream it is a smudge
    140px deep: 40px under the cover the series chip was standing on 201,196,184
