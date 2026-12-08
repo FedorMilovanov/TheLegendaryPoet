@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Calendar, Clock, ExternalLink, Layers3, PenLine } from 'lucide-react';
 import type { Essay } from '../../types/essay';
 import { DEFAULT_ACCENT, imageKindLabels } from './theme';
@@ -15,11 +15,12 @@ const creditStyle = 'rounded-full border border-white/10 bg-black/90 px-3 py-1 t
  */
 export default function EssayHero({ essay }: { essay: Essay }) {
   const accent = essay.accent || DEFAULT_ACCENT;
+  const reduceMotion = useReducedMotion();
 
   return (
     <header className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
       <motion.div
-        initial={{ opacity: 0, y: 26 }}
+        initial={reduceMotion ? false : { opacity: 0, y: 26 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
       >
@@ -30,6 +31,7 @@ export default function EssayHero({ essay }: { essay: Essay }) {
               alt={essay.coverAlt || essay.title}
               accent={accent}
               kicker={essay.kicker}
+              kickerDesktopOnly
               loading="eager"
               className="essay-cover-frame aspect-[16/9] w-full rounded-[2rem] border border-white/10 shadow-[0_30px_90px_rgba(0,0,0,0.6)]"
               sharedName={`essay-cover-${essay.id}`}
@@ -62,17 +64,20 @@ export default function EssayHero({ essay }: { essay: Essay }) {
       </motion.div>
 
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={reduceMotion ? false : { opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.9, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-        className="mx-auto mt-10 max-w-3xl text-center"
+        className="mx-auto mt-6 sm:mt-10 max-w-3xl text-center"
       >
+        {essay.kicker && (
+          <p className="mb-3 text-xs font-semibold tracking-wide theme-functional-muted sm:hidden">{essay.kicker}</p>
+        )}
         {essay.series && (
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-luxury-gold/15 bg-luxury-gold/[0.04] px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] theme-control-action">
             <Layers3 size={12} /> {essay.series.label} · часть {essay.series.part} из {essay.series.total}
           </div>
         )}
-        <h1 className="editorial-title font-serif text-4xl md:text-6xl font-bold leading-[1.02] text-white text-balance">
+        <h1 className="editorial-title font-serif text-3xl sm:text-4xl md:text-6xl font-bold leading-[1.02] text-white text-balance">
           {titleCase(essay.title)}
         </h1>
         {essay.subtitle && (

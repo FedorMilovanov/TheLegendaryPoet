@@ -122,7 +122,7 @@
       "routeId": "home",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c817013ae8294aabb0afc2f1602bff28e924b1d055a824112b1efab76204c51a"
+      "fingerprint": "5b09b47bfd1ae0e3e94b175b40e97cd40578c4dad0914ba308fbbec75219ace7"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/",
@@ -146,7 +146,7 @@
       "routeId": "articles",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "7afda866f5a9b2a91caa6b070a9c2be4c93ed195413cd0db0751379737a429c0"
+      "fingerprint": "5d7243a5ab2f9ad7804fdbc5fd9971da8ef88073c851cac0ce7be55630357c20"
     },
     {
       "url": "https://thelegendarypoet.ru/music/",
@@ -179,6 +179,14 @@
       "state": "ready",
       "lastmod": null,
       "fingerprint": "73a26da87384c07e3d29780212d0f21994c13312e8f30b69b5b0a9aee6df61b3"
+    },
+    {
+      "url": "https://thelegendarypoet.ru/essays/borodino-lermontov-istoriya-sozdaniya/",
+      "path": "/essays/borodino-lermontov-istoriya-sozdaniya/",
+      "routeId": "essay",
+      "state": "ready",
+      "lastmod": "2026-12-08",
+      "fingerprint": "1394b12cd73b258786f989473a785acb0086fab4a86a995f0f67637882873d0f"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/fet-perepletis-novyi-god/",

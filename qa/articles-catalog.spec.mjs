@@ -431,6 +431,20 @@ test('Fet collection links the album, source map, reader and poet across respons
   expect(errors).toEqual([]);
 });
 
+// A decoded raster can still be invisible under a reveal/opacity transition.
+// Capture only when the image and all its ancestors are fully painted.
+async function waitForPaintedImage(img) {
+  await img.evaluate(node => node.decode());
+  await expect.poll(() => img.evaluate(node => {
+    if (!node.complete || node.naturalWidth <= 0) return false;
+    for (let el = node; el; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (Number(style.opacity) < 0.99 || style.visibility !== 'visible' || style.display === 'none') return false;
+    }
+    return true;
+  }), { timeout: 15_000 }).toBe(true);
+}
+
 // Real-route visual evidence for the owner-selected Borodino article.
 // Runs in the existing Chromium, Android and iPhone projects. No mocked art.
 for (const theme of ['dark', 'light']) {
@@ -445,7 +459,12 @@ for (const theme of ['dark', 'light']) {
     const hero = page.locator('header img[src*="borodino-origin-hero.webp"]').first();
     await expect(hero).toBeVisible();
     await expect.poll(() => hero.evaluate(img => img.complete && img.naturalWidth === 1280 && img.naturalHeight === 720)).toBe(true);
-    await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-hero.png`)});
+    await waitForPaintedImage(hero);
+    await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-hero.png`), animations: 'disabled'});
+    const title = page.getByRole('heading', { level: 1, name: /Как Лермонтов Написал «Бородино»/i });
+    await title.scrollIntoViewIfNeeded();
+    await expect(title).toBeInViewport();
+    await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-title.png`), animations: 'disabled'});
     const figures = page.locator('.essay-body figure img');
     await expect(figures).toHaveCount(4);
     for (let i = 0; i < 4; i++) {
@@ -453,7 +472,8 @@ for (const theme of ['dark', 'light']) {
       await img.evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
       await expect.poll(() => img.evaluate(node => node.complete && node.naturalWidth > 0), {timeout: 20_000}).toBe(true);
       await expect(img).toBeVisible();
-      await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-figure-${i + 1}.png`)});
+      await waitForPaintedImage(img);
+      await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-figure-${i + 1}.png`), animations: 'disabled'});
     }
     const documentImage = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
     await expect(documentImage).toHaveCSS('object-fit', 'contain');
@@ -484,7 +504,8 @@ for (const theme of ['dark', 'light']) {
       expect(narrow.overflow).toBeLessThanOrEqual(2);
       expect(narrow.figures.every(f => f.width > 0 && f.width <= narrow.viewport && f.placement === 'none')).toBe(true);
       await documentImage.evaluate(node => node.scrollIntoView({block:'center', behavior:'instant'}));
-      await page.screenshot({path:path.join(ARTIFACT_DIR,`chromium-320-borodino-${theme}-document.png`)});
+      await waitForPaintedImage(documentImage);
+      await page.screenshot({path:path.join(ARTIFACT_DIR,`chromium-320-borodino-${theme}-document.png`), animations: 'disabled'});
     }
   });
 }

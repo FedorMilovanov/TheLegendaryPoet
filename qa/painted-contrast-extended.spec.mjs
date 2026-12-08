@@ -100,8 +100,8 @@ test.describe('canonical owner extension: real painted pixels', () => {
             expect(bibliographyTitles.filter((title) => !measuredTitles.has(title)),
               'expanded bibliography links without painted-pixel coverage').toEqual([]);
           }
-          if (route.path === '/essays/fet-perepletis-novyi-god') {
-            console.log('[fet-painted-census] ' + JSON.stringify({ theme, viewport: viewport.label, measured: measured.length, offenders: offenders.length, gradientOffenders: gradientOffenders.length }));
+          if (route.path === '/essays/fet-perepletis-novyi-god' || route.path === '/essays/borodino-lermontov-istoriya-sozdaniya') {
+            console.log('[essay-painted-census] ' + route.path + ' ' + JSON.stringify({ theme, viewport: viewport.label, measured: measured.length, offenders: offenders.length, gradientOffenders: gradientOffenders.length }));
           }
           expect(measured.length,
             `${route.path}: ${occluded.length} nodes under fixed chrome; route did not render enough ink`)

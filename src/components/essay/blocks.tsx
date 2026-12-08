@@ -189,7 +189,7 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
           decoding="async"
           sizes={sizes}
           data-image-state={imageState}
-          className={`h-full w-full ${block.kind === 'document' ? 'object-contain' : 'object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out ${imageReady ? 'opacity-100' : 'opacity-0'}`}
+          className={`h-full w-full ${block.kind === 'document' ? 'object-contain' : 'object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none ${imageReady ? 'opacity-100' : 'opacity-0'}`}
           style={{ objectPosition: block.objectPosition || '50% 50%' }}
         />
         {block.kind !== 'document' && <>
