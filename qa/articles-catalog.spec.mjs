@@ -478,7 +478,9 @@ for (const theme of ['dark', 'light']) {
       await expect(img).toHaveCSS('filter', 'none');
       await expect(img.locator('xpath=ancestor::button[1]')).toHaveAttribute('data-essay-image-presentation', 'faithful');
       const caption = img.locator('xpath=ancestor::figure[1]').locator('figcaption');
-      expect(await caption.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
+      expect(await caption.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(13);
+      const sourceLink = caption.getByRole('link', {name:'Источник'});
+      await expect(sourceLink).toHaveCSS('min-height', '44px');
       const captionLayout = await caption.evaluate(el => {
         const text = el.firstElementChild.getBoundingClientRect();
         const link = el.querySelector('a').getBoundingClientRect();
@@ -487,6 +489,11 @@ for (const theme of ['dark', 'light']) {
       expect(captionLayout.width).toBeGreaterThanOrEqual(0.9);
       expect(captionLayout.linkBelow).toBe(true);
       await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-figure-${i + 1}.png`), animations: 'disabled'});
+    }
+    if (await page.evaluate(() => innerWidth < 768 && matchMedia('(hover: none)').matches)) {
+      // The control must not depend on mouse hover on a touch device.
+      const indicator = figures.first().locator('xpath=ancestor::button[1]').locator('span.pointer-events-none').last();
+      await expect(indicator).toHaveCSS('opacity', '1');
     }
     const documentImage = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
     if (theme === 'light') {
@@ -569,10 +576,18 @@ test('shared essay renderer: narrow-width corpus geometry', async ({ page }, tes
       await expect(page.locator('.essay-body')).toBeVisible();
       await expect(page.locator('.site-header')).toHaveCSS('backdrop-filter', 'none');
       await expect(page.locator('.dock-rail')).toHaveCSS('backdrop-filter', 'none');
+      await expect(page.getByRole('navigation', { name: 'Хлебные крошки' })).toBeHidden();
+      await expect(page.getByRole('link', { name: 'Все статьи', exact: true })).toBeVisible();
+      const cover = page.locator('.essay-cover-frame');
+      // Record the settled image or a genuine fallback, never a loading frame.
+      await expect(cover).toHaveAttribute('data-cover-state', /^(loaded|fallback|failed)$/);
       const poemFrame = page.locator('.essay-body [data-essay-block="poem"]').first();
       if (await poemFrame.count()) await expect(poemFrame).toHaveCSS('padding-left', '20px');
       // Record another real rendering for every article, not only the pilot.
       await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-320-corpus-${href.split('/').pop()}.png`), animations: 'disabled'});
+      await page.getByRole('heading', { level: 1 }).evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
+      await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+      await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-320-corpus-${href.split('/').pop()}-title.png`), animations: 'disabled'});
       const geometry = await page.evaluate(() => {
         const viewport = document.documentElement.clientWidth;
         const overflow = Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - viewport;
