@@ -59,7 +59,6 @@ interface ShareLineProps {
 export default function ShareLine({ scopeRef }: ShareLineProps) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [feedback, setFeedback] = useState<'copied' | 'failed' | null>(null);
-  const chipRef = useRef<HTMLButtonElement>(null);
   const visibleRange = useRef<Range | null>(null);
   const copiedRange = useRef<Range | null>(null);
   const copiedTimer = useRef<number | undefined>(undefined);
@@ -140,7 +139,6 @@ export default function ShareLine({ scopeRef }: ShareLineProps) {
 
   return (
     <button
-      ref={chipRef}
       type="button"
       className="share-line-chip"
       style={{ top: pos.top, left: pos.left, '--share-x': `${pos.left}px`, '--share-y': `${pos.top}px` } as CSSProperties}

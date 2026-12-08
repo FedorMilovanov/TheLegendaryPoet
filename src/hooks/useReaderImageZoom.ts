@@ -33,7 +33,7 @@ export function useReaderImageZoom(imageKey: string, enabled = true, centerOnZoo
   };
   const endPan = (event: PointerEvent<HTMLDivElement>) => {
     onPointerMove(event);
-    if (pan.current?.id === event.pointerId) pan.current = null;
+    cancelPan(event);
   };
   const cancelPan = (event: PointerEvent<HTMLDivElement>) => {
     if (pan.current?.id === event.pointerId) pan.current = null;

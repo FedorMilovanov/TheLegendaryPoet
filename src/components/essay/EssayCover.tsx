@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { vtShared } from '../../lib/viewTransition';
 import ResilientImage, { type ImageLoadState } from '../media/ResilientImage';
 import { DEFAULT_ACCENT, coverBackground } from './theme';
@@ -59,7 +59,6 @@ export default function EssayCover({
   children,
 }: EssayCoverProps) {
   const [imageState, setImageState] = useState<ImageLoadState>('loading');
-  const onStateChange = useCallback((next: ImageLoadState) => setImageState(next), []);
   const imageFailed = imageState === 'failed';
 
   return (
@@ -74,7 +73,7 @@ export default function EssayCover({
         loading={loading}
         priority={priority}
         sizes={sizes}
-        onStateChange={onStateChange}
+        onStateChange={setImageState}
         className={`h-full w-full object-cover transition-opacity duration-500 ${imageFailed ? 'opacity-0' : 'opacity-100'} ${imgClassName}`}
       />
 

@@ -23,7 +23,7 @@ export function revealInScrollport(target: HTMLElement, port: HTMLElement) {
 
 function prepareProgrammaticTarget(target: HTMLElement) {
   if (target.matches(NATURAL_FOCUS_SELECTOR) || target.hasAttribute('tabindex')) {
-    return () => undefined;
+    return;
   }
 
   target.setAttribute('tabindex', '-1');
@@ -34,7 +34,6 @@ function prepareProgrammaticTarget(target: HTMLElement) {
     }
   };
   target.addEventListener('blur', restore, { once: true });
-  return restore;
 }
 
 export function focusProgrammatically(target: HTMLElement | null, preventScroll = true) {

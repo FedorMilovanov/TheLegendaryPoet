@@ -134,7 +134,6 @@ export default function InteractivePoemText({ text }: { text: string }) {
                       className="relative inline-block max-w-full break-words"
                       animate={isFocused ? focused : isSiblingBlurred ? blurred : isHovered ? hovered : isNeighbor ? { ...neighbor, x: neighborDirection * 7 } : isReturning ? returning : hasBeenRead ? read : resting
                       }
-                      whileHover={!focusActive ? { scale: 1.14, y: -3, color: '#d4af37', textShadow: '0 0 12px rgba(212,175,55,0.5), 0 0 24px rgba(212,175,55,0.15)' } : undefined}
                       transition={{ type: 'spring', stiffness: 350, damping: 14 }}
                       style={{ zIndex: isFocused ? 20 : 1, willChange: 'transform, filter' }}
                     >
