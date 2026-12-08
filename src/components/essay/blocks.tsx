@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -20,6 +20,7 @@ import { asset } from '../../utils/asset';
 import { useNativeImageState } from '../../hooks/useNativeImageState';
 import { useDialogExitLifetime, useDialogSurface } from '../../hooks/useDialogSurface';
 import TiltCard from '../TiltCard';
+import { useReaderImageZoom } from '../../hooks/useReaderImageZoom';
 
 /**
  * The essay rendering "engine": one styled component per block type, dispatched
@@ -113,7 +114,6 @@ function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit'
 
 function ImageBlock({ block }: { block: Block<'image'> }) {
   const [open, setOpen] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const captionId = useId();
@@ -150,7 +150,6 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
     : `(max-width: 1024px) min(92vw, ${sourceWidth}px), ${sourceWidth}px`;
 
   const closeLightbox = useCallback(() => {
-    setZoomed(false);
     setOpen(false);
   }, []);
 
@@ -168,7 +167,7 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
     <motion.button
       type="button"
       onClick={() => setOpen(true)}
-      whileHover={reduceMotion ? undefined : { y: -3, scale: 1.006 }}
+      whileHover={reduceMotion || faithful ? undefined : { y: -3, scale: 1.006 }}
       whileTap={reduceMotion ? undefined : { scale: 0.992 }}
       transition={{ type: 'spring', stiffness: 320, damping: 25, mass: 0.7 }}
       style={capped ? { maxWidth: `${sourceWidth}px` } : undefined}
@@ -220,7 +219,7 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
   return (
     <>
       <motion.figure layout className="my-12">
-        {block.tilt === false ? image : <TiltCard intensity={4}>{image}</TiltCard>}
+        {faithful || block.tilt === false ? image : <TiltCard intensity={4}>{image}</TiltCard>}
         <ImageMeta block={block} />
       </motion.figure>
 
@@ -243,7 +242,7 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
               exit={{ opacity: 0 }}
               transition={{ duration: reduceMotion ? 0.12 : 0.28 }}
               style={reduceMotion ? undefined : { backdropFilter: 'blur(12px)' }}
-              className="theme-dark-island theme-dark-island-text fixed inset-0 z-[110] flex items-center justify-center bg-black/90 p-3 outline-none sm:p-5"
+              className="theme-dark-island theme-dark-island-text fixed inset-0 z-[110] flex items-center justify-center bg-black/90 p-3 pt-16 outline-none sm:p-5 sm:pt-20"
               onPointerDown={(event) => {
                 if (event.currentTarget === event.target) {
                   // Do not let the backdrop's compatibility mouse event steal
@@ -260,52 +259,9 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
                 animate={{ scale: 1 }}
                 exit={reduceMotion ? undefined : { scale: 0.985 }}
                 transition={{ duration: reduceMotion ? 0.12 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="relative flex max-h-[94vh] max-w-[96vw] flex-col items-center"
+                className="relative flex h-full w-full min-h-0 max-w-[94vw] flex-col items-center"
               >
-                <div className="relative flex max-h-[86vh] max-w-[94vw] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/60 shadow-[0_35px_120px_rgba(0,0,0,0.75)]">
-                  <motion.img
-                    src={imageSrc}
-                    alt={block.alt}
-                    decoding="async"
-                    drag={zoomed}
-                    dragMomentum={false}
-                    dragElastic={0.08}
-                    animate={{ scale: zoomed ? 1.65 : 1 }}
-                    transition={{ type: 'spring', stiffness: 260, damping: 30 }}
-                    onDoubleClick={() => setZoomed((value) => !value)}
-                    className={`max-h-[84vh] max-w-[94vw] select-none object-contain ${zoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
-                  />
-                  <span className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/[0.035]" />
-                </div>
-
-                <div className="mt-3 flex w-full max-w-4xl flex-wrap items-center justify-between gap-3 px-1">
-                  <p id={captionId} className="theme-dark-island-muted min-w-0 flex-1 text-xs leading-relaxed">
-                    {block.caption}
-                    {block.credit ? <span className="theme-dark-island-subtle"> · {block.credit}</span> : null}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    {block.sourceUrl && (
-                      <a
-                        href={block.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="theme-dark-island-accent inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-3 text-[9px] font-bold uppercase tracking-[0.14em] transition hover:border-luxury-gold/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-island-accent)]"
-                      >
-                        Источник <ExternalLink size={11} />
-                      </a>
-                  )}
-                  <motion.button
-                    type="button"
-                    onClick={() => setZoomed((value) => !value)}
-                    whileTap={reduceMotion ? undefined : { scale: 0.92 }}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/45 text-white/60 transition hover:border-luxury-gold/30 hover:text-luxury-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70"
-                    aria-label={zoomed ? 'Уменьшить изображение' : 'Увеличить изображение'}
-                    aria-pressed={zoomed}
-                  >
-                    {zoomed ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
-                  </motion.button>
-                </div>
-              </div>
+                <EssayLightboxFigure block={block} imageSrc={imageSrc} captionId={captionId} />
             </motion.div>
 
             <motion.button
@@ -324,6 +280,46 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
       </AnimatePresence>,
       document.body,
       )}
+    </>
+  );
+}
+
+function EssayLightboxFigure({ block, imageSrc, captionId }: { block: Block<'image'>; imageSrc: string; captionId: string }) {
+  // The viewer's image has an independent native load/failure lifecycle.
+  const { ref, state, ready } = useNativeImageState(imageSrc);
+  const { stageRef, zoomed, setZoomed, panHandlers } = useReaderImageZoom(imageSrc, ready);
+  const dimensions = ready ? ref.current : null;
+  const toggle = () => { if (ready) setZoomed(value => !value); };
+  return (
+    <>
+      <div ref={stageRef} {...panHandlers} role="region" aria-label="Область изображения"
+        tabIndex={zoomed ? 0 : -1} data-zoom={zoomed}
+        className="reader-image-stage essay-lightbox-stage w-full flex-1"
+        style={{ '--reader-image-ratio': dimensions ? dimensions.naturalWidth / dimensions.naturalHeight : 1,
+          '--reader-image-native': (dimensions?.naturalWidth ?? 1) + 'px', '--reader-zoom-factor': 1.65 } as CSSProperties}>
+        <img ref={ref} src={imageSrc} alt={block.alt} decoding="async" draggable={false}
+          data-image-state={state} onDoubleClick={toggle} className="cursor-zoom-in" />
+        {!ready && <p role="status" className="theme-dark-island-muted m-auto px-6 text-center text-sm">
+          {state === 'error' ? 'Изображение временно недоступно' : 'Загрузка изображения…'}
+        </p>}
+      </div>
+      <div className="mt-3 flex w-full max-w-4xl shrink-0 flex-wrap items-center justify-between gap-3 px-1">
+        <p id={captionId} className="theme-dark-island-muted min-w-0 flex-1 max-h-[28dvh] overflow-auto text-sm leading-relaxed">
+          {block.caption}
+          {block.credit ? <span className="theme-dark-island-subtle"> · {block.credit}</span> : null}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {block.sourceUrl && <a href={block.sourceUrl} target="_blank" rel="noopener noreferrer"
+            className="theme-dark-island-accent inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-3 text-xs font-bold uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-island-accent)]">
+            Источник <ExternalLink size={11} aria-hidden="true" />
+          </a>}
+          <button type="button" onClick={toggle} disabled={!ready}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/45 text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold disabled:opacity-40"
+            aria-label={zoomed ? 'Уменьшить изображение' : 'Увеличить изображение'} aria-pressed={zoomed}>
+            {zoomed ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
+          </button>
+        </div>
+      </div>
     </>
   );
 }

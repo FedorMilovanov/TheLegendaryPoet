@@ -1,6 +1,7 @@
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogSurface } from '../../hooks/useDialogSurface';
+import { useReaderImageZoom } from '../../hooks/useReaderImageZoom';
 import { ArrowLeft, ArrowRight, Expand, ExternalLink, Minus, Plus, X } from 'lucide-react';
 import type { PoemFacsimile as FacsimileData } from '../../data/poemFacsimiles';
 
@@ -8,12 +9,11 @@ export default function PoemFacsimile({ document }: { document: FacsimileData })
   const dialogRef = useRef<HTMLDivElement>(null);
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const [pageIndex, setPageIndex] = useState(0);
-  const [zoomed, setZoomed] = useState(false);
   const page = document.pages[pageIndex];
+  const { stageRef, zoomed, setZoomed, panHandlers } = useReaderImageZoom(page.src, open, false);
   const firstPage = document.pages[0];
   const publicationLabel = document.imprintYear === undefined
     ? `Первопечатный лист · ${document.publicationYear}`
@@ -91,7 +91,7 @@ export default function PoemFacsimile({ document }: { document: FacsimileData })
       </div>
 
       {open && typeof window !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/90"
+        <div className="theme-dark-island fixed inset-0 z-[110] flex items-center justify-center bg-black/90"
           onPointerDown={(event) => {
             if (event.currentTarget === event.target) {
               event.preventDefault();
@@ -121,21 +121,12 @@ export default function PoemFacsimile({ document }: { document: FacsimileData })
             </div>
             <button ref={closeRef} type="button" onClick={closeViewer} aria-label="Закрыть оригинал" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"><X size={21} /></button>
           </header>
-          <div ref={stageRef} data-facsimile-stage role="region" aria-label="Область оригинала" tabIndex={zoomed ? 0 : -1} className="min-h-0 flex-1 overflow-auto overscroll-contain bg-[#0b0d10] focus-visible:outline focus-visible:outline-2 focus-visible:outline-luxury-gold">
-            <div className={zoomed
-                ? 'flex min-h-full w-max min-w-full items-center justify-center p-3 sm:p-5'
-                : 'flex min-h-full w-full min-w-0 items-center justify-center p-3 sm:p-5'}>
-              <img
-                key={page.src}
-                src={page.src}
-                alt={page.alt}
-                width={page.width}
-                height={page.height}
-                decoding="async"
-                className="block h-auto shrink-0 shadow-[0_12px_35px_rgba(0,0,0,.38)]"
-                style={{ width: zoomed ? page.width * 1.6 : `min(100%, ${page.width}px)`, maxWidth: zoomed ? 'none' : '100%' }}
-              />
-            </div>
+          <div ref={stageRef} {...panHandlers} data-facsimile-stage data-fit="width" data-zoom={zoomed}
+            role="region" aria-label="Область оригинала" tabIndex={zoomed ? 0 : -1}
+            className="reader-image-stage flex-1 bg-[#0b0d10] p-3 sm:p-5"
+            style={{ '--reader-image-ratio': page.width / page.height, '--reader-image-native': page.width + 'px' } as CSSProperties}>
+            <img key={page.src} src={page.src} alt={page.alt} width={page.width} height={page.height}
+              decoding="async" draggable={false} className="shadow-[0_12px_35px_rgba(0,0,0,.38)]" />
           </div>
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-1">

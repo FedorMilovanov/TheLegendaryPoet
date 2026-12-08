@@ -107,6 +107,25 @@ for (const mobile of [false, true]) {
           })).toBeGreaterThanOrEqual(0.99);
           await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
           await page.screenshot({ path: testInfo.outputPath(`${portrait.file}-${theme}.png`) });
+          const stage = dialog.getByRole('region', { name: 'Область изображения' });
+          const raster = stage.locator('img');
+          const fit = await raster.evaluate(img => ({ width: img.clientWidth, height: img.clientHeight }));
+          expect(fit.width).toBeGreaterThan(0);
+          expect(fit.height).toBeGreaterThan(0);
+          await dialog.getByRole('button', { name: 'Увеличить изображение', exact: true }).click();
+          await expect(stage).toHaveAttribute('data-zoom', 'true');
+          await expect.poll(() => raster.evaluate((img, width) => img.clientWidth / width, fit.width)).toBeGreaterThanOrEqual(1.63);
+          expect(await raster.evaluate((img, width) => img.clientWidth / width, fit.width)).toBeLessThanOrEqual(1.67);
+          if (mobile) {
+            await expect.poll(() => stage.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+            await stage.focus();
+            await stage.press('ArrowLeft');
+            await expect.poll(() => stage.evaluate(el => el.scrollLeft)).toBeLessThan(await stage.evaluate(el => (el.scrollWidth - el.clientWidth) / 2));
+          }
+          await page.screenshot({ path: testInfo.outputPath(`${portrait.file}-${theme}-zoom.png`) });
+          await dialog.getByRole('button', { name: 'Уменьшить изображение', exact: true }).click();
+          await expect(stage).toHaveAttribute('data-zoom', 'false');
+          await expect.poll(() => raster.evaluate(img => img.clientWidth)).toBe(fit.width);
           await page.keyboard.press('Escape');
           await expect(dialog).toBeHidden();
           await expect(opener).toBeFocused();

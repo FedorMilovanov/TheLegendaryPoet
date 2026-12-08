@@ -683,6 +683,40 @@ html.theme-light .essay-cover-frame {
   box-shadow: 0 18px 44px rgba(77, 59, 38, 0.16);
 }
 
+/* A single native viewport geometry for photographs and facsimiles.
+   The width-fit policy deliberately permits vertical reading of a printed
+   page; the contain policy fits both axes before magnification. */
+.reader-image-stage {
+  container-type: size;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  --reader-fit-width: min(100cqw, calc(100cqh * var(--reader-image-ratio)), var(--reader-image-native));
+  --reader-zoom-width: calc(var(--reader-zoom-factor, 2) * var(--reader-fit-width));
+}
+.reader-image-stage[data-fit="width"] {
+  --reader-fit-width: min(100cqw, var(--reader-image-native));
+  --reader-zoom-width: calc(var(--reader-zoom-factor, 1.6) * var(--reader-image-native));
+}
+.reader-image-stage > img {
+  display: block;
+  flex: none;
+  margin: auto;
+  width: var(--reader-fit-width);
+  height: auto;
+  aspect-ratio: var(--reader-image-ratio);
+  object-fit: contain;
+  max-width: none;
+  max-height: none;
+  user-select: none;
+}
+.reader-image-stage[data-zoom="true"] > img { width: var(--reader-zoom-width); cursor: grab; }
+.reader-image-stage[data-zoom="true"] > img:active { cursor: grabbing; }
+.reader-image-stage:focus-visible { outline: 2px solid #e8d6a7; outline-offset: -2px; }
+.essay-lightbox-stage > img:not([data-image-state="ready"]) { display: none; }
+
 /* One provenance node: below the artwork on narrow screens, on the artwork
    at the established desktop breakpoint. No duplicate links or labels. */
 .essay-cover-credits {
