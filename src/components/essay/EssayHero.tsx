@@ -37,7 +37,7 @@ export default function EssayHero({ essay }: { essay: Essay }) {
               sharedName={`essay-cover-${essay.id}`}
             />
             {essay.coverKind && (
-              <div data-cover-credits className="theme-dark-island relative mt-3 flex flex-wrap items-end justify-between gap-2 sm:absolute sm:bottom-4 sm:left-4 sm:right-4 sm:mt-0">
+              <div data-cover-credits className="theme-dark-island absolute bottom-4 left-4 right-4 hidden flex-wrap items-end justify-between gap-2 sm:flex">
                 <span className="rounded-full border border-white/15 bg-black/90 px-3 py-1 text-[9px] font-bold uppercase tracking-[0.16em] theme-dark-island-text backdrop-blur-md">
                   {imageKindLabels[essay.coverKind]}
                 </span>
@@ -61,13 +61,27 @@ export default function EssayHero({ essay }: { essay: Essay }) {
             )}
           </div>
         </TiltCard>
+        {essay.coverKind && (
+          <div className="mt-2 px-1 text-xs leading-relaxed theme-functional-muted sm:hidden">
+            <span className="font-semibold">{imageKindLabels[essay.coverKind]}.</span>
+            {essay.coverCredit && (
+              essay.coverSourceUrl ? (
+                <a href={essay.coverSourceUrl} target="_blank" rel="noopener noreferrer" className="ml-1 theme-control-action underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]">
+                  {essay.coverCredit} <ExternalLink size={10} className="inline" aria-hidden="true" />
+                </a>
+              ) : (
+                <span> {essay.coverCredit}</span>
+              )
+            )}
+          </div>
+        )}
       </motion.div>
 
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.9, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-        className="mx-auto mt-6 sm:mt-10 max-w-3xl text-center"
+        className="mx-auto mt-4 sm:mt-10 max-w-3xl text-center"
       >
         {essay.kicker && (
           <p className="mb-3 text-xs font-semibold tracking-wide theme-functional-muted sm:hidden">{essay.kicker}</p>
