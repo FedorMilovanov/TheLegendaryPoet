@@ -253,8 +253,8 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
               }}
             >
               <motion.div
-                // Transform-only zoom avoids a cross-portal shared-layout
-                // spring keeping the exit animation alive indefinitely in WebKit.
+                // This transform belongs only to modal entrance/exit; image
+                // magnification and panning use the native scrollport below.
                 initial={reduceMotion ? false : { scale: 0.985 }}
                 animate={{ scale: 1 }}
                 exit={reduceMotion ? undefined : { scale: 0.985 }}
@@ -304,7 +304,7 @@ function EssayLightboxFigure({ block, imageSrc, captionId }: { block: Block<'ima
         </p>}
       </div>
       <div className="mt-3 flex w-full max-w-4xl shrink-0 flex-wrap items-center justify-between gap-3 px-1">
-        <p id={captionId} className="theme-dark-island-muted min-w-0 flex-1 max-h-[28dvh] overflow-auto text-sm leading-relaxed">
+        <p id={captionId} tabIndex={0} className="theme-dark-island-muted min-w-0 flex-1 max-h-[28dvh] overflow-auto text-sm leading-relaxed focus-visible:outline focus-visible:outline-2 focus-visible:outline-luxury-gold">
           {block.caption}
           {block.credit ? <span className="theme-dark-island-subtle"> · {block.credit}</span> : null}
         </p>
