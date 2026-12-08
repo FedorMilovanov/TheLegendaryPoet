@@ -22,7 +22,7 @@ const approvedCovers: Record<string, ApprovedCover> = {
     bytes: 91_482,
     sha256: 'be7c9b67eee7cbd6e79a3396d392695a5030a04e9ec69f049f30bccf0f4108e7',
     alt: 'Лермонтов пишет «Бородино» у окна, за которым раскрывается воображаемая панорама Бородинского сражения — художественная реконструкция',
-    credit: 'THE LEGENDARY POET · утверждённая владельцем ИИ-реконструкция; воображаемая сцена, не историческое свидетельство',
+    credit: 'THE LEGENDARY POET · ИИ-реконструкция; воображаемая сцена, не историческое свидетельство',
   },
   'simonov-syn-artillerista-realnaya-istoriya': {
     cover: '/images/essays/simonov/simonov-son-artillerista-hero.webp',
