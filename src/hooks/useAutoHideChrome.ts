@@ -26,6 +26,7 @@ export function useAutoHideChrome() {
     const root = document.documentElement;
     let lastY = window.scrollY;
     let hidden = false;
+    let preserveChromeForAnchor = false;
     let ticking = false;
     let pendingFrame: number | null = null;
     const chromeIsolation = createIsolationScope();
@@ -56,6 +57,14 @@ export function useAutoHideChrome() {
     };
 
     const revealOnNavigation = () => apply(false);
+    // Hash jumps are deliberate programmatic navigation, not reading gestures.
+    // Keep chrome visible until the next real input, then resume normal auto-hide.
+    const preserveChromeForAnchorNavigation = () => {
+      preserveChromeForAnchor = true;
+      lastY = window.scrollY;
+      apply(false);
+    };
+    const releaseAnchorChrome = () => { preserveChromeForAnchor = false; };
     const resumeAtRestoredPosition = () => { lastY = window.scrollY; };
 
     const onScroll = () => {
@@ -67,6 +76,10 @@ export function useAutoHideChrome() {
         // A fixed-body modal can temporarily report scrollY=0. It is not a reader gesture.
         if (root.classList.contains('overlay-open')) return;
         const y = window.scrollY;
+        if (preserveChromeForAnchor) {
+          lastY = y;
+          return;
+        }
         const diff = y - lastY;
         // Returning to the top is an invariant, not a thresholded scroll gesture:
         // WebKit may coalesce small final scroll events below DELTA.
@@ -83,6 +96,9 @@ export function useAutoHideChrome() {
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('tlp-reveal-chrome', revealOnNavigation);
+    window.addEventListener('tlp-anchor-navigation', preserveChromeForAnchorNavigation);
+    const releaseEvents = ['wheel', 'pointerdown', 'keydown'];
+    releaseEvents.forEach(type => window.addEventListener(type, releaseAnchorChrome, { passive: true }));
     window.addEventListener('tlp-scroll-resumed', resumeAtRestoredPosition);
     return () => {
       // A frame queued before route unmount must not restore stale chrome state.
@@ -91,6 +107,8 @@ export function useAutoHideChrome() {
       ticking = false;
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('tlp-reveal-chrome', revealOnNavigation);
+      window.removeEventListener('tlp-anchor-navigation', preserveChromeForAnchorNavigation);
+      releaseEvents.forEach(type => window.removeEventListener(type, releaseAnchorChrome));
       window.removeEventListener('tlp-scroll-resumed', resumeAtRestoredPosition);
       root.classList.remove('chrome-hidden');
       syncChromeAccessibility(false);

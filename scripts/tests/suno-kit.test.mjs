@@ -75,6 +75,14 @@ for (const file of ['WORKBENCH.md', 'EXPERIENCE.md', 'NEW_YEAR_SERIES.md', 'ADVA
   }));
 }
 
+for (const relative of ['suno/songs/README.md', 'suno/songs/borodino/README.md']) {
+  test(`missing song dossier fails: ${relative}`, () => fixture(directory => {
+    fs.unlinkSync(path.join(directory, relative));
+    assert.throws(() => validateKit(directory), error =>
+      error.message.split('\n').includes(`missing ${relative}`));
+  }));
+}
+
 for (const relative of ['suno/NEW_UNREGISTERED.md', 'suno/clips/projects/NEW_UNREGISTERED.md']) {
   test(`unregistered document fails: ${relative}`, () => fixture(directory => {
     fs.writeFileSync(path.join(directory, relative), '# New document\n');

@@ -77,7 +77,29 @@ test.describe('canonical owner extension: real painted pixels', () => {
           expect(response?.status(), route.path).toBeLessThan(400);
           await expect(page.locator('h1').first()).toContainText(route.heading);
           await page.waitForTimeout(600);
+          // The expanded bibliography is a reader-accessible state. Chromium can
+          // return Range rectangles for content in a closed details even though
+          // it does not paint those links. Open the real disclosure before the
+          // sweep, then require its links to be present in the measured census.
+          let bibliographyTitles = [];
+          if (route.path === '/poets/alexander-blok') {
+            const disclosure = page.locator('section[aria-labelledby="poet-sources-heading"] details');
+            await expect(disclosure).toHaveJSProperty('open', false);
+            await disclosure.locator('summary').click();
+            await expect(disclosure).toHaveJSProperty('open', true);
+            const links = disclosure.locator('a[href]');
+            await expect(links.first()).toBeVisible();
+            bibliographyTitles = await links.evaluateAll((items) => items.map((link) =>
+              [...link.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE)
+                .map((node) => node.textContent.trim()).filter(Boolean).join(' ').slice(0, 70)));
+            expect(bibliographyTitles.length, 'expanded bibliography must contain additional sources').toBeGreaterThan(0);
+          }
           const { measured, offenders, gradientOffenders, occluded } = await paintedSweep(page);
+          if (bibliographyTitles.length) {
+            const measuredTitles = new Set(measured.filter((row) => row.tag === 'A').map((row) => row.text));
+            expect(bibliographyTitles.filter((title) => !measuredTitles.has(title)),
+              'expanded bibliography links without painted-pixel coverage').toEqual([]);
+          }
           if (route.path === '/essays/fet-perepletis-novyi-god') {
             console.log('[fet-painted-census] ' + JSON.stringify({ theme, viewport: viewport.label, measured: measured.length, offenders: offenders.length, gradientOffenders: gradientOffenders.length }));
           }

@@ -371,12 +371,15 @@ test('cutout reveals its documentary original and falls back without a second ga
   }
   await expect(original).toHaveAttribute('data-image-state', 'loaded');
   await page.unroute('**/figure.webp', holdOriginal);
-  const full = await sample(original);
-  expect(full[0][3]).toBe(255);
-  expect(full.slice(1)).toEqual(preview.slice(1));
+  // A load event is not a decoded, settled paint in WebKit. Keep the same
+  // pixel assertions, but sample only the fully revealed documentary image.
+  await original.evaluate(async node => { await node.decode(); });
   await expect(stage).toHaveAttribute('data-reveal', 'false');
   await expect(original).toHaveCSS('opacity', '1');
   expect(await stage.evaluate(node => getComputedStyle(node, '::before').content)).toBe('none');
+  const full = await sample(original);
+  expect(full[0][3]).toBe(255);
+  expect(full.slice(1)).toEqual(preview.slice(1));
   if (info.project.name === 'chromium-core') {
     await stage.screenshot({ path: 'qa-artifacts/museum-reveal-gallery-end.png', animations: 'disabled' });
   }

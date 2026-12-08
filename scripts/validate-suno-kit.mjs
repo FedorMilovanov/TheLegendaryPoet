@@ -24,7 +24,7 @@ export const coverReferenceAssets = [
 export const documents = ['suno/README.md', 'suno/AGENT.md', 'suno/CASES.md',
   'suno/PRONUNCIATION_AND_REPAIR.md', 'suno/RESEARCH_2026-10-25.md',
   'suno/RESEARCH_2026-12-05.md', 'suno/ADVANCED_WORKFLOW.md',
-  'suno/WORKBENCH.md', 'suno/EXPERIENCE.md', 'suno/NEW_YEAR_SERIES.md', ...clipDocuments, ...coverDocuments];
+  'suno/WORKBENCH.md', 'suno/EXPERIENCE.md', 'suno/NEW_YEAR_SERIES.md', 'suno/songs/README.md', 'suno/songs/borodino/README.md', ...clipDocuments, ...coverDocuments];
 export const referenceAssets = [
   ...coverReferenceAssets,
   ...[
