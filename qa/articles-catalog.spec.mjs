@@ -541,3 +541,41 @@ for (const theme of ['dark', 'light']) {
     }
   });
 }
+
+
+// A shared Essay renderer change must survive the entire published corpus, not
+// only the editorial pilot. Keep this bounded to one narrow Chromium context;
+// the existing focused browser matrix still covers both themes and engines.
+test('shared essay renderer: narrow-width corpus geometry', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-core', 'bounded corpus sweep in Chromium');
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const href of EXPECTED_PUBLISHED_ESSAY_HREFS) {
+    await test.step(href, async () => {
+      await page.goto(`${BASE_URL}${href}`, { waitUntil: 'domcontentloaded' });
+      await waitForSettledRoute(page);
+      await expect(page.locator('.essay-body')).toBeVisible();
+      const geometry = await page.evaluate(() => {
+        const viewport = document.documentElement.clientWidth;
+        const overflow = Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - viewport;
+        const captions = [...document.querySelectorAll('.essay-body figure')]
+          .filter(figure => figure.querySelector('img'))
+          .flatMap(figure => {
+            const caption = figure.querySelector('figcaption');
+            const text = caption?.firstElementChild;
+            if (!caption || !text) return [];
+            const link = caption.querySelector('a');
+            const rect = text.getBoundingClientRect();
+            return [{ widthRatio: rect.width / Math.max(1, caption.clientWidth), linkBelow: !link || link.getBoundingClientRect().top >= rect.bottom - 1 }];
+          });
+        return { overflow, captions };
+      });
+      expect.soft(geometry.overflow, `${href}: horizontal overflow`).toBeLessThanOrEqual(2);
+      for (const [index, caption] of geometry.captions.entries()) {
+        expect.soft(caption.widthRatio, `${href}: figure ${index + 1} caption width`).toBeGreaterThanOrEqual(0.9);
+        expect.soft(caption.linkBelow, `${href}: figure ${index + 1} source placement`).toBe(true);
+      }
+    });
+  }
+});
