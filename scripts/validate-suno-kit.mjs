@@ -12,7 +12,7 @@ export const clipDocuments = [
   'suno/clips/STORAGE.md', 'suno/clips/VISUALS.md',
   'suno/clips/references/legendary-poet/README.md',
   'suno/clips/references/yesenin-epic/README.md',
-  'suno/clips/projects/yesenin-chto-eto-takoe.md',
+  'suno/clips/projects/yesenin-chto-eto-takoe.md', 'suno/clips/projects/borodino.md',
 ];
 export const coverDocuments = [
   'suno/covers/AGENT.md', 'suno/covers/RESEARCH.md', 'suno/covers/projects/fet-new-year.md',
@@ -23,6 +23,7 @@ export const coverReferenceAssets = [
 ];
 export const documents = ['suno/README.md', 'suno/AGENT.md', 'suno/CASES.md',
   'suno/PRONUNCIATION_AND_REPAIR.md', 'suno/RESEARCH_2026-10-25.md',
+  'suno/RESEARCH_2026-12-05.md', 'suno/ADVANCED_WORKFLOW.md',
   'suno/WORKBENCH.md', 'suno/EXPERIENCE.md', 'suno/NEW_YEAR_SERIES.md', 'suno/songs/README.md', 'suno/songs/borodino/README.md', ...clipDocuments, ...coverDocuments];
 export const referenceAssets = [
   ...coverReferenceAssets,
@@ -110,7 +111,8 @@ export function validateKit(directory = root) {
   }
   const agents = fs.readFileSync(path.join(directory, 'AGENTS.md'), 'utf8');
   for (const file of ['suno/AGENT.md', 'suno/CASES.md', 'suno/PRONUNCIATION_AND_REPAIR.md',
-    'suno/WORKBENCH.md', 'suno/NEW_YEAR_SERIES.md', 'suno/clips/AGENT.md', 'suno/clips/README.md', 'suno/covers/AGENT.md']) {
+    'suno/WORKBENCH.md', 'suno/ADVANCED_WORKFLOW.md', 'suno/RESEARCH_2026-12-05.md',
+    'suno/NEW_YEAR_SERIES.md', 'suno/clips/AGENT.md', 'suno/clips/README.md', 'suno/covers/AGENT.md']) {
     if (!agents.includes(file)) errors.push(`missing agent routing: ${file}`);
   }
   if (errors.length) throw new Error(errors.join('\n'));
