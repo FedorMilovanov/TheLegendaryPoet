@@ -1033,6 +1033,25 @@ html.theme-light .dock-rail {
   box-shadow: 0 24px 55px rgba(77, 59, 38, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.78);
 }
 
+/* On a small screen the fixed chrome overlaps live reading content. Keep
+   the existing shape, motion, and brand gradient, but isolate its labels
+   from the text beneath; the desktop glass treatment is unchanged. */
+@media (max-width: 767px) {
+  html .site-header.theme-chrome-surface {
+    background: var(--tlp-page-bg) !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .dock-rail {
+    background: linear-gradient(180deg, #111319 0%, #08090c 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  html.theme-light .dock-rail {
+    background: linear-gradient(180deg, #fffcf5, #faf4e8);
+  }
+}
+
 html.theme-light .page-wipe {
   background: linear-gradient(135deg, #f9f1e5 0%, #fffdf8 54%, #eadfcc 100%);
 }
