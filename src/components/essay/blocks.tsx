@@ -121,12 +121,18 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
   const layout = block.layout ?? 'wide';
   // Archival material is evidence, not cinematic cover art. Keep its original
   // tonal values and avoid applying decorative filters or lighting to it.
-  const faithful = !block.kind || block.kind === 'archive' || block.kind === 'document';
+  const documentImage = block.kind === 'document';
+  const faithful = !block.kind || block.kind === 'archive' || documentImage;
   const imageSrc = asset(block.src);
   const { ref: imageRef, state: imageState, ready: imageReady } = useNativeImageState(imageSrc);
-  const frameClass =
-    layout === 'portrait'
-      ? 'mx-auto max-w-xl aspect-[4/5]'
+  // A facsimile is not a cover crop. Its own intrinsic ratio defines the
+  // document surface; the layout ratio only reserves space before metadata
+  // is available. The browser replaces the fallback with the native ratio.
+  const layoutRatio = layout === 'portrait' ? '4 / 5' : layout === 'cinematic' ? '16 / 9' : '3 / 2';
+  const frameClass = documentImage
+    ? (layout === 'portrait' ? 'max-w-xl' : 'max-w-3xl')
+    : layout === 'portrait'
+      ? 'max-w-xl aspect-[4/5]'
       : layout === 'cinematic'
         ? 'aspect-[16/9]'
         : 'aspect-[3/2]';
@@ -166,13 +172,14 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
       whileTap={reduceMotion ? undefined : { scale: 0.992 }}
       transition={{ type: 'spring', stiffness: 320, damping: 25, mass: 0.7 }}
       style={capped ? { maxWidth: `${sourceWidth}px` } : undefined}
-      className={`theme-dark-island group relative mx-auto block w-full overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#080808] text-left tlp-media-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70 ${frameClass}`}
+      className={`theme-dark-island group relative mx-auto block w-full overflow-hidden border border-white/10 bg-[#080808] text-left tlp-media-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70 ${documentImage ? 'rounded-none' : 'rounded-[1.75rem]'} ${frameClass}`}
       aria-label={`Увеличить изображение: ${block.alt}${imageState === 'error' ? '. Изображение временно недоступно' : ''}`}
       aria-haspopup="dialog"
       data-essay-image-presentation={faithful ? 'faithful' : 'cinematic'}
+      data-essay-image-fit={documentImage ? 'intrinsic' : 'editorial'}
     >
       <motion.span
-        className="absolute inset-0"
+        className={documentImage ? 'relative block' : 'absolute inset-0'}
       >
         {!imageReady && (
           <span className="absolute inset-0 flex items-center justify-center overflow-hidden bg-[#0d0d0d]">
@@ -193,8 +200,11 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
           decoding="async"
           sizes={sizes}
           data-image-state={imageState}
-          className={`h-full w-full ${block.kind === 'document' ? 'object-contain' : faithful ? 'object-cover' : 'object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none ${imageReady ? 'opacity-100' : 'opacity-0'}`}
-          style={{ objectPosition: block.objectPosition || '50% 50%' }}
+          className={`w-full ${documentImage ? 'block h-auto object-contain' : faithful ? 'h-full object-cover' : 'h-full object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none ${imageReady ? 'opacity-100' : 'opacity-0'}`}
+          style={{
+            objectPosition: block.objectPosition || '50% 50%',
+            ...(documentImage ? { aspectRatio: `auto ${layoutRatio}` } : {}),
+          }}
         />
         {!faithful && <>
           <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/38 via-transparent to-white/[0.035]" />

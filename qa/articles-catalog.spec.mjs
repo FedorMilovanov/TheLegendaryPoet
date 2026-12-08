@@ -447,6 +447,31 @@ async function waitForPaintedImage(img) {
   }), { timeout: 15_000 }).toBe(true);
 }
 
+// Test the actual image and its frame, not just object-fit: contain. A
+// contained scan inside an unrelated fixed rectangle can still letterbox.
+async function expectIntrinsicDocument(img) {
+  await img.scrollIntoViewIfNeeded();
+  await expect.poll(() => img.evaluate(node => node.complete && node.naturalWidth > 0), { timeout: 20_000 }).toBe(true);
+  await img.evaluate(node => node.decode());
+  await expect(img).toHaveAttribute('data-image-state', 'ready');
+  const frame = img.locator('xpath=ancestor::button[1]');
+  await expect(frame).toHaveAttribute('data-essay-image-fit', 'intrinsic');
+  await expect(frame).toHaveCSS('border-radius', '0px');
+  await expect(img).toHaveCSS('object-fit', 'contain');
+  const measured = await img.evaluate(node => {
+    const frame = node.closest('button');
+    const naturalRatio = node.naturalWidth / node.naturalHeight;
+    return {
+      relativeRatioError: Math.abs(node.clientWidth / node.clientHeight / naturalRatio - 1),
+      widthGap: Math.abs(frame.clientWidth - node.clientWidth),
+      heightGap: Math.abs(frame.clientHeight - node.clientHeight),
+    };
+  });
+  expect(measured.relativeRatioError, 'document retains its intrinsic aspect ratio').toBeLessThan(0.01);
+  expect(measured.widthGap, 'no horizontal mount inside document frame').toBeLessThanOrEqual(1);
+  expect(measured.heightGap, 'no vertical mount inside document frame').toBeLessThanOrEqual(1);
+}
+
 // Real-route visual evidence for the owner-selected Borodino article.
 // Runs in the existing Chromium, Android and iPhone projects. No mocked art.
 for (const theme of ['dark', 'light']) {
@@ -499,7 +524,7 @@ for (const theme of ['dark', 'light']) {
     if (theme === 'light') {
       await expect(documentImage.locator('xpath=ancestor::button[1]')).toHaveCSS('background-color', 'rgb(244, 236, 219)');
     }
-    await expect(documentImage).toHaveCSS('object-fit', 'contain');
+    await expectIntrinsicDocument(documentImage);
     const docFigure = documentImage.locator('xpath=ancestor::figure[1]');
     await expect(docFigure.getByRole('link', {name:'Источник'})).toHaveAttribute('href', /File:Lermontov-Borodino-Sovremennik1837\.jpg$/);
     // Capture actual literary reading rhythms, not just isolated pictures.
@@ -553,7 +578,7 @@ for (const theme of ['dark', 'light']) {
       // transitional frame from the old desktop scroll position.
       await page.goto(`${BASE_URL}/essays/borodino-lermontov-istoriya-sozdaniya`, { waitUntil: 'domcontentloaded' });
       await waitForSettledRoute(page);
-      await documentImage.scrollIntoViewIfNeeded();
+      await expectIntrinsicDocument(documentImage);
       await waitForPaintedImage(documentImage);
       await page.screenshot({path:path.join(ARTIFACT_DIR,`chromium-320-borodino-${theme}-document.png`), animations: 'disabled'});
     }
@@ -588,6 +613,14 @@ test('shared essay renderer: narrow-width corpus geometry', async ({ page }, tes
       await page.getByRole('heading', { level: 1 }).evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
       await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
       await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-320-corpus-${href.split('/').pop()}-title.png`), animations: 'disabled'});
+      // Exercise every document in the published corpus, including the
+      // Mayakovsky registration card, instead of assuming Borodino is unique.
+      const documents = page.locator('.essay-body figure img.object-contain');
+      for (let index = 0; index < await documents.count(); index++) {
+        const documentImage = documents.nth(index);
+        await expectIntrinsicDocument(documentImage);
+        await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-320-corpus-${href.split('/').pop()}-document-${index + 1}.png`), animations: 'disabled'});
+      }
       const geometry = await page.evaluate(() => {
         const viewport = document.documentElement.clientWidth;
         const overflow = Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - viewport;

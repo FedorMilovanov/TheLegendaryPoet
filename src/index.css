@@ -649,9 +649,9 @@ html.theme-light .section-chip-btn {
   box-shadow: 0 5px 16px rgba(77, 59, 38, 0.15);
 }
 
-/* Shared editorial frames: keep the original document pixels, but use a
-   paper-toned mount for contained facsimiles in the light reading theme. */
-html.theme-light .essay-body [data-essay-image-presentation="faithful"]:has(img.object-contain) {
+/* The intrinsic document frame has no letterbox. The surrounding surface
+   and loading fallback retain the reading theme's paper-toned treatment. */
+html.theme-light .essay-body [data-essay-image-fit="intrinsic"] {
   background-color: var(--tlp-surface-elevated);
   border-color: var(--tlp-border-subtle);
 }
