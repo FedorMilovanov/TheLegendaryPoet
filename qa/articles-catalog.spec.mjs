@@ -475,12 +475,31 @@ for (const theme of ['dark', 'light']) {
       await expect.poll(() => img.evaluate(node => node.complete && node.naturalWidth > 0), {timeout: 20_000}).toBe(true);
       await expect(img).toBeVisible();
       await waitForPaintedImage(img);
+      await expect(img).toHaveCSS('filter', 'none');
+      await expect(img.locator('xpath=ancestor::button[1]')).toHaveAttribute('data-essay-image-presentation', 'faithful');
+      const caption = img.locator('xpath=ancestor::figure[1]').locator('figcaption');
+      expect(await caption.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
       await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-figure-${i + 1}.png`), animations: 'disabled'});
     }
     const documentImage = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
     await expect(documentImage).toHaveCSS('object-fit', 'contain');
     const docFigure = documentImage.locator('xpath=ancestor::figure[1]');
     await expect(docFigure.getByRole('link', {name:'Источник'})).toHaveAttribute('href', /File:Lermontov-Borodino-Sovremennik1837\.jpg$/);
+    // Capture actual literary reading rhythms, not just isolated pictures.
+    const poemFrames = page.locator('.essay-body [data-essay-block="poem"]');
+    await expect(poemFrames).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      const poem = poemFrames.nth(i);
+      await poem.scrollIntoViewIfNeeded();
+      await expect(poem).toBeInViewport();
+      await expect.poll(() => poem.evaluate(el => {
+        for (let node = el; node; node = node.parentElement) {
+          if (Number(getComputedStyle(node).opacity) < 0.99) return false;
+        }
+        return true;
+      })).toBe(true);
+      await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-verse-${i + 1}.png`), animations: 'disabled'});
+    }
     await expect(page.locator('#two-camps')).toBeAttached();
     const geometry = () => page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,

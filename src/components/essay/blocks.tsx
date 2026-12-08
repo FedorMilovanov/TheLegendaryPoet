@@ -89,7 +89,7 @@ function ParagraphBlock({ block, citations }: { block: Block<'paragraph'>; citat
 function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit' | 'sourceUrl' | 'kind'> }) {
   const kind = block.kind ?? 'archive';
   return (
-    <figcaption className="theme-functional-muted mt-3 flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-1 text-[11px] leading-relaxed">
+    <figcaption className="theme-functional-muted mt-3 flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-1 text-xs sm:text-[13px] leading-relaxed">
       <span className="min-w-0 flex-1">
         <span className="theme-functional-muted mr-2 inline-flex rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em]">
           {imageKindLabels[kind]}
@@ -119,6 +119,9 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
   const captionId = useId();
   const reduceMotion = useReducedMotion();
   const layout = block.layout ?? 'wide';
+  // Archival material is evidence, not cinematic cover art. Keep its original
+  // tonal values and avoid applying decorative filters or lighting to it.
+  const faithful = !block.kind || block.kind === 'archive' || block.kind === 'document';
   const imageSrc = asset(block.src);
   const { ref: imageRef, state: imageState, ready: imageReady } = useNativeImageState(imageSrc);
   const frameClass =
@@ -166,6 +169,7 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
       className={`theme-dark-island group relative block w-full overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#080808] text-left tlp-media-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70 ${frameClass}`}
       aria-label={`Увеличить изображение: ${block.alt}${imageState === 'error' ? '. Изображение временно недоступно' : ''}`}
       aria-haspopup="dialog"
+      data-essay-image-presentation={faithful ? 'faithful' : 'cinematic'}
     >
       <motion.span
         className="absolute inset-0"
@@ -189,10 +193,10 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
           decoding="async"
           sizes={sizes}
           data-image-state={imageState}
-          className={`h-full w-full ${block.kind === 'document' ? 'object-contain' : 'object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none ${imageReady ? 'opacity-100' : 'opacity-0'}`}
+          className={`h-full w-full ${block.kind === 'document' ? 'object-contain' : faithful ? 'object-cover' : 'object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none ${imageReady ? 'opacity-100' : 'opacity-0'}`}
           style={{ objectPosition: block.objectPosition || '50% 50%' }}
         />
-        {block.kind !== 'document' && <>
+        {!faithful && <>
           <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/38 via-transparent to-white/[0.035]" />
           <span className="pointer-events-none absolute -inset-12 opacity-0 blur-3xl transition-opacity duration-700 group-hover:opacity-100 [background:radial-gradient(circle_at_72%_18%,rgba(212,175,55,0.12),transparent_38%)]" />
         </>}
