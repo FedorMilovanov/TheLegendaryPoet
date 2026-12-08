@@ -189,6 +189,40 @@ expect(extra.inert && extra.getAttribute('aria-hidden') === 'true' && writes ===
 stable.release();
 expect(!background.inert && !extra.inert && background.getAttribute('aria-hidden') === null && extra.getAttribute('aria-hidden') === null, 'final release must restore all original branch states');
 
+// A command palette lives in the shell alongside the header/dock. Chrome and
+// the modal can isolate the same sibling. The first release must not expose
+// the branch, and the last release must restore its true author attributes.
+const { createIsolationScope } = await import('../src/utils/accessibilityIsolation');
+for (const chromeFirst of [true, false]) {
+  for (const releaseChromeFirst of [true, false]) {
+    const sibling = branch();
+    const modalRoot = branch();
+    Object.assign(fakeDocument.body, { children: [sibling, modalRoot] });
+    const chrome = createIsolationScope();
+    if (chromeFirst) chrome.sync([sibling as unknown as HTMLElement]);
+    const modal = overlay.acquireOverlayLock('chrome-overlap', modalRoot as unknown as HTMLElement);
+    if (!chromeFirst) chrome.sync([sibling as unknown as HTMLElement]);
+    if (releaseChromeFirst) chrome.clear(); else modal.release();
+    expect(sibling.inert && sibling.getAttribute('aria-hidden') === 'true',
+      'either surviving isolation owner must keep shared chrome inaccessible');
+    if (releaseChromeFirst) modal.release(); else chrome.clear();
+    expect(!sibling.inert && sibling.getAttribute('aria-hidden') === null,
+      'the last isolation owner must restore original chrome attributes');
+  }
+}
+const authored = branch();
+authored.inert = true;
+authored.setAttribute('aria-hidden', 'false');
+const authoredChrome = createIsolationScope();
+const authoredOverlay = createIsolationScope();
+authoredChrome.sync([authored as unknown as HTMLElement]);
+authoredOverlay.sync([authored as unknown as HTMLElement]);
+authoredChrome.clear();
+authoredOverlay.clear();
+expect(authored.inert && authored.getAttribute('aria-hidden') === 'false',
+  'shared isolation must preserve pre-existing author state');
+
+
 // The synchronous resume notification can open the next surface before
 // the previous unlock returns. The new lease, flag and pause must survive.
 const { isSmoothScrollPaused } = await import('../src/utils/smoothScroll');
@@ -346,6 +380,7 @@ const smoothSource = read('src/utils/smoothScroll.ts');
 const routeScrollSource = read('src/components/SmoothScroll.tsx');
 const focusSource = read('src/utils/focusRuntime.ts');
 const autoHideSource = read('src/hooks/useAutoHideChrome.ts');
+const isolationSource = read('src/utils/accessibilityIsolation.ts');
 const archivePageSource = read('src/pages/MyArchivePage.tsx');
 const miniPlayerSource = read('src/components/music/GlobalMiniPlayer.tsx');
 const analyticsConsentSource = read('src/components/AnalyticsConsent.tsx');
@@ -358,12 +393,12 @@ expect(overlaySource.includes('canRestoreOverlayFocus'), 'stacked dialogs must g
 expect(overlaySource.includes('pruneDetachedOverlays'), 'keyboard ownership must recover from detached portal entries');
 expect(overlaySource.includes('onOverlayKeyDown'), 'Escape must be dispatched by one shared stack listener');
 expect(overlaySource.includes('setEscapeHandler'), 'overlay handles must register their close behavior with the runtime');
-expect(overlaySource.includes('accessibilitySnapshots'), 'overlay runtime must snapshot background accessibility state');
+expect(overlaySource.includes('createIsolationScope()') && autoHideSource.includes('createIsolationScope()'), 'overlay and reading chrome must share one isolation authority');
 expect(overlaySource.includes('syncOverlayAccessibility'), 'overlay stack changes must resynchronise topmost accessibility ownership');
-expect(overlaySource.includes("element.inert = true"), 'topmost overlays must remove covered branches from sequential focus');
-expect(overlaySource.includes("element.setAttribute('aria-hidden', 'true')"), 'topmost overlays must hide covered branches from the accessibility tree');
-expect(overlaySource.includes('element.inert = snapshot.inert'), 'overlay teardown must restore exact prior inert state');
-expect(overlaySource.includes("snapshot.ariaHidden === null"), 'overlay teardown must restore exact prior aria-hidden state');
+expect(isolationSource.includes("element.inert = true"), 'topmost overlays must remove covered branches from sequential focus');
+expect(isolationSource.includes("element.setAttribute('aria-hidden', 'true')"), 'topmost overlays must hide covered branches from the accessibility tree');
+expect(isolationSource.includes('element.inert = snapshot.inert'), 'overlay teardown must restore exact prior inert state');
+expect(isolationSource.includes("snapshot.ariaHidden === null"), 'overlay teardown must restore exact prior aria-hidden state');
 expect(dialogSource.includes("document.addEventListener('keydown', onKeyDown, true)"), 'dialog focus containment must run in capture phase');
 expect(dialogSource.includes("event.key !== 'Tab'"), 'shared dialogs must trap keyboard focus without competing for Escape');
 expect(dialogSource.includes('handle.setEscapeHandler'), 'dialogs must delegate Escape to the shared runtime');
@@ -409,8 +444,9 @@ expect(focusSource.includes('focusProgrammatically'), 'route and mutation focus 
 expect(focusSource.includes("target.setAttribute('tabindex', '-1')"), 'non-interactive focus destinations must receive a temporary programmatic tabindex');
 expect(focusSource.includes('scheduleProgrammaticFocus'), 'settled focus handoffs must be schedulable without sleeps');
 expect(autoHideSource.includes('syncChromeAccessibility'), 'reading-mode chrome must have an accessibility-state owner');
-expect(autoHideSource.includes('element.inert = true'), 'visually hidden chrome must leave sequential focus');
-expect(autoHideSource.includes("element.setAttribute('aria-hidden', 'true')"), 'visually hidden chrome must leave the accessibility tree');
+expect(autoHideSource.includes('chromeIsolation.sync(elements)') && isolationSource.includes('element.inert = true'), 'visually hidden chrome must leave sequential focus');
+expect(autoHideSource.includes('chromeIsolation.clear()') && isolationSource.includes("element.setAttribute('aria-hidden', 'true')"), 'visually hidden chrome must leave the accessibility tree and release its own lease');
+expect(autoHideSource.includes("root.classList.contains('overlay-open')") && autoHideSource.includes("window.addEventListener('tlp-scroll-resumed', resumeAtRestoredPosition)"), 'modal scroll lock and restoration must not be interpreted as reading gestures');
 expect(autoHideSource.includes("document.getElementById('main-content')"), 'focus trapped in disappearing chrome must hand off to main content');
 expect(routeScrollSource.includes('scheduleProgrammaticFocus'), 'hash restoration must transfer focus after settled target insertion');
 expect(routeScrollSource.includes('target.isConnected ? target : null'), 'hash focus must fail closed when the target disappears');

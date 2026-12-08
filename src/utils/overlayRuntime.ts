@@ -1,4 +1,5 @@
 import { pauseSmoothScroll } from './smoothScroll';
+import { createIsolationScope } from './accessibilityIsolation';
 
 type StyleSnapshot = {
   scrollX: number;
@@ -26,11 +27,6 @@ type OverlayEntry = {
   onEscape: (() => void) | null;
 };
 
-type AccessibilitySnapshot = {
-  inert: boolean;
-  ariaHidden: string | null;
-};
-
 type OverlayDebugState = {
   depth: number;
   labels: string[];
@@ -52,37 +48,13 @@ let styleSnapshot: StyleSnapshot | null = null;
 let resumeSmoothScroll: ((restoredScrollY?: number) => void) | null = null;
 let escapeCount = 0;
 let lastEscapeLabel: string | null = null;
-const accessibilitySnapshots = new Map<HTMLElement, AccessibilitySnapshot>();
-
-function restoreAccessibilityBranch(element: HTMLElement, snapshot: AccessibilitySnapshot) {
-  element.inert = snapshot.inert;
-  if (snapshot.ariaHidden === null) element.removeAttribute('aria-hidden');
-  else element.setAttribute('aria-hidden', snapshot.ariaHidden);
-}
-
-function restoreOverlayAccessibility() {
-  for (const [element, snapshot] of accessibilitySnapshots) {
-    restoreAccessibilityBranch(element, snapshot);
-  }
-  accessibilitySnapshots.clear();
-}
-
-function isolateAccessibilityBranch(element: HTMLElement) {
-  if (!accessibilitySnapshots.has(element)) {
-    accessibilitySnapshots.set(element, {
-      inert: element.inert,
-      ariaHidden: element.getAttribute('aria-hidden'),
-    });
-  }
-  if (!element.inert) element.inert = true;
-  if (element.getAttribute('aria-hidden') !== 'true') element.setAttribute('aria-hidden', 'true');
-}
+const overlayIsolation = createIsolationScope();
 
 function syncOverlayAccessibility() {
   const desired = new Set<HTMLElement>();
   const top = overlayStack[overlayStack.length - 1];
   const root = top?.root;
-  if (!root?.isConnected) { restoreOverlayAccessibility(); return; }
+  if (!root?.isConnected) { overlayIsolation.clear(); return; }
 
   let branch: HTMLElement | null = root;
   while (branch && branch !== document.body) {
@@ -97,13 +69,7 @@ function syncOverlayAccessibility() {
     }
     branch = parent;
   }
-  for (const [element, snapshot] of accessibilitySnapshots) {
-    if (!desired.has(element)) {
-      restoreAccessibilityBranch(element, snapshot);
-      accessibilitySnapshots.delete(element);
-    }
-  }
-  for (const element of desired) isolateAccessibilityBranch(element);
+  overlayIsolation.sync(desired);
 }
 
 function setWindowValue(key: '__TLP_MODAL_OPEN' | '__TLP_OVERLAY_DEBUG', value: boolean | OverlayDebugState) {
@@ -247,7 +213,7 @@ function unlockDocument() {
     window.scrollTo(snapshot.scrollX, snapshot.scrollY);
   }
 
-  restoreOverlayAccessibility();
+  overlayIsolation.clear();
   html.classList.remove('overlay-open');
   body.classList.remove('overlay-open');
   styleSnapshot = null;

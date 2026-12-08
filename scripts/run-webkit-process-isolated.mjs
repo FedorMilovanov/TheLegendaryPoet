@@ -5,6 +5,8 @@ const common = [
   '--config=playwright.config.mjs',
   '--project=iphone-safari',
   '--workers=1',
+  // Keep the original failing attempt even when its retry passes.
+  '--trace=retain-on-first-failure',
   '--reporter=line,./scripts/qa-github-failure-reporter.mjs',
 ];
 
@@ -42,8 +44,11 @@ const suites = [
   })),
 ];
 
+// Each contour has its own process and artifact directory. A test failure
+// remains fatal to certification but must not erase later independent evidence.
+const failedSuites = [];
 for (const [index, suite] of suites.entries()) {
-  const args = ['playwright', 'test', suite.file, ...common];
+  const args = ['playwright', 'test', suite.file, ...common, `--output=qa-artifacts/webkit-test-results/${suite.id}`];
   if (suite.grep) args.push('--grep', suite.grep);
 
   console.log(`\n[webkit-base-process ${index + 1}/${suites.length}] ${suite.id}`);
@@ -62,8 +67,12 @@ for (const [index, suite] of suites.entries()) {
   }
   if (result.status !== 0) {
     console.error(`[webkit-base-process] ${suite.id} failed with status ${result.status}`);
-    process.exit(result.status ?? 1);
+    failedSuites.push({ id: suite.id, status: result.status ?? 1 });
   }
 }
 
+if (failedSuites.length) {
+  console.error(`[webkit-base-process] ${failedSuites.length}/${suites.length} contours failed: ${failedSuites.map(({ id, status }) => `${id} (${status})`).join(', ')}`);
+  process.exit(failedSuites[0].status);
+}
 console.log(`\n[webkit-base-process] ${suites.length} fresh-process base Safari contours passed`);

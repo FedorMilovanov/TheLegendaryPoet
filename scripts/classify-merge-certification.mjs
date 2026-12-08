@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const CONTRACT_PATH = 'docs/merge-certification.json';
 const OFFLINE_LANE = 'hall-pushkin-offline-exhibit';
@@ -33,7 +34,7 @@ export function globToRegExp(pattern) {
     source += escapeRegexChar(char);
   }
   source += '$';
-  return new RegExp(source);
+  return new RegExp(source, 's');
 }
 
 export function loadMergeCertificationContract(root = process.cwd()) {
@@ -41,7 +42,8 @@ export function loadMergeCertificationContract(root = process.cwd()) {
 }
 
 export function classifyChangedFiles(changedFiles, contract) {
-  const normalizedFiles = [...new Set(changedFiles.map((file) => file.replaceAll('\\\\', '/')))].sort();
+  // Git supplies repository-relative, slash-separated paths. Preserve their identity.
+  const normalizedFiles = [...new Set(changedFiles)].sort();
   const lanes = {};
   for (const [laneId, lane] of Object.entries(contract.lanes ?? {})) {
     const regexes = (lane.paths ?? []).map((pattern) => [pattern, globToRegExp(pattern)]);
@@ -75,8 +77,8 @@ function requireExactSha(value, label) {
 }
 
 function changedFilesFromGit(baseSha, headSha) {
-  return execFileSync('git', ['diff', '--name-only', `${baseSha}...${headSha}`], { encoding: 'utf8' })
-    .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return execFileSync('git', ['diff', '--no-renames', '--name-only', '-z', `${baseSha}...${headSha}`], { encoding: 'utf8' })
+    .split('\0').filter(Boolean);
 }
 
 function appendOutput(file, key, value) {
@@ -93,7 +95,7 @@ function appendSummary(file, report) {
     '| --- | --- | --- |',
   ];
   for (const [laneId, lane] of Object.entries(report.lanes)) {
-    const matched = lane.matches.map((match) => `\`${match.file}\``).join('<br>') || '—';
+    const matched = lane.matches.map((match) => `<code>${JSON.stringify(match.file).slice(1, -1).replace(/[&<>|]/g, (char) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '|': '&#124;'}[char]))}</code>`).join('<br>') || '—';
     lines.push(`| ${laneId} | ${lane.required ? 'yes' : 'no'} | ${matched} |`);
   }
   fs.appendFileSync(file, `${lines.join('\n')}\n`);
@@ -128,7 +130,7 @@ function main() {
 }
 
 const invokedAsScript = process.argv[1]
-  && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+  && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (invokedAsScript) {
   try { main(); } catch (error) {
     console.error(error instanceof Error ? error.stack : error);
