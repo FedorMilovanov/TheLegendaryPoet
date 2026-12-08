@@ -109,10 +109,8 @@ export default function CommandPalette() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         if (!event.repeat) {
-          setOpen((value) => {
-            if (!value) restoreFocusRef.current = true;
-            return !value;
-          });
+          if (open) close();
+          else openPalette();
         }
       }
     };
@@ -122,7 +120,7 @@ export default function CommandPalette() {
       window.removeEventListener('tlp-open-command-palette', onOpenPalette);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [openPalette]);
+  }, [close, open, openPalette]);
 
   // aria-activedescendant does not move DOM focus or scroll the selected row.
   // Keep the keyboard result visible inside its own list, never the reader.

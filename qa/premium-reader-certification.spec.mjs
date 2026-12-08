@@ -284,6 +284,30 @@ test.describe('W5 premium reader certification', () => {
     } finally { release(); }
   });
 
+  test('keyboard shortcut closes the search session and reopens its default results', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(BASE_URL + '/privacy');
+    await waitForMain(page);
+    await page.keyboard.press('Control+K');
+    const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
+    const rows = page.getByRole('listbox').locator('[role="option"][id]');
+    await expect(input).toBeFocused();
+    await input.fill('а');
+    await expect(rows.nth(1)).toBeAttached();
+    await input.press('ArrowDown');
+    await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Control+K');
+    await expect(input).toBeHidden();
+    await page.keyboard.press('Control+K');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+    await expect(rows).toHaveCount(8);
+    await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(input).toHaveAttribute('aria-activedescendant', await rows.first().getAttribute('id'));
+    await input.press('Escape');
+    await expect(input).toBeHidden();
+  });
+
   test('keyboard search keeps the active option inside its own short scrollport', async ({ page }, testInfo) => {
     const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
     await page.setViewportSize({ width: mobile ? 390 : 1024, height: 600 });
