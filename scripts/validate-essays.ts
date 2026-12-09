@@ -1,3 +1,4 @@
+import { essayComparisonText } from '../src/utils/essayComparisonText';
 import fs from 'node:fs';
 import path from 'node:path';
 import { essays } from '../src/data/essays/index';
@@ -94,6 +95,8 @@ function blockText(block: EssayBlock): string {
       return `${block.title ?? ''}\n${block.lines}\n${block.note ?? ''}`;
     case 'voice':
       return `${block.quote}\n${block.author}\n${block.role}\n${block.source}`;
+    case 'comparison':
+      return essayComparisonText(block);
     case 'divider':
       return '';
   }
@@ -107,6 +110,24 @@ function validateBlocks(essay: Essay, blocks: EssayBlock[]) {
   let historicalBodyScriptureReferences = 0;
 
   blocks.forEach((block, index) => {
+    if (block.type === 'comparison') {
+      const prefix = 'comparison block ' + (index + 1);
+      const nonEmpty = (value: unknown): boolean => typeof value === 'string' && value.trim().length > 0;
+      if (!Array.isArray(block.columns) || block.columns.length !== 3 ||
+        !block.columns.every(column => [column.date, column.title, column.note, column.shortTitle].every(nonEmpty)) ||
+        new Set(block.columns.map(column => column.title)).size !== 3) {
+        error(essay, prefix + ' must have three distinct, complete columns');
+      }
+      if (!Array.isArray(block.rows) || !block.rows.length ||
+        !block.rows.every(row => nonEmpty(row.label) && Array.isArray(row.cells) &&
+          row.cells.length === 3 && row.cells.every(cell => [cell.title, cell.text].every(nonEmpty))) ||
+        new Set(block.rows.map(row => row.label)).size !== block.rows.length) {
+        error(essay, prefix + ' has incomplete or duplicate rows');
+      }
+      if (![block.heading, block.intro, block.takeaway, block.note].every(nonEmpty) || !block.sourceIds?.length) {
+        error(essay, prefix + ' requires editorial context and sources');
+      }
+    }
     if (block.type === 'section') {
       const heading = block.heading.trim();
       if (!heading) error(essay, `section ${index + 1} has an empty heading`);

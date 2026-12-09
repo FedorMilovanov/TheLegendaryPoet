@@ -20,6 +20,7 @@ import { asset } from '../../utils/asset';
 import { useNativeImageState } from '../../hooks/useNativeImageState';
 import { useDialogExitLifetime, useDialogSurface } from '../../hooks/useDialogSurface';
 import TiltCard from '../TiltCard';
+import EssayComparisonBlock from './EssayComparisonBlock';
 
 /**
  * The essay rendering "engine": one styled component per block type, dispatched
@@ -559,6 +560,8 @@ export function EssayBlockView({
       return <NoteBlock block={block} citations={citations} />;
     case 'reflection':
       return <ReflectionBlock block={block} />;
+    case 'comparison':
+      return <EssayComparisonBlock block={block} citations={citations} />;
     case 'divider':
       return <DividerBlock />;
     default: {

@@ -41,7 +41,7 @@ function blockLayout(block: EssayBlock): { className: string; direction: 'up' | 
   }
 
   const clearFloat =
-    ['section', 'image', 'pullquote', 'poem', 'voice', 'note', 'reflection', 'divider'].includes(block.type);
+    ['section', 'image', 'pullquote', 'poem', 'voice', 'note', 'reflection', 'comparison', 'divider'].includes(block.type);
 
   return {
     className: clearFloat ? 'clear-both' : '',

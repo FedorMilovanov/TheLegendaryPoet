@@ -1,0 +1,138 @@
+/* Owner-approved Blue Richer. Scoped to the native Essay comparison block.
+   Breakpoint follows the reader column, not the browser viewport. */
+.essay-comparison {
+  --comparison-ink: #f5f1e8;
+  --comparison-prose: #d0cfca;
+  --comparison-muted: #aeb9bd;
+  --comparison-gold: #d4af37;
+  --comparison-rule: #45423d;
+  --comparison-major: #75643b;
+  --comparison-edition-rule: #92783d;
+  --comparison-head: #ffffff05;
+  --comparison-inner: #193044;
+  --comparison-outer: #23221e;
+  --comparison-outer-ink: #e8c66c;
+  container: essay-comparison / inline-size;
+  clear: both;
+  min-width: 0;
+  margin-block: 3rem;
+  color: var(--comparison-ink);
+  overflow-wrap: anywhere;
+}
+html[data-theme="light"] .essay-comparison {
+  --comparison-ink: #13202a;
+  --comparison-prose: #384953;
+  --comparison-muted: #4b6069;
+  --comparison-gold: #7a4d00;
+  --comparison-rule: #cec2af;
+  --comparison-major: #9e8557;
+  --comparison-edition-rule: #a68a50;
+  --comparison-head: #00000003;
+  --comparison-inner: #d4e5f2;
+  --comparison-outer: #e9e3d8;
+  --comparison-outer-ink: #694100;
+}
+.essay-comparison-heading {
+  margin: 0 0 .75rem;
+  font: 600 clamp(2rem, 5cqi, 2.75rem)/1.12 var(--font-serif);
+  letter-spacing: -.025em;
+}
+.essay-comparison-intro {
+  margin: 0 0 1.5rem;
+  color: var(--comparison-prose);
+  font-size: 1rem;
+  line-height: 1.75;
+}
+.essay-comparison-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  border-block: 1px solid var(--comparison-major);
+}
+.essay-comparison-table col:first-child { width: 23%; }
+.essay-comparison-table col:not(:first-child) { width: 25.666667%; }
+.essay-comparison-table th, .essay-comparison-table td {
+  min-width: 0;
+  vertical-align: top;
+  text-align: left;
+  font-weight: normal;
+  padding: 1.125rem .75rem;
+  border-top: 1px solid var(--comparison-rule);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.essay-comparison-table thead th {
+  border-top: 0;
+  border-bottom: 1px solid var(--comparison-major);
+}
+.essay-comparison-table thead, .essay-comparison-table tbody th { background-color: var(--comparison-head); }
+.essay-comparison-table tr > :not(:first-child) { border-left: 1px solid var(--comparison-rule); }
+.essay-comparison-table tr > :last-child { border-left: 2px solid var(--comparison-edition-rule); }
+.essay-comparison-table .essay-comparison-corner {
+  vertical-align: bottom;
+  font: 600 1.3rem/1.2 var(--font-serif);
+}
+.essay-comparison-date, .essay-comparison-edition-title, .essay-comparison-edition-note { display: block; }
+.essay-comparison-date {
+  color: var(--comparison-gold);
+  font-size: .8125rem;
+  letter-spacing: .025em;
+  font-variant-numeric: tabular-nums;
+}
+.essay-comparison-edition-title {
+  margin: .5rem 0 .4rem;
+  min-height: 2.3em;
+  font: 600 1.4rem/1.15 var(--font-serif);
+}
+.essay-comparison-table thead th:last-child .essay-comparison-edition-title { color: var(--comparison-gold); }
+.essay-comparison-edition-note { color: var(--comparison-muted); font-size: .8125rem; line-height: 1.55; }
+.essay-comparison-motif { display: flex; align-items: baseline; gap: .45rem; font: 600 1.3rem/1.2 var(--font-serif); }
+.essay-comparison-motif > :last-child { min-width: 0; }
+.essay-comparison-number { flex: none; font: 500 .6875rem/1.2 var(--font-sans, sans-serif); color: var(--comparison-gold); }
+.essay-comparison-copy { min-width: 0; }
+.essay-comparison-copy strong { display: block; margin-bottom: .45rem; font: 600 1.3rem/1.18 var(--font-serif); color: var(--comparison-ink); }
+.essay-comparison-copy p { margin: 0; color: var(--comparison-prose); font-size: .9375rem; line-height: 1.65; }
+.essay-comparison-mobile-label { display: none; }
+.essay-comparison-takeaway { margin: 1.25rem 0 .5rem; color: var(--comparison-gold); font: 500 1.5rem/1.35 var(--font-serif); }
+.essay-comparison-note { margin: 0; color: var(--comparison-muted); font-size: .8125rem; line-height: 1.7; }
+/* Only the current data cell is blue; two external headers share one tone.
+   No exit transition: a cell loses its blue immediately when the pointer leaves. */
+@media (hover: hover) and (pointer: fine) {
+  .essay-comparison-table tbody td:hover { background-color: var(--comparison-inner); }
+  .essay-comparison-table tbody tr:has(> td:hover) > th,
+  .essay-comparison-table:has(tbody td:nth-child(2):hover) thead th:nth-child(2),
+  .essay-comparison-table:has(tbody td:nth-child(3):hover) thead th:nth-child(3),
+  .essay-comparison-table:has(tbody td:nth-child(4):hover) thead th:nth-child(4) { background-color: var(--comparison-outer); }
+  .essay-comparison-table tbody tr:has(> td:hover) > th .essay-comparison-motif,
+  .essay-comparison-table:has(tbody td:nth-child(2):hover) thead th:nth-child(2) .essay-comparison-edition-title,
+  .essay-comparison-table:has(tbody td:nth-child(3):hover) thead th:nth-child(3) .essay-comparison-edition-title,
+  .essay-comparison-table:has(tbody td:nth-child(4):hover) thead th:nth-child(4) .essay-comparison-edition-title { color: var(--comparison-outer-ink); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .essay-comparison-table tbody td:hover,
+  .essay-comparison-table tbody tr:has(> td:hover) > th,
+  .essay-comparison-table:has(tbody td:nth-child(2):hover) thead th:nth-child(2),
+  .essay-comparison-table:has(tbody td:nth-child(3):hover) thead th:nth-child(3),
+  .essay-comparison-table:has(tbody td:nth-child(4):hover) thead th:nth-child(4) { transition: background-color .12s ease-out; }
+}
+@container essay-comparison (max-width: 650px) {
+  .essay-comparison-table, .essay-comparison-table thead, .essay-comparison-table tbody, .essay-comparison-table tr { display: block; width: 100%; }
+  .essay-comparison-table colgroup { display: none; }
+  .essay-comparison-table thead .essay-comparison-corner { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; border: 0; }
+  .essay-comparison-table thead tr { border-bottom: 1px solid var(--comparison-major); }
+  .essay-comparison-table thead th:not(.essay-comparison-corner) { display: block; padding: .75rem .5rem; border: 0; border-top: 1px solid var(--comparison-rule); border-left: 2px solid transparent; }
+  .essay-comparison-table thead th:nth-child(2) { border-top: 0; }
+  .essay-comparison-edition { display: grid; grid-template-columns: minmax(0, 29%) minmax(0, 1fr); column-gap: .75rem; align-items: baseline; }
+  .essay-comparison-date { grid-row: 1 / span 2; font-size: .75rem; }
+  .essay-comparison-edition-title { min-height: 0; margin: 0 0 .25rem; font-size: 1.375rem; }
+  .essay-comparison-edition-note { grid-column: 2; }
+  .essay-comparison-table tbody tr { padding: 1rem 0 .375rem; border-bottom: 1px solid var(--comparison-major); }
+  .essay-comparison-table tbody th { display: block; padding: 0 0 .75rem; border: 0; background-color: transparent; }
+  .essay-comparison-motif { font-size: 1.5rem; gap: .625rem; }
+  .essay-comparison-table tbody td { display: grid; grid-template-columns: minmax(0, 29%) minmax(0, 1fr); gap: .75rem; padding: .75rem .5rem; border-left: 2px solid transparent; }
+  .essay-comparison-table thead th:last-child, .essay-comparison-table tbody td:last-child { border-left-color: var(--comparison-edition-rule); }
+  .essay-comparison-mobile-label { display: block; padding-top: .2rem; color: var(--comparison-muted); font-size: .8125rem; line-height: 1.5; }
+  .essay-comparison-table tbody td:last-child .essay-comparison-mobile-label { color: var(--comparison-gold); }
+  .essay-comparison-copy p { font-size: .875rem; }
+  .essay-comparison-table { border-bottom: 0; }
+}

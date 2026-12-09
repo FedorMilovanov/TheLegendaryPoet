@@ -475,6 +475,58 @@ async function expectIntrinsicDocument(img) {
 // Real-route visual evidence for the owner-selected Borodino article.
 // Runs in the existing Chromium, Android and iPhone projects. No mocked art.
 for (const theme of ['dark', 'light']) {
+  test(`Borodino: native comparison table and isolated hover (${theme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(mode => localStorage.setItem('tlp-theme-mode', mode), theme);
+    await page.goto(`${BASE_URL}/essays/borodino-lermontov-istoriya-sozdaniya`, { waitUntil: 'domcontentloaded' });
+    await waitForSettledRoute(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const block = page.locator('.essay-body [data-essay-block="comparison"]');
+    await expect(block).toHaveCount(1);
+    const table = block.getByRole('table');
+    const cells = table.locator('tbody td');
+    await expect(cells).toHaveCount(12);
+    await expect(table.locator('tbody th[scope="row"]')).toHaveCount(4);
+    await expect(table.locator('thead th[scope="col"]')).toHaveCount(4);
+    await expect(block.locator('img, svg')).toHaveCount(0);
+    await block.scrollIntoViewIfNeeded();
+    await expect.poll(() => block.evaluate(el => {
+      for (let node = el; node; node = node.parentElement) if (Number(getComputedStyle(node).opacity) < 0.99) return false;
+      return true;
+    })).toBe(true);
+    const geometry = await table.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return {
+        width: rect.width,
+        overflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth,
+        clipped: [...el.querySelectorAll('th:not(.essay-comparison-corner),td,.essay-comparison-copy,.essay-comparison-motif > :last-child')].some(node => node.scrollWidth > node.clientWidth + 2),
+        links: [...el.querySelectorAll('td')].every(td => (td.getAttribute('headers') || '').split(' ').every(id => Boolean(document.getElementById(id)))),
+        stacked: getComputedStyle(el.querySelector('tbody td')).display === 'grid',
+        rules: [...el.querySelectorAll('tr > :last-child')].every(node => getComputedStyle(node).borderLeftWidth === '2px'),
+      };
+    });
+    expect(geometry.overflow).toBeLessThanOrEqual(2);
+    expect(geometry.clipped).toBe(false);
+    expect(geometry.links).toBe(true);
+    expect(geometry.rules).toBe(true);
+    expect(geometry.stacked).toBe(geometry.width <= 650);
+    const hover = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches);
+    const inner = theme === 'dark' ? 'rgb(25, 48, 68)' : 'rgb(212, 229, 242)';
+    const outer = theme === 'dark' ? 'rgb(35, 34, 30)' : 'rgb(233, 227, 216)';
+    const backgrounds = () => table.evaluate(el => [...el.querySelectorAll('tbody td')].map(node => getComputedStyle(node).backgroundColor));
+    if (hover) {
+      for (let i = 0; i < 12; i++) {
+        await cells.nth(i).hover();
+        const active = await backgrounds();
+        expect(active.map((color, index) => color === inner ? index : -1).filter(index => index !== -1)).toEqual([i]);
+        await expect(table.locator('tbody tr').nth(Math.floor(i / 3)).locator('th')).toHaveCSS('background-color', outer);
+        await expect(table.locator('thead th').nth(i % 3 + 1)).toHaveCSS('background-color', outer);
+      }
+      await page.mouse.move(1, 1);
+      expect((await backgrounds()).includes(inner)).toBe(false);
+    }
+    await block.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-comparison.png`), animations: 'disabled'});
+  });
   test(`Borodino: responsive reading and complete archival figures (${theme})`, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ reducedMotion: 'reduce' });

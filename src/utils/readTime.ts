@@ -1,4 +1,5 @@
 import type { EssayBlock } from '../types/essay';
+import { essayComparisonText } from './essayComparisonText';
 
 /**
  * Reading time derived from the actual text of an essay.
@@ -33,6 +34,8 @@ function blockText(block: EssayBlock): { prose: string[]; verse: string[] } {
     push(verse, b.lines);
     push(prose, b.note);
     push(prose, b.title);
+  } else if (block.type === 'comparison') {
+    push(prose, essayComparisonText(block));
   } else {
     for (const key of ['text', 'heading', 'caption', 'credit', 'note', 'quote', 'cite', 'subtitle']) {
       push(prose, b[key]);
