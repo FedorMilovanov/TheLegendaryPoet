@@ -101,7 +101,7 @@ exact project aspect ratio without letterboxing.
 |---|---|---|
 | EDIT POLISH | Исходное действие, постановку, ритм, камеру и незатронутые детали | Только заказанный дефект, качество или локальную деталь |
 | EDIT CONTINUATION | Последнее состояние, личности, реквизит, направление действия и географию | Следующий логичный эпизод, без повторного проигрывания начала |
-| EDIT RECONSTRUCTION | Смысл, главных героев, мир, ключевые предметы и обязательный исход события | Новая постановка, хореография, камера, начало, развитие и финал |
+| EDIT RECONSTRUCTION | Смысл, главных героев, мир, ключевые предметы, обязательный исход события и явно выбранный визуальный якорь | Новая постановка, хореография, камера, развитие и финал; начало — если это нужно концепции |
 
 Для CONTINUATION предпочитай действительный video Extend или используй последний
 кадр исходного ролика как начальный кадр нового I2V, если инструмент это поддерживает.
@@ -109,13 +109,24 @@ exact project aspect ratio without letterboxing.
 Для POLISH указывай конкретный KEEP/CHANGE/REMOVE/AVOID; приёмка — сравнение
 неизменяемых элементов, а не просто более красивый кадр.
 
+### Локальная программная реставрация (LOCAL VFX REPAIR)
+
+Если удачный видеоролик содержит локальный дефект, с которым генеративный EDIT
+систематически не справляется, допускается точечная программная реставрация без
+перегенерации всей сцены. Работать от неизменённого исходника, учитывать движение
+объектов и полную пространственно-временную область дефекта. Проверять естественность
+движения, незаметность границ коррекции, сохранность остальных элементов, длительности
+и звука. Не накапливать потери последовательными перекодированиями. Применять только
+по необходимости.
+
 ### RECONSTRUCTION 3.0 — универсальный режиссёрский режим
 
 Применяй к любым жанрам по запросу на существенно другую версию, не только к
 историческим клипам. Исходник — семантический и визуальный референс, не motion-template.
-Определи новое открытие, развитие и финальное изображение. Для радикальной версии
-ориентир — не менее четырёх содержательно изменённых осей постановки, если это
-совместимо с брифом; не менять факты, личности или обязательную географию ради числа.
+Определи открытие (новое или сохранённый якорь), новое развитие и финальное изображение.
+Для полной радикальной версии ориентир — четыре содержательно изменённые оси постановки,
+а не обязательная квота. Одна существенная смена визуального повествования может быть
+достаточной для версии с якорем. Не менять факты, личности или географию ради числа.
 Смена экранного направления камеры не означает смену направления действия в мире.
 
 Непрерывный дубль (continuous take) не обязателен: режиссёр выбирает его либо несколько
@@ -132,11 +143,11 @@ exact project aspect ratio without letterboxing.
 ```arena-motion
 Reimagine the supplied video as a genuinely new directorial version of the same subject, event or idea. Use the source as reference, not as a template for its shots or motion.
 
-RESET: Do not copy the original camera path, framing, staging, blocking, choreography, timing, pacing, transitions, opening pose or final composition. Do not merely continue, polish, upscale or recolor the source. Build a distinct opening, development and ending.
+RESET: Replace the original shot structure except for any explicitly chosen visual anchor. Do not merely continue, polish, upscale or recolor the source. Build a distinct development and ending; preserve the opening only if it is the chosen anchor.
 
 PRESERVE: recognizable principal characters and important objects, essential relationships and meaning, setting, period or fictional world's rules, signature appearance, wardrobe and key props. Preserve required story actions and outcomes. Do not invent contradictory plot facts, characters, symbols or equipment.
 
-REINVENT: Change at least four relevant aspects where compatible with the story: viewpoint, shot scale, camera height, lens, camera movement, spatial blocking, gestures, secondary actions, rhythm, opening or ending. Keep world geography, motivation and physical cause-and-effect coherent. Changes must be substantial and immediately visible.
+REINVENT: Change the relevant aspects needed for the new concept: viewpoint, shot scale, camera height, lens, camera movement, blocking, gestures, secondary actions, rhythm or ending. Keep world geography, motivation and physical cause-and-effect coherent. Changes must be substantial and immediately visible.
 
 DIRECTOR'S CHOICE: choose one continuous take with meaningful camera movement OR a few distinct motivated shots if the mode and duration support them. Never repeat the original shot structure by default. Give characters and the camera independent, believable motion.
 
@@ -156,6 +167,76 @@ Match the requested visual style, preserve identity, eyes, anatomy, object geome
 или отдельной генерации. Не выдавать смену режима за уже выполненный EDIT и не
 обходить отказы модерации. Не обещать гарантированный отход от motion исходника:
 поведение закрытой модели подтверждается только результатами.
+
+### RECONSTRUCTION с визуальным якорем — новое видео из принятого или чернового EDIT
+
+Не путать локальный POLISH, продолжение за концом ролика и замену его развития.
+В RECONSTRUCTION возможны две трактовки: полностью новая постановка или
+**anchored reconstruction** — сохранить узнаваемое начало/конкретный момент и
+с этого момента создать другую сцену. Это подтип брифа, не новая кнопка Arena.
+Если владелец просит «новый ролик» из имеющегося, исходник может быть референсом
+личности, среды, света, пластики и начальной композиции, а не обязательной
+траекторией камеры. Допускается использовать отклонённое видео как референс
+его удачной части, не возвращая отклонённые кадры в канон.
+
+Карта брифа (выбирать только применимые поля):
+- SOURCE ROLE / ANCHOR: какой момент или какие признаки исходника действительно
+  сохранить; при полном переосмыслении не требовать копирования первого кадра;
+  визуальное сходство не равно побайтовой сохранности.
+- REPLACE: какие части прежнего развития, камеры, фона, действий или финала
+  заменяются; не описывать уже удалённую постановку как обязательную.
+- TRANSITION: одна ясная причина смены перспективы (движение, естественное
+  перекрытие, перевод внимания, мотивированная склейка); не требовать непрерывного
+  дубля, если лучшая постановка нуждается в склейке. Не полагаться на дым/blur
+  как доказательство корректной географии или идентичности.
+- NEW SHOT: конкретное развитие, операторская работа, читаемый конечный образ.
+  Определить кадрирование и дистанцию камеры, не добавлять общий план автоматически.
+- CANON / AUDIO / OUTPUT: фиксировать обязательные личности, предметы, факты,
+  стиль, аспект, длительность и роль исходного звука (keep/reference/new/mute
+  по задаче). Запрашивать только реально поддерживаемые входы и параметры.
+  Если интерфейс не поддерживает точный временной якорь или сохранение аудио,
+  это пожелание, а не гарантированная операция.
+
+Для творческого EDIT использовать позитивное описание нового кадра, а не
+многократное перечисление дефектов. Запреты оставить только для реальных
+рисков и канона. Пример структуры краткого английского брифа:
+«Reimagine the supplied video. Keep the opening composition and character identity.
+Replace the later camera move with a new close perspective. Use a foreground
+occlusion as a motivated transition. Stay with the new subject and finish on a
+clear, distinct image. Preserve the visual world and requested output format.»
+Это иллюстрация структуры, не готовый промт для любого шота.
+
+#### Приёмка и проверяемые эксперименты
+
+- Сверить исходник и кандидата на начале, точке перехода, середине и финале.
+  Проверять сохранённые якоря отдельно от новой постановки; метаданные сами по себе
+  не доказывают качество. Новизна — новое визуальное повествование, не процент
+  отличающихся пикселей. Проверить весь доступный ролик на случайные морфы,
+  скачки размеров, потерю предметной геометрии, нежелательные планы и новый дефект.
+- Проверить фактические длительность, размеры, аспект (включая display aspect,
+  если применимо), звук и пригодность стыков для монтажа. Текстовая длительность
+  не заменяет параметры интерфейса и проверку выходного файла. При требовании
+  точной сохранности незатронутых кадров использовать обычный монтаж/композитинг,
+  а не обещать pixel-lock от генеративного EDIT.
+- При сравнении I2V и EDIT использовать сопоставимый сюжет, модель/версию и
+  настройки, где это возможно. Если Arena скрывает модель или параметры, отмечать
+  unknown и не приписывать результат конкретному алгоритму. Один контрольный
+  эксперимент меняет одну главную переменную (например, роль источника).
+  Сохранять сведения в существующем журнале попыток, не создавать второй реестр.
+- Случай владельца (09.12.2026): исходная десятисекундная сцена и EDIT-кандидат
+  сохранили сходную начальную композицию, но примерно со второй секунды кандидат
+  развивал существенно другой визуальный сюжет. Запрошенные в тексте пять секунд
+  не совпали с десятисекундным выходом; есть риск завышенного масштаба объекта
+  и неубедительного движения. Это наблюдение по одной паре файлов, не доказательство
+  воспроизводимости, точного сохранения кадров или принятого финального мастера.
+
+Справочные возможности (не переносить параметры между сервисами автоматически):
+[Gemini Omni prompt guide](https://deepmind.google/models/gemini-omni/prompt-guide/),
+[Runway video editing API](https://dev.runwayml.com/learn/edit-and-finish-video-api),
+[Luma Modify](https://lumalabs.ai/changelog/introducing-modify-video).
+Перед применением сверять текущую модель, интерфейс, ограничения и разрешённые
+способы работы. Аудит или подготовка промта не разрешают запуск новых генераций,
+расход кредитов или публикацию.
 
 ## 5. Правила движения по типам
 
