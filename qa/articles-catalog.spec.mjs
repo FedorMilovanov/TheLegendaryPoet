@@ -476,6 +476,7 @@ async function expectIntrinsicDocument(img) {
 // Runs in the existing Chromium, Android and iPhone projects. No mocked art.
 for (const theme of ['dark', 'light']) {
   test(`Borodino: native comparison table and isolated hover (${theme})`, async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(mode => localStorage.setItem('tlp-theme-mode', mode), theme);
     await page.goto(`${BASE_URL}/essays/borodino-lermontov-istoriya-sozdaniya`, { waitUntil: 'domcontentloaded' });
@@ -499,7 +500,7 @@ for (const theme of ['dark', 'light']) {
       return {
         width: rect.width,
         overflow: Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - document.documentElement.clientWidth,
-        clipped: [...el.querySelectorAll('th:not(.essay-comparison-corner),td,.essay-comparison-copy,.essay-comparison-motif > :last-child')].some(node => node.scrollWidth > node.clientWidth + 2),
+        clipped: [...el.querySelectorAll('thead th:not(:first-child),tbody th,td,td>div')].some(node => node.scrollWidth > node.clientWidth + 2),
         links: [...el.querySelectorAll('td')].every(td => (td.getAttribute('headers') || '').split(' ').every(id => Boolean(document.getElementById(id)))),
         stacked: getComputedStyle(el.querySelector('tbody td')).display === 'grid',
         rules: [...el.querySelectorAll('tr > :last-child')].every(node => getComputedStyle(node).borderLeftWidth === '2px'),
@@ -537,7 +538,7 @@ for (const theme of ['dark', 'light']) {
       expect(margins.left, 'table left viewport margin').toBeGreaterThanOrEqual(mobile ? 15 : 0);
       expect(margins.right, 'table right viewport margin').toBeGreaterThanOrEqual(mobile ? 15 : 0);
       for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]) {
-        const copy = cells.nth(i).locator('.essay-comparison-copy');
+        const copy = cells.nth(i).locator(':scope > div');
         await copy.evaluate(node => node.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}));
         await expect(copy).toBeInViewport({ratio: 0.99});
         const visible = await copy.evaluate(node => {
@@ -545,7 +546,7 @@ for (const theme of ['dark', 'light']) {
           return [r.top + 2, r.bottom - 2, (r.top + r.bottom) / 2].every(y =>
             [r.left + 2, r.right - 2, (r.left + r.right) / 2].every(x => {
               const top = document.elementFromPoint(x, y);
-              return top && (node.contains(top) || top.contains(node));
+              return top && node.contains(top);
             }));
         });
         expect(visible, 'uncovered cell text ' + i).toBe(true);
@@ -558,6 +559,10 @@ for (const theme of ['dark', 'light']) {
       for (const width of [320, 360, 390, 412, 768, 1024]) {
         await page.setViewportSize({width, height: 740});
         await checkReading();
+        if ([320,768,1024].includes(width)) {
+          await table.locator('thead th').nth(1).evaluate(node => node.scrollIntoView({block:'center', behavior:'instant'}));
+          await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-${width}-borodino-${theme}-comparison-viewport.png`), animations:'disabled'});
+        }
       }
     }
   });
