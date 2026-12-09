@@ -647,3 +647,58 @@ test('missing semantic passage uses raw position only after the existing deadlin
   assert.equal(app.window.scrollY, 957);
   assert.equal(app.hasObserver(), false);
 });
+
+
+test('expired raw POP must not install a new observer when the first frame arrives late', () => {
+  const app = coordinator();
+  app.render(); app.frame(); app.window.scrollTo({ top: 957 });
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setMaxY(100);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP');
+  app.expireTimers();
+  app.frame(); app.frame();
+  assert.equal(app.hasObserver(), false);
+  assert.equal(app.window.scrollY, 0);
+});
+
+test('expired fresh anchor must not recreate its mutation observer after a delayed first frame', () => {
+  const app = coordinator();
+  app.setAnchorAvailable(false);
+  app.render({ key: 'hash', pathname: '/essay', hash: '#target' }, 'POP');
+  app.expireTimers();
+  app.frame();
+  assert.equal(app.hasObserver(), false);
+  app.setAnchorAvailable(true); app.mutate(); app.frame();
+  assert.deepEqual(app.calls, []);
+});
+
+test('focus acquired by the reader during semantic POP prevents later layout correction', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame(); app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setReadingFlow('/essay', 700, [600, 600, 600]);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  app.setFocus(app.descendant);
+  app.window.emit('focusin', { target: app.descendant });
+  app.window.scrollTo({ top: 1300 });
+  app.setReadingFlow('/essay', 900, [600, 600, 600]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1300);
+  assert.equal(app.hasObserver(), false);
+});
+
+test('focus acquired while semantic passage is absent prevents deadline fallback from stealing position', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame(); app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setReadingFlow(null);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  app.setFocus(app.descendant);
+  app.window.emit('focusin', { target: app.descendant });
+  app.window.scrollTo({ top: 75 });
+  app.expireTimers(); app.frame();
+  assert.equal(app.window.scrollY, 75);
+  assert.equal(app.hasObserver(), false);
+});
