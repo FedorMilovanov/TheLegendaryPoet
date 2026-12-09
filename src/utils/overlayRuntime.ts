@@ -174,6 +174,8 @@ function lockDocument() {
     },
   };
 
+  // Snapshot the uncovered reader before the first physical lock.
+  window.dispatchEvent(new Event('tlp-before-reader-lock'));
   resumeSmoothScroll = pauseSmoothScroll('modal-surface');
   html.classList.add('overlay-open');
   body.classList.add('overlay-open');

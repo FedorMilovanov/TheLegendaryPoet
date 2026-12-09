@@ -748,6 +748,61 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       await traverse('back', hashA, a1, 'Back to A1');
       await traverse('forward', hashB, b, 'Forward to B');
       await traverse('forward', hashA, a2, 'Forward to A2');
+
+      // Keep the existing pixel-exact traversal checks above. A real viewport
+      // change while another history entry is active must instead restore the
+      // same reading passage, not the old absolute scroll offset.
+      const readingAddress = await page.evaluate(() => {
+        const flow = document.querySelector('[data-reading-route] [data-reading-flow="essay"]');
+        if (!flow) return null;
+        const heading = flow.querySelector('h2[id]');
+        const chip = flow.closest('[data-essay-toc-grid]')?.querySelector('.section-chip');
+        const clearance = heading && chip?.offsetHeight
+          ? parseFloat(getComputedStyle(heading).scrollMarginTop) || 96 : 96;
+        const line = Math.max(innerHeight * 0.34, heading ? clearance + 8 : 0);
+        const bounds = flow.getBoundingClientRect();
+        if (line < bounds.top || line > bounds.bottom) return null;
+        const center = bounds.left + bounds.width / 2;
+        const candidates = Array.from(flow.children).flatMap((node, index) => {
+          const rect = node.getBoundingClientRect();
+          if (!rect.width || !rect.height) return [];
+          const top = node.offsetParent === flow ? bounds.top + flow.clientTop + node.offsetTop : rect.top;
+          const point = Math.min(top + rect.height, Math.max(top, line));
+          return [{ index, fraction: (point - top) / rect.height, gap: line - point,
+            inlineGap: Math.max(0, rect.left - center, center - rect.right) }];
+        });
+        candidates.sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || a.inlineGap - b.inlineGap || a.index - b.index);
+        return candidates[0] ?? null;
+      });
+      expect(readingAddress, 'departing history entry must have a real reading passage').not.toBeNull();
+      const originalViewport = page.viewportSize();
+      expect(originalViewport).not.toBeNull();
+      await traverse('back', hashB, b, 'Back before viewport resize');
+      try {
+        await page.setViewportSize({ width: originalViewport.width, height: originalViewport.height + 180 });
+        await page.evaluate(() => history.forward());
+        await expect(page).toHaveURL(url => url.hash === hashA);
+        await expect.poll(() => page.evaluate(address => {
+          const flow = document.querySelector('[data-reading-route] [data-reading-flow="essay"]');
+          const node = flow?.children[address.index];
+          if (!node) return Infinity;
+          const heading = flow.querySelector('h2[id]');
+          const chip = flow.closest('[data-essay-toc-grid]')?.querySelector('.section-chip');
+          const clearance = heading && chip?.offsetHeight
+            ? parseFloat(getComputedStyle(heading).scrollMarginTop) || 96 : 96;
+          const line = Math.max(innerHeight * 0.34, heading ? clearance + 8 : 0);
+          const rect = node.getBoundingClientRect();
+          const top = node.offsetParent === flow
+            ? flow.getBoundingClientRect().top + flow.clientTop + node.offsetTop : rect.top;
+          return Math.abs(top + rect.height * address.fraction + address.gap - line);
+        }, readingAddress), { timeout: 10_000, message: 'Forward restores the same passage after viewport-only reflow' }).toBeLessThanOrEqual(2);
+        observations.reflow = { address: readingAddress, ...(await settledDocument(page)) };
+        expect(observations.reflow.stateKey).toBe(a2.stateKey);
+        expect(observations.reflow.stateIndex).toBe(a2.stateIndex);
+        expect(Math.abs(observations.reflow.scrollY - a2.scrollY), 'semantic regression must exercise a different raw offset').toBeGreaterThan(10);
+      } finally {
+        await page.setViewportSize(originalViewport);
+      }
     } finally {
       observations.historyTrace = await page.evaluate(() => window.__tlpNativeHistoryTrace ?? []);
       console.log('W226_NATIVE_FRAGMENT_HISTORY ' + JSON.stringify(observations));

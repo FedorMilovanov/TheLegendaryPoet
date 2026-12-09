@@ -137,7 +137,7 @@ export default function EssayPage() {
   const primarySourceCount = essay.sources?.filter((source) => source.kind === 'primary').length ?? 0;
 
   return (
-    <div className="min-h-screen bg-[#050505] pb-24 pt-24 text-white sm:pt-28">
+    <div data-reading-route={`/essays/${essay.slug}`} className="min-h-screen bg-[#050505] pb-24 pt-24 text-white sm:pt-28">
       <ReadingProgress key={essay.slug} articleRef={articleRef} onActiveSectionChange={setActiveAnchor} />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* The mobile back link and persistent site dock already provide navigation.

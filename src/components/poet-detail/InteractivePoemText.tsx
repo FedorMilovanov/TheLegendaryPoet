@@ -21,7 +21,7 @@ const neighbor = { scale: 1.035, y: -1, filter: sharp.filter, opacity: 0.9, colo
  * assistive technology. The animated layer is presentation-only and excluded
  * from the accessibility tree.
  */
-export default function InteractivePoemText({ text }: { text: string }) {
+export default function InteractivePoemText({ text, poemId }: { text: string; poemId: string }) {
   const lines = useMemo(() => text.split('\n').map((line) => line.split(/(\s+)/u)), [text]);
   const [focusedWord, setFocusedWord] = useState<string | null>(null);
   const [hoveredWord, setHoveredWord] = useState<string | null>(null);
@@ -77,6 +77,7 @@ export default function InteractivePoemText({ text }: { text: string }) {
       <div className="grid whitespace-pre-wrap">
         <span
         data-poem-canonical
+        data-reading-flow={`poem-${poemId}`}
         className="pointer-events-auto relative z-0 col-start-1 row-start-1 block min-w-0 whitespace-pre-wrap text-transparent selection:bg-luxury-gold/35 selection:text-transparent"
         style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
       >
