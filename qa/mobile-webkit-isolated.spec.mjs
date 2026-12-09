@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
-import fs from 'node:fs';
 import {
   ARTIFACT_DIR,
   attachRuntimeDiagnostics,
@@ -89,6 +88,46 @@ async function inspectRevealSurface(surface) {
       width: rect.width,
       height: rect.height,
     };
+  });
+}
+
+for (const section of HOME_SECTIONS) {
+  test(`WebKit home principal section ${section.slug} reveals in a fresh context`, async ({ page }, testInfo) => {
+    onlySafari(testInfo, 'one bounded WebKit document scroll per fresh page/context');
+    const runtime = attachRuntimeDiagnostics(page);
+    await gotoRoute(page, '/');
+    const { target, surface } = await locateHomeRevealSurface(page, section);
+
+    // A locator action waits for Framer Motion's transformed surface to become
+    // stable and can terminate Linux WebKit. The shared helper performs at most
+    // two direct scrollingElement assignments and already proves all isolated
+    // Safari routes without actionability or cumulative scroll stress.
+    await scrollLocatorIntoViewport(page, surface, `${section.label} reveal surface`);
+    await page.waitForTimeout(WEBKIT_REVEAL_SETTLE_MS);
+    const visual = await inspectRevealSurface(surface);
+    await expect(target).toBeVisible();
+
+    const diagnostics = await collectDiagnostics(page);
+    writeArtifact(`iphone-safari-home-${section.slug}.json`, {
+      project: testInfo.project.name,
+      section,
+      visual,
+      diagnostics,
+      runtime,
+    });
+    await page.screenshot({
+      path: path.join(ARTIFACT_DIR, `iphone-safari-home-${section.slug}.png`),
+      fullPage: false,
+    });
+
+    expect(visual.intersectsViewport, `${section.label} reveal surface should intersect the viewport`).toBe(true);
+    expect(visual.width, `${section.label} reveal width`).toBeGreaterThan(2);
+    expect(visual.height, `${section.label} reveal height`).toBeGreaterThan(2);
+    expect(visual.effectiveOpacity, `${section.label} reveal surface opacity`).toBeGreaterThan(0.9);
+    expect(visual.blurPx, `${section.label} reveal surface blur`).toBeLessThanOrEqual(0.05);
+    expect(diagnostics.pathname).toBe('/');
+    expectDiagnostics(diagnostics);
+    expectCleanRuntime(runtime);
   });
 }
 
@@ -297,122 +336,6 @@ async function inspectMusicPaintStack(page) {
   });
 }
 
-for (const section of HOME_SECTIONS) {
-  test(`WebKit home principal section ${section.slug} reveals in a fresh context`, async ({ page }, testInfo) => {
-    onlySafari(testInfo, 'one bounded WebKit document scroll per fresh page/context');
-    const runtime = attachRuntimeDiagnostics(page);
-    await gotoRoute(page, '/');
-    const { target, surface } = await locateHomeRevealSurface(page, section);
-
-    // A locator action waits for Framer Motion's transformed surface to become
-    // stable and can terminate Linux WebKit. The shared helper performs at most
-    // two direct scrollingElement assignments and already proves all isolated
-    // Safari routes without actionability or cumulative scroll stress.
-    await scrollLocatorIntoViewport(page, surface, `${section.label} reveal surface`);
-    await page.waitForTimeout(WEBKIT_REVEAL_SETTLE_MS);
-    const visual = await inspectRevealSurface(surface);
-    await expect(target).toBeVisible();
-
-    const diagnostics = await collectDiagnostics(page);
-    writeArtifact(`iphone-safari-home-${section.slug}.json`, {
-      project: testInfo.project.name,
-      section,
-      visual,
-      diagnostics,
-      runtime,
-    });
-    await page.screenshot({
-      path: path.join(ARTIFACT_DIR, `iphone-safari-home-${section.slug}.png`),
-      fullPage: false,
-    });
-
-    expect(visual.intersectsViewport, `${section.label} reveal surface should intersect the viewport`).toBe(true);
-    expect(visual.width, `${section.label} reveal width`).toBeGreaterThan(2);
-    expect(visual.height, `${section.label} reveal height`).toBeGreaterThan(2);
-    expect(visual.effectiveOpacity, `${section.label} reveal surface opacity`).toBeGreaterThan(0.9);
-    expect(visual.blurPx, `${section.label} reveal surface blur`).toBeLessThanOrEqual(0.05);
-    expect(diagnostics.pathname).toBe('/');
-    expectDiagnostics(diagnostics);
-    expectCleanRuntime(runtime);
-  });
-}
-
-
-// Diagnostics only: every variant gets its own fresh browser process through
-// the isolated runner. Route interception inserts the CSS before document
-// scripts and React render; hot mutations on a damaged backing surface are
-// intentionally avoided. No production background, pixel masking or pass waiver.
-const MUSIC_PREPAINT_PROBES = [
-  { id: 'control', selector: null, declarations: '' },
-  { id: 'empty-mask', selector: 'div[class*="mask-image:radial-gradient"]:empty', declarations: 'display:none!important' },
-  { id: 'brand-compositing', selector: '[data-brand-raster-stage],[data-brand-raster-layer],[data-brand-raster-image]', declarations: 'transform:none!important;will-change:auto!important;backface-visibility:visible!important' },
-  { id: 'music-backdrop', selector: '#main-content header,#main-content header .backdrop-blur', declarations: 'backdrop-filter:none!important;-webkit-backdrop-filter:none!important' },
-  { id: 'hero-filter', selector: '.hero-cover', declarations: 'filter:none!important;-webkit-filter:none!important;transform:none!important;scale:none!important' },
-  { id: 'music-stack', selector: 'div:has(> .hero-cover)', declarations: 'isolation:isolate!important' },
-  { id: 'global-header-no-backdrop', selector: '.site-header', declarations: 'backdrop-filter:none!important;-webkit-backdrop-filter:none!important' },
-  { id: 'global-header-no-compositor', selector: '.site-header', declarations: 'transform:none!important;filter:none!important;will-change:auto!important' },
-  { id: 'ambient-backdrop-hidden', selector: '[data-ambient-backdrop]', declarations: 'display:none!important' },
-  { id: 'ambient-backdrop-no-containment', selector: '[data-ambient-backdrop]', declarations: 'contain:none!important' },
-  { id: 'ambient-backdrop-no-isolation', selector: '[data-ambient-backdrop]', declarations: 'isolation:auto!important' },
-  { id: 'ambient-fields-no-transform', selector: '[data-ambient-backdrop] .ambient-field', declarations: 'transform:none!important;backface-visibility:visible!important' },
-  { id: 'poetry-backdrop-hidden', selector: 'div[class*="z-[1]"]', declarations: 'display:none!important' },
-  { id: 'opaque-page-root', selector: 'html,body', declarations: 'background-color:#050505!important' },
-];
-
-for (const probe of MUSIC_PREPAINT_PROBES) {
-  test('WebKit music prepaint diagnostic ' + probe.id + ' fresh document', async ({ page }, testInfo) => {
-    onlySafari(testInfo, 'diagnostic only: one fresh compositor per variant');
-    const runtime = attachRuntimeDiagnostics(page);
-    let injected = 0;
-    await page.route(url => url.pathname === '/music' || url.pathname === '/music/', async route => {
-      if (!route.request().isNavigationRequest()) return route.continue();
-      const response = await route.fetch();
-      const html = await response.text();
-      const headEnd = html.toLowerCase().lastIndexOf('</head>');
-      if (headEnd < 0) throw new Error('Missing document head for prepaint probe');
-      const css = probe.selector ? probe.selector + '{' + probe.declarations + '}' : '';
-      const body = html.slice(0, headEnd) + '<style id="qa-music-prepaint">' + css + '</style>' + html.slice(headEnd);
-      injected++;
-      await route.fulfill({ response, body });
-    });
-    await gotoRoute(page, '/music');
-    expect(injected, 'one intercepted first document').toBeGreaterThan(0);
-    await expect(page.locator('#qa-music-prepaint')).toHaveCount(1);
-    await expect(page.locator('.noise-bg, [data-shell-noise]')).toHaveCount(0);
-    const cover = page.locator('.hero-cover');
-    await expect(cover).toBeVisible();
-    await cover.evaluate(async image => { await image.decode(); });
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(500);
-    const applied = await page.evaluate(selector => {
-      if (!selector) return [];
-      return [...document.querySelectorAll(selector)].map(node => {
-        const s = getComputedStyle(node);
-        return { display: s.display, transform: s.transform, scale: s.scale,
-          willChange: s.willChange, backface: s.backfaceVisibility, isolation: s.isolation,
-          backdrop: s.getPropertyValue('backdrop-filter'), webkitBackdrop: s.getPropertyValue('-webkit-backdrop-filter'), filter: s.filter };
-      });
-    }, probe.selector);
-    if (probe.selector) expect(applied.length, 'probe must match live source nodes').toBeGreaterThan(0);
-    if (probe.id === 'empty-mask') expect(applied.every(x => x.display === 'none')).toBe(true);
-    if (probe.id === 'brand-compositing') expect(applied.every(x => x.transform === 'none' && x.willChange === 'auto' && x.backface === 'visible')).toBe(true);
-    if (probe.id === 'music-backdrop') expect(applied.every(x => (!x.backdrop || x.backdrop === 'none') && (!x.webkitBackdrop || x.webkitBackdrop === 'none'))).toBe(true);
-    if (probe.id === 'hero-filter') expect(applied.every(x => x.filter === 'none' && x.transform === 'none' && (!x.scale || x.scale === 'none'))).toBe(true);
-    if (probe.id === 'music-stack') expect(applied.every(x => x.isolation === 'isolate')).toBe(true);
-    const name = 'iphone-safari-music-prepaint-' + probe.id;
-    const screenshot = await page.screenshot({path: path.join(ARTIFACT_DIR, name + '.png'), fullPage: false});
-    const pixels = await measureHistoricalNoiseTile(page, screenshot);
-    const paintStack = await inspectMusicPaintStack(page);
-    const diagnostics = await collectDiagnostics(page);
-    writeArtifact(name + '.json', { diagnosticOnly: true, probe, injected, applied, pixels, paintStack, diagnostics, runtime });
-    console.log('MUSIC_PREPAINT_DIAGNOSTIC', JSON.stringify({id: probe.id, alphaPlane: pixels.alphaPlane, labelPaint: pixels.labelPaint, hit: paintStack.hitStacks[0]?.stack?.[0]}));
-    expectDiagnostics(diagnostics);
-    expectCleanRuntime(runtime);
-    // Do not turn a diagnostic result into repair acceptance. The independent
-    // unmodified cold/reload test below remains the mandatory strict gate.
-  });
-}
-
 
 test('WebKit music transparent quadrant: hit stack and screenshot clip origin', async ({ page }, testInfo) => {
   onlySafari(testInfo, 'diagnostic only: distinguish viewport paint loss from screenshot-origin loss');
@@ -422,7 +345,7 @@ test('WebKit music transparent quadrant: hit stack and screenshot clip origin', 
   await expect(cover).toBeVisible();
   await cover.evaluate(async image => { await image.decode(); });
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(500);
+  await expect.poll(() => page.evaluate(() => scrollY), {timeout: 12_000}).toBe(0);
 
   const full = await page.screenshot({
     path: path.join(ARTIFACT_DIR, 'iphone-safari-music-origin-full.png'),
@@ -445,7 +368,7 @@ test('WebKit music transparent quadrant: hit stack and screenshot clip origin', 
   const leftClipAlpha = await measureScreenshotAlphaPlane(page, leftClip);
 
   await page.evaluate(() => window.scrollTo({ top: 180, behavior: 'instant' }));
-  await expect.poll(() => page.evaluate(() => scrollY), {timeout: 12_000}).toBe(180);
+  await expect.poll(() => page.evaluate(() => Math.abs(scrollY - 180)), {timeout:12_000}).toBeLessThanOrEqual(1);
   const afterScroll = await page.screenshot({
     path: path.join(ARTIFACT_DIR, 'iphone-safari-music-origin-after-scroll.png'),
     fullPage: false,
@@ -492,11 +415,12 @@ test('WebKit music transparent quadrant: hit stack and screenshot clip origin', 
   expectCleanRuntime(runtime);
 });
 
-test('WebKit music cold document has no procedural shell grain or rectangular paint tile', async ({ page }, testInfo) => {
-  onlySafari(testInfo, 'verify the production document without the removed SVG grain overlay');
+
+test('WebKit music cold and reloaded document has complete painted label and opaque viewport', async ({ page }, testInfo) => {
+  onlySafari(testInfo, 'verify the actual production shell without altering its layers');
   const runtime = attachRuntimeDiagnostics(page);
   await gotoRoute(page, '/music');
-  await expect(page.locator('.noise-bg, [data-shell-noise]')).toHaveCount(0);
+  await expect(page.locator('.noise-bg, [data-shell-noise]')).toHaveCount(1);
 
   const cover = page.locator('.hero-cover');
   await expect(cover).toBeVisible();
@@ -515,9 +439,9 @@ test('WebKit music cold document has no procedural shell grain or rectangular pa
     expect(decodedCover.naturalWidth, phase + ' decoded cover width').toBeGreaterThan(0);
     expect(decodedCover.naturalHeight, phase + ' decoded cover height').toBeGreaterThan(0);
     await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(500);
+    await expect.poll(() => page.evaluate(() => Math.abs(scrollY)), {timeout:12_000}).toBeLessThanOrEqual(1);
     const screenshot = await page.screenshot({
-      path: path.join(ARTIFACT_DIR, 'iphone-safari-music-no-shell-grain-' + phase + '.png'),
+      path: path.join(ARTIFACT_DIR, 'iphone-safari-music-paint-gate-' + phase + '.png'),
       fullPage: false,
     });
     const pixels = await measureHistoricalNoiseTile(page, screenshot);
@@ -528,7 +452,7 @@ test('WebKit music cold document has no procedural shell grain or rectangular pa
   const landmark = await chooseRepresentativeLandmark(page);
   await scrollLocatorIntoViewport(page, landmark, 'music representative landmark');
   await gotoRoute(page, '/music');
-  await expect(page.locator('.noise-bg, [data-shell-noise]')).toHaveCount(0);
+  await expect(page.locator('.noise-bg, [data-shell-noise]')).toHaveCount(1);
   await expect(cover).toBeVisible();
   await expect.poll(
     () => cover.evaluate((image) => image.complete && image.naturalWidth > 0),
@@ -536,9 +460,9 @@ test('WebKit music cold document has no procedural shell grain or rectangular pa
   ).toBe(true);
   const second = await capture('after-scroll-reload');
 
-  writeArtifact('iphone-safari-music-no-shell-grain.json', {
-    sourceRepair: true,
-    removedLayer: '.noise-bg',
+  writeArtifact('iphone-safari-music-paint-gate.json', {
+    sourceRepair: false,
+    shellLayerPreserved: true,
     first,
     second,
     runtime,
@@ -556,6 +480,7 @@ test('WebKit music cold document has no procedural shell grain or rectangular pa
   expectDiagnostics(second.diagnostics);
   expectCleanRuntime(runtime);
 });
+
 
 // A DOM-visible heading can still be absent from a WebKit capture.
 // Keep the original PNG and independently count opaque foreground ink in
@@ -615,6 +540,7 @@ async function measureHeadingInk(page, screenshot, heading) {
   }, {data:'data:image/png;base64,'+screenshot.toString('base64'),heading});
 }
 
+
 for (const [name, route] of ROUTES) {
   test(`WebKit ${name} route keeps one representative lazy landmark and runtime stable`, async ({ page }, testInfo) => {
     onlySafari(testInfo, 'isolated WebKit route probe');
@@ -668,178 +594,6 @@ for (const [name, route] of ROUTES) {
         }
       }
       expect(headingPaint.matching, name+' actual heading foreground pixels in original PNG').toBeGreaterThan(0);
-    }
-
-    if (name === 'music') {
-      const cover = page.locator('.hero-cover');
-      await expect(cover).toBeVisible();
-      await expect.poll(
-        () => cover.evaluate((image) => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0),
-        { timeout: 12_000, message: 'music hero cover must decode before paint diagnostics' },
-      ).toBe(true);
-      // Record the real painted-layer candidates at the coordinates of the
-      // previous RGB tile. The reference capture was 1179 x 1977 physical
-      // pixels; map its crop to the current viewport's CSS coordinates.
-      const inspectPaint = () => cover.evaluate((image) => {
-        const describeStyle = (style) => ({
-          display: style.display,
-          visibility: style.visibility,
-          opacity: style.opacity,
-          position: style.position,
-          zIndex: style.zIndex,
-          pointerEvents: style.pointerEvents,
-          filter: style.filter,
-          backdropFilter: style.getPropertyValue('backdrop-filter'),
-          transform: style.transform,
-          scale: style.getPropertyValue('scale'),
-          translate: style.getPropertyValue('translate'),
-          rotate: style.getPropertyValue('rotate'),
-          willChange: style.willChange,
-          mixBlendMode: style.mixBlendMode,
-          isolation: style.isolation,
-          clipPath: style.clipPath,
-          objectFit: style.objectFit,
-          objectPosition: style.objectPosition,
-        });
-        const describe = (element) => {
-          const rect = element.getBoundingClientRect();
-          return {
-            tag: element.tagName,
-            id: element.id,
-            classes: element.getAttribute('class'),
-            src: (element.currentSrc || element.getAttribute('src') || '').slice(0, 512),
-            rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-            ...describeStyle(getComputedStyle(element)),
-          };
-        };
-        const ancestors = [];
-        for (let node = image; node; node = node.parentElement) {
-          ancestors.push({
-            ...describe(node),
-            pseudo: ['::before', '::after'].map((selector) => {
-              const style = getComputedStyle(node, selector);
-              return { selector, content: style.content, ...describeStyle(style) };
-            }),
-          });
-        }
-        const points = [
-          [218.5, 317], [8, 205], [429, 205], [8, 429], [429, 429],
-        ].map(([x, y]) => ({
-          x: Math.min(innerWidth - 1, Math.max(0, x * innerWidth / 1179)),
-          y: Math.min(innerHeight - 1, Math.max(0, y * innerHeight / 1977)),
-        }));
-        // elementsFromPoint omits pointer-events:none; retain those intersecting
-        // candidates separately, including possible decorative compositor layers.
-        const transparentCandidates = [...document.querySelectorAll('body *')]
-          .filter((element) => {
-            const rect = element.getBoundingClientRect();
-            if (!points.some(({ x, y }) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom)) return false;
-            const style = getComputedStyle(element);
-            return style.pointerEvents === 'none' && style.display !== 'none'
-              && style.visibility !== 'hidden' && Number(style.opacity) > 0;
-          });
-        return {
-          src: image.currentSrc,
-          naturalWidth: image.naturalWidth,
-          naturalHeight: image.naturalHeight,
-          ...describe(image),
-          viewport: { width: innerWidth, height: innerHeight, devicePixelRatio },
-          referenceCrop: { width: 1179, height: 1977, x: 0, y: 197, right: 437, bottom: 437 },
-          ancestors,
-          hitStacks: points.map(({ x, y }) => ({
-            x, y, elements: document.elementsFromPoint(x, y).map(describe),
-          })),
-          pointerTransparentCount: transparentCandidates.length,
-          pointerTransparent: transparentCandidates.slice(0, 80).map(describe),
-        };
-      });
-
-      // The decoded source is independent of page CSS, transforms and
-      // compositor overlays. Preserve its native-resolution pixels, not a
-      // scaled thumbnail that could hide the observed artifact.
-      const sourceEvidence = await cover.evaluate(async (image) => {
-        try {
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d');
-          if (!context) throw new Error('Canvas 2D context unavailable');
-          context.drawImage(image, 0, 0);
-          return { dataUrl: canvas.toDataURL('image/png'), error: null };
-        } catch (error) {
-          return { dataUrl: null, error: String(error) };
-        }
-      });
-      const { dataUrl, error: sourceError } = sourceEvidence;
-      const sourceFile = dataUrl?.startsWith('data:image/png;base64,')
-        ? 'iphone-safari-music-source-pixels.png'
-        : null;
-      if (sourceFile) {
-        fs.writeFileSync(path.join(ARTIFACT_DIR, sourceFile), Buffer.from(dataUrl.split(',')[1], 'base64'));
-      }
-
-      // Preserve the settled baseline and isolate the cover and header
-      // compositing candidates independently. The procedural SVG grain was
-      // removed at source after source-canvas and cold no-grain witnesses
-      // isolated it as the sole cause of the rectangular Safari paint tile.
-      // Restore all overrides even on capture failure.
-      await page.waitForTimeout(500);
-      const paintState = await inspectPaint();
-      expect(paintState.pointerTransparent.some((element) => (element.classes || '').includes('noise-bg')),
-        'the removed procedural grain layer must not remain in the paint stack').toBe(false);
-      await page.screenshot({
-        path: path.join(ARTIFACT_DIR, 'iphone-safari-music-settled-repeat.png'),
-        fullPage: false,
-      });
-      await page.addStyleTag({
-        content: [
-          'html[data-qa-music-no-filter] .hero-cover { filter: none !important; -webkit-filter: none !important; }',
-          'html[data-qa-music-no-transform] .hero-cover { transform: none !important; scale: none !important; translate: none !important; rotate: none !important; }',
-          'html[data-qa-music-no-cover] .hero-cover { visibility: hidden !important; }',
-          'html[data-qa-music-no-header-backdrop] header { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }',
-        ].join('\n'),
-      });
-      const variants = {};
-      for (const variant of ['no-filter', 'no-transform', 'no-cover', 'no-header-backdrop']) {
-        const attribute = 'data-qa-music-' + variant;
-        await page.locator('html').evaluate((node, name) => node.setAttribute(name, ''), attribute);
-        try {
-          await page.waitForTimeout(250);
-          variants[variant] = await inspectPaint();
-          variants[variant].controls = await page.evaluate(() => {
-            const describe = (element) => {
-              const style = getComputedStyle(element);
-              return {
-                tag: element.tagName,
-                classes: element.getAttribute('class'),
-                display: style.display,
-                visibility: style.visibility,
-                opacity: style.opacity,
-                backdropFilter: style.getPropertyValue('backdrop-filter'),
-                webkitBackdropFilter: style.getPropertyValue('-webkit-backdrop-filter'),
-              };
-            };
-            return {
-              cover: [...document.querySelectorAll('.hero-cover')].map(describe),
-              headers: [...document.querySelectorAll('header')].map(describe),
-            };
-          });
-          await page.screenshot({
-            path: path.join(ARTIFACT_DIR, 'iphone-safari-music-' + variant + '.png'),
-            fullPage: false,
-          });
-        } finally {
-          await page.locator('html').evaluate((node, name) => node.removeAttribute(name), attribute);
-        }
-      }
-      writeArtifact('iphone-safari-music-paint-diagnostics.json', {
-        project: testInfo.project.name,
-        paintState,
-        variants,
-        sourcePixels: { file: sourceFile, error: sourceError },
-        pageWipeHidden: await page.locator('.page-wipe').isHidden(),
-      });
     }
 
     expectDiagnostics(lowerDiagnostics);

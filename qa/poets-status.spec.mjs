@@ -4,10 +4,9 @@ import { contrastRatio } from './contrast-helpers.mjs';
 
 const BASE_URL = process.env.QA_BASE_URL || 'http://127.0.0.1:4173';
 
-// Element-only index captures suppress fixed chrome, including the independent
-// poem picker. It is certified separately in live viewport geometry tests;
-// including it in a stitched element screenshot makes it appear over content
-// that is not actually under the control in the user's viewport.
+// Clean component screenshots suppress fixed chrome and animated cursor:
+ // a stitched mobile nav screenshot must not have its 3rd row occluded by
+ // the live sticky header. Runtime dock/header behavior is tested separately.
 const READING_INDEX_CAPTURE_STYLE = `
 .site-header, .mobile-dock, .scroll-top-btn, [data-poem-picker],
 [data-custom-cursor-dot], [data-custom-cursor-ring], .cursor-trail { visibility: hidden !important; }
@@ -1058,6 +1057,50 @@ test.describe('poets result status accessibility', () => {
     }
   }
 
+
+  // Keep the focus/resize runtime witness independent from the lengthy
+  // canonical-corpus editorial audit, with the same per-test timeout.
+  test('Lermontov mobile contents retains focused entry after late resize', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`${BASE_URL}/poets/mikhail-lermontov`, { waitUntil: 'domcontentloaded' });
+    const nav = page.getByRole('navigation', { name: 'Навигация по лирике' });
+    const entries = nav.locator('ol > li > a[href^="#poem-"]');
+    await expect(nav).toBeVisible();
+    await expect(nav).toHaveClass(/poet-reading-index/);
+    await expect(page.locator('div[id^="poem-"]')).toHaveCount(17);
+    await expect(entries).toHaveCount(17);
+    const jump = page.getByRole('link', { name: 'К оглавлению стихов' });
+    await expect(jump).toHaveAttribute('href', '#poem-contents');
+    await jump.click();
+    await expect(page).toHaveURL(/#poem-contents$/);
+    await expect(nav).toBeFocused();
+    await entries.last().focus();
+    await expect(entries.last()).toBeFocused();
+    await assertReachableBeyondDock(entries.last());
+    // A late document resize must not reclaim the viewport from a
+    // focused entry after the contents anchor has already arrived.
+    const witness = await entries.last().evaluate(async node => {
+      const probe = document.createElement('div');
+      probe.style.height = '200px';
+      document.body.appendChild(probe);
+      try {
+        await new Promise(resolve => requestAnimationFrame(() =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const rect = node.getBoundingClientRect();
+        const dock = document.querySelector('.mobile-dock')?.getBoundingClientRect();
+        return {
+          focused: document.activeElement === node,
+          top: rect.top, bottom: rect.bottom, height: innerHeight,
+          clear: !dock || dock.top >= innerHeight || dock.bottom <= 0 ||
+            rect.bottom < dock.top - 2 || rect.top > dock.bottom + 2,
+        };
+      } finally { probe.remove(); }
+    });
+    expect(witness.focused).toBe(true);
+    expect(witness.top).toBeGreaterThanOrEqual(-1);
+    expect(witness.bottom).toBeLessThanOrEqual(witness.height + 1);
+    expect(witness.clear).toBe(true);
+  });
 
   test('mobile twenty-work contents remains a compact, fully addressable index', async ({ page }, testInfo) => {
     for (const width of [320, 390]) {

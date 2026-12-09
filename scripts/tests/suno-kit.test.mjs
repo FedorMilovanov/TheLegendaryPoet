@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import './clip-shot-controller.test.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,6 +41,12 @@ test('CLI positional input agrees with stdin', () => {
 });
 
 test('current kit passes its structural contract', () => validateKit());
+test('current research register contains at least 50 unique source URLs', () => {
+  const source = fs.readFileSync('suno/RESEARCH_2026-12-05.md', 'utf8');
+  const urls = [...source.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map(match => match[1]);
+  assert.ok(urls.length >= 50, `expected at least 50 sources, found ${urls.length}`);
+  assert.equal(new Set(urls).size, urls.length, 'research register must not inflate the count with duplicate URLs');
+});
 
 function fixture(run) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'suno-kit-'));
@@ -59,9 +66,17 @@ test('missing document is a failure', () => fixture(directory => {
   fs.unlinkSync(path.join(directory, 'suno/CASES.md'));
   assert.throws(() => validateKit(directory), /missing suno\/CASES/);
 }));
-for (const file of ['WORKBENCH.md', 'EXPERIENCE.md', 'NEW_YEAR_SERIES.md']) {
+for (const file of ['WORKBENCH.md', 'EXPERIENCE.md', 'NEW_YEAR_SERIES.md', 'ADVANCED_WORKFLOW.md', 'RESEARCH_2026-12-05.md']) {
   test(`missing seasonal/workbench document fails: ${file}`, () => fixture(directory => {
     const relative = `suno/${file}`;
+    fs.unlinkSync(path.join(directory, relative));
+    assert.throws(() => validateKit(directory), error =>
+      error.message.split('\n').includes(`missing ${relative}`));
+  }));
+}
+
+for (const relative of ['suno/songs/README.md', 'suno/songs/borodino/README.md']) {
+  test(`missing song dossier fails: ${relative}`, () => fixture(directory => {
     fs.unlinkSync(path.join(directory, relative));
     assert.throws(() => validateKit(directory), error =>
       error.message.split('\n').includes(`missing ${relative}`));
@@ -76,7 +91,7 @@ for (const relative of ['suno/NEW_UNREGISTERED.md', 'suno/clips/projects/NEW_UNR
   }));
 }
 
-for (const relative of ['suno/PRONUNCIATION_AND_REPAIR.md', 'suno/WORKBENCH.md', 'suno/NEW_YEAR_SERIES.md']) {
+for (const relative of ['suno/PRONUNCIATION_AND_REPAIR.md', 'suno/WORKBENCH.md', 'suno/ADVANCED_WORKFLOW.md', 'suno/RESEARCH_2026-12-05.md', 'suno/NEW_YEAR_SERIES.md']) {
   test(`missing new agent routing fails: ${relative}`, () => fixture(directory => {
     const file = path.join(directory, 'AGENTS.md');
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll(relative, ''));
@@ -89,6 +104,18 @@ test('missing clip document is a failure', () => fixture(directory => {
   fs.unlinkSync(path.join(directory, 'suno/clips/AGENT.md'));
   assert.throws(() => validateKit(directory), /missing suno\/clips\/AGENT\.md/);
 }));
+test('Borodino visual manifest is registered and required', () => fixture(directory => {
+  const relative = 'suno/clips/projects/borodino.md';
+  fs.unlinkSync(path.join(directory, relative));
+  assert.throws(() => validateKit(directory), error =>
+    error.message.split('\n').includes('missing ' + relative));
+}));
+test('Arena reconstruction example respects the owner prompt budget', () => {
+  const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
+  const blocks = readFences(source).blocks.filter(block => block.language === 'arena-motion');
+  assert.equal(blocks.length, 1);
+  assert.ok(blocks[0].text.length > 0 && blocks[0].text.length <= 2400);
+});
 test('missing clip reference is a failure', () => fixture(directory => {
   fs.unlinkSync(path.join(directory, 'suno/clips/references/yesenin-epic/identity-master.jpg'));
   assert.throws(() => validateKit(directory),

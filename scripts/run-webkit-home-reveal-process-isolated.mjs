@@ -42,41 +42,20 @@ const suites = [
     file: 'qa/mobile-home-webkit.spec.mjs',
     grep: 'WebKit home principal section faith-culture reveals in a fresh context',
   },
-  ...['poets', 'ratings', 'articles', 'music', 'archive', 'about', 'hall', 'not-found'].map((route) => ({
-    id: `route-${route}`,
-    file: 'qa/mobile-home-webkit.spec.mjs',
-    grep: `WebKit ${route} route keeps one representative lazy landmark and runtime stable`,
-  })),
-  ...[
-    'control',
-    'empty-mask',
-    'brand-compositing',
-    'music-backdrop',
-    'hero-filter',
-    'music-stack',
-    'global-header-no-backdrop',
-    'global-header-no-compositor',
-    'ambient-backdrop-hidden',
-    'ambient-backdrop-no-containment',
-    'ambient-backdrop-no-isolation',
-    'ambient-fields-no-transform',
-    'poetry-backdrop-hidden',
-    'opaque-page-root',
-  ].map(id => ({
-    id: 'music-prepaint-' + id,
-    diagnostic: true,
-    file: 'qa/mobile-home-webkit.spec.mjs',
-    grep: 'WebKit music prepaint diagnostic ' + id + ' fresh document',
-  })),
   {
     id: 'music-origin-diagnostic',
     file: 'qa/mobile-home-webkit.spec.mjs',
     grep: 'WebKit music transparent quadrant: hit stack and screenshot clip origin',
   },
-  {
-    id: 'music-cold-no-grain',
+  ...['poets', 'ratings', 'articles', 'music', 'archive', 'about', 'hall', 'not-found'].map((route) => ({
+    id: `route-${route}`,
     file: 'qa/mobile-home-webkit.spec.mjs',
-    grep: 'WebKit music cold document has no procedural shell grain or rectangular paint tile',
+    grep: `WebKit ${route} route keeps one representative lazy landmark and runtime stable`,
+  })),
+  {
+    id: 'music-cold-paint-gate',
+    file: 'qa/mobile-home-webkit.spec.mjs',
+    grep: 'WebKit music cold and reloaded document has complete painted label and opaque viewport',
   },
   {
     id: 'desktop-reader-certification',
@@ -91,7 +70,7 @@ const record = (line) => {
   console.log(stamped);
 };
 
-const diagnosticFailures = [];
+const failedContours = [];
 for (const [index, suite] of suites.entries()) {
   const args = [
     'playwright',
@@ -124,16 +103,15 @@ for (const [index, suite] of suites.entries()) {
   }
   if (result.status !== 0) {
     record(`[webkit-home-process FAIL] ${label} elapsed_ms=${elapsedMs} status=${result.status ?? 'null'}`);
-    if (!suite.diagnostic) process.exit(result.status ?? 1);
-    diagnosticFailures.push(suite.id);
+    failedContours.push(suite.id);
     continue;
   }
 
   record(`[webkit-home-process PASS] ${label} elapsed_ms=${elapsedMs}`);
 }
 
-if (diagnosticFailures.length) {
-  record(`[webkit-home-process FAIL] incomplete diagnostics: ${diagnosticFailures.join(', ')}`);
+if (failedContours.length) {
+  record(`[webkit-home-process FAIL] failed contours: ${failedContours.join(', ')}`);
   process.exit(1);
 }
 record(`[webkit-home-process COMPLETE] ${suites.length}/${suites.length} all contours passed`);
