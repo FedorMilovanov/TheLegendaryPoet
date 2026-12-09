@@ -520,12 +520,20 @@ for (const theme of ['dark', 'light']) {
       const indicator = figures.first().locator('xpath=ancestor::button[1]').locator('span.pointer-events-none').last();
       await expect(indicator).toHaveCSS('opacity', '1');
     }
-    const documentImage = page.locator('.essay-body figure img[src*="Lermontov-Borodino-Sovremennik1837.jpg"]');
+    // Identify the document by its preserved source, independently of local delivery.
+    const docFigure = page.locator('.essay-body figure').filter({
+      has: page.locator('a[href$="File:Lermontov-Borodino-Sovremennik1837.jpg"]'),
+    });
+    await expect(docFigure).toHaveCount(1);
+    const documentImage = docFigure.locator('img');
+    await expect(documentImage).toHaveAttribute('src', '/images/essays/lermontov/borodino-first-print-1837.jpg');
+    await expect.poll(() => documentImage.evaluate(img =>
+      img.complete && img.naturalWidth === 573 && img.naturalHeight === 784
+    )).toBe(true);
     if (theme === 'light') {
       await expect(documentImage.locator('xpath=ancestor::button[1]')).toHaveCSS('background-color', 'rgb(244, 236, 219)');
     }
     await expectIntrinsicDocument(documentImage);
-    const docFigure = documentImage.locator('xpath=ancestor::figure[1]');
     await expect(docFigure.getByRole('link', {name:'Источник'})).toHaveAttribute('href', /File:Lermontov-Borodino-Sovremennik1837\.jpg$/);
     // Capture actual literary reading rhythms, not just isolated pictures.
     const poemFrames = page.locator('.essay-body [data-essay-block="poem"]');
