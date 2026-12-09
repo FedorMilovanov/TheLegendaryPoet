@@ -51,13 +51,13 @@ function coordinator() {
     dispatchEvent(event) { events.push(event.type); this.emit(event.type); return true; },
     scrollTo(options) { calls.push(options.top); this.scrollY = Math.min(options.top, maxY); this.emit('scroll'); },
   };
-  const descendant = {};
+  const descendant = {}, mainLandmark = {};
   const target = { isConnected: true, closest: () => null, contains: node => node === target || node === descendant, getBoundingClientRect: () => ({ top: anchorDocumentY - window.scrollY }) };
   const document = {
     body: {},
     activeElement: null,
     documentElement: { classList: { remove() {} } },
-    getElementById: (id) => id === 'target' && anchorAvailable ? target : null,
+    getElementById: (id) => id === 'main-content' ? mainLandmark : id === 'target' && anchorAvailable ? target : null,
     querySelectorAll: selector => selector === '[data-reading-flow]' && readingFlow ? [readingFlow] : [],
     addEventListener(type, callback) {
       if (!documentListeners.has(type)) documentListeners.set(type, new Set());
@@ -104,7 +104,7 @@ function coordinator() {
           effects[index] = { callback, deps, pending: true };
   }
   return {
-    window, target, descendant, calls, events, historyWrites, setFocus(value) { document.activeElement = value; }, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
+    window, target, descendant, mainLandmark, calls, events, historyWrites, setFocus(value) { document.activeElement = value; }, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
     setAnchorAvailable(value) { anchorAvailable = value; }, mutate() { activeObserver?.callback(); },
     focusStats() { return { focusRequests, focusCancels }; }, hasObserver() { return Boolean(activeObserver); },
     setReadingFlow(route, top, heights) {
@@ -700,5 +700,29 @@ test('focus acquired while semantic passage is absent prevents deadline fallback
   app.window.scrollTo({ top: 75 });
   app.expireTimers(); app.frame();
   assert.equal(app.window.scrollY, 75);
+  assert.equal(app.hasObserver(), false);
+});
+
+
+test('semantic POP retains ownership after route-landmark focus and modal-owned focus', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame(); app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setReadingFlow('/essay', 700, [600, 600, 600]);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  app.setFocus(app.mainLandmark);
+  app.window.emit('focusin', { target: app.mainLandmark });
+  app.setPaused(true);
+  app.setFocus(app.descendant);
+  app.window.emit('focusin', { target: app.descendant });
+  app.setReadingFlow('/essay', 900, [600, 600, 600]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1157);
+  app.setPaused(false);
+  app.window.emit('tlp-scroll-resumed'); app.frame();
+  assert.equal(app.window.scrollY, 1357);
+  assert.equal(app.hasObserver(), true);
+  app.expireTimers();
   assert.equal(app.hasObserver(), false);
 });

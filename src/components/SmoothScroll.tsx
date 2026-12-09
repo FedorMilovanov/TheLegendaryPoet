@@ -215,6 +215,14 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       layoutObserver?.disconnect();
     };
     const onReaderFocus = (event: FocusEvent) => {
+      if (savedPosition?.reading && historyPending && ownsEntry()) {
+        // Route-settled landmark focus is part of navigation, not a reader
+        // claim. A real focused control must retire semantic placement.
+        const target = event.target;
+        if (target && target !== document.body && target !== document.documentElement &&
+            target !== document.getElementById('main-content')) onReaderGesture();
+        return;
+      }
       // Assistive technology and native focus changes can move the reader
       // without a pointer or key event. Do not re-anchor over that focus.
       if (lastAnchorScrollY !== null && event.target !== document.body &&
@@ -230,7 +238,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       window.addEventListener('touchstart', onReaderGesture, { passive: true });
       window.addEventListener('pointerdown', onReaderGesture, { passive: true });
       window.addEventListener('keydown', onReaderKey);
-      if (useHash) window.addEventListener('focusin', onReaderFocus);
+      if (useHash || savedPosition?.reading) window.addEventListener('focusin', onReaderFocus);
     }
 
     const scrollToNumber = (top: number) => {
@@ -380,7 +388,10 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
 
     const restore = () => {
       firstRouteRef.current = false;
-      if (cancelled || readerInteractedWithHash) return;
+      // The ownership deadline can fire while the first RAF is suspended.
+      // Never revive expired work by registering a new observer afterwards.
+      if (cancelled || readerInteractedWithHash || (useHash && hashExpired) ||
+          (savedY !== undefined && !historyPending)) return;
       if (savedY !== undefined) {
         if (restoreHistory()) return;
         // A short loading shell may clamp the offset or lack the passage.
@@ -437,7 +448,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
         window.removeEventListener('touchstart', onReaderGesture);
         window.removeEventListener('pointerdown', onReaderGesture);
         window.removeEventListener('keydown', onReaderKey);
-        if (useHash) window.removeEventListener('focusin', onReaderFocus);
+        if (useHash || savedPosition?.reading) window.removeEventListener('focusin', onReaderFocus);
       }
     };
   }, [entry, activeHash, location.pathname, navigationType]);
