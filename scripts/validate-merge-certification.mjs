@@ -4,6 +4,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { classifyChangedFiles, globToRegExp } from './classify-merge-certification.mjs';
 import { laneTimeoutFailures } from './merge-certification-timeouts.mjs';
+import { readCertificationIdentity, latestMatchingRun, assertRequiredJobs } from './workflow-certification-evidence.mjs';
 
 const root = process.cwd();
 const failures = [];
@@ -305,6 +306,66 @@ expect(!mergeWorkflow.includes('uses: ./.github/workflows/hall-web-runtime-proof
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/brand-deep-audit.yml'), 'aggregate certification must observe painted audit rather than start duplicate browser work');
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/manual-browser-qa.yml'), 'aggregate certification must observe existing Manual Browser QA rather than start duplicate browsers');
 
+// Build/paint input coverage: exact production generators, root HTML and public assets.
+for (const input of [
+  "index.html",
+  "public/images/music/new.webp",
+  "public/audio/song.mp3",
+  "public/data/essays/catalog.json",
+  "public/favicon-32.png",
+  "search-verification.json",
+  "tsconfig.json",
+  "scripts/materialize-brand-art.mjs",
+  "scripts/gen-essay-browser-data.ts",
+  "scripts/gen-community-targets.ts",
+  "scripts/supplementary-poet-artifacts.ts",
+  "scripts/memory-place-artifacts.ts",
+  "scripts/merge-certification-timeouts.mjs",
+  "qa/reference/approved-brand/reference.b64"
+]) {
+  const scope = classifyChangedFiles([input], contract);
+  expect(scope.lanes['site-browser-release'].required, input + ': browser evidence is required');
+  expect(scope.lanes['brand-painted-contrast'].required, input + ': painted evidence is required');
+}
+for (const input of ["scripts/run-webkit-home-reveal-process-isolated.mjs","scripts/qa-github-failure-reporter.mjs","scripts/validate-browser-runtime.ts"]) {
+  expect(classifyChangedFiles([input], contract).lanes['site-browser-release'].required, input + ': browser evidence owner is required');
+}
+for (const input of ['README.md', 'docs/research/example.md', 'suno/clips/ANIMATION.md', 'suno/covers/AGENT.md']) {
+  expect(Object.values(classifyChangedFiles([input], contract).lanes).every(lane => !lane.required), input + ': documentation control must not start conditional lanes');
+}
+const browserWorkflowText = read('.github/workflows/manual-browser-qa.yml');
+const canonicalBrowserJobs = browserWorkflowText.slice(browserWorkflowText.indexOf('\njobs:\n')).split('\n')
+  .filter(line => /^  [a-z0-9-]+:\s*$/.test(line)).map(line => line.trim().slice(0, -1));
+expect(JSON.stringify(canonicalBrowserJobs) === JSON.stringify(contract.lanes['site-browser-release'].requiredJobs), 'required browser job inventory must match canonical workflow job IDs');
+
+// A workflow-level success may contain skipped jobs or refer to another PR.
+const expectedBrowserJobs = ["browser-qa","analytics-route-qa","webkit-home-reveal-qa","premium-home-qa","premium-iphone-critical-qa"];
+expect(JSON.stringify(contract.lanes['site-browser-release'].requiredJobs) === JSON.stringify(expectedBrowserJobs), 'browser certification must require all five actual canonical jobs');
+const fixtureHead = 'a'.repeat(40);
+const fixtureBase = 'b'.repeat(40);
+const fixturePR = { number: 42, head: { sha: fixtureHead, ref: 'fix/reader', repo: { id: 1 } }, base: { sha: fixtureBase, ref: 'main', repo: { id: 1 } } };
+const fixtureIdentity = readCertificationIdentity({ pull_request: fixturePR }, fixtureHead);
+const fixtureRun = { id: 100, head_sha: fixtureHead, head_branch: 'fix/reader', head_repository: { id: 1 }, event: 'pull_request', created_at: '2026-01-01T00:00:00Z', pull_requests: [fixturePR] };
+const otherRun = { ...fixtureRun, id: 101, created_at: '2026-01-02T00:00:00Z', pull_requests: [{ ...fixturePR, number: 43 }] };
+expect(latestMatchingRun({ workflow_runs: [otherRun, fixtureRun] }, fixtureIdentity, 'pull_request')?.id === 100, 'newer different PR sharing head must not shadow exact PR');
+expect(latestMatchingRun({ workflow_runs: [otherRun] }, fixtureIdentity, 'pull_request') === null, 'different PR must not certify');
+expect(latestMatchingRun({ workflow_runs: [{ ...fixtureRun, pull_requests: [{ ...fixturePR, base: { ...fixturePR.base, sha: 'c'.repeat(40) } }] }] }, fixtureIdentity, 'pull_request') === null, 'different base must not certify');
+const fixtureJobs = expectedBrowserJobs.map(name => ({ name, run_id: 100, head_sha: fixtureHead, status: 'completed', conclusion: 'success' }));
+try { assertRequiredJobs({ total_count: fixtureJobs.length, jobs: fixtureJobs }, fixtureRun, expectedBrowserJobs); }
+catch (error) { failures.push('valid canonical job inventory rejected: ' + error.message); }
+for (const [label, rows] of [
+  ['skipped', fixtureJobs.map((job, i) => i ? job : { ...job, conclusion: 'skipped' })],
+  ['missing', fixtureJobs.slice(1)],
+  ['wrong run', fixtureJobs.map((job, i) => i ? job : { ...job, run_id: 101 })],
+  ['wrong head', fixtureJobs.map((job, i) => i ? job : { ...job, head_sha: fixtureBase })],
+  ['duplicate', [...fixtureJobs, fixtureJobs[0]]],
+]) {
+  let rejected = false;
+  try { assertRequiredJobs({ total_count: rows.length, jobs: rows }, fixtureRun, expectedBrowserJobs); }
+  catch { rejected = true; }
+  expect(rejected, 'canonical job evidence must reject ' + label);
+}
+
 const waiter = read('scripts/wait-for-workflow-certification.mjs');
 for (const token of [
   'path.posix.basename(workflowFile)',
@@ -314,6 +375,9 @@ for (const token of [
   "run.status === 'completed'",
   "run.conclusion !== 'success'",
   'GITHUB_TOKEN',
+  'GITHUB_EVENT_PATH',
+  'latestMatchingRun',
+  'assertRequiredJobs',
 ]) {
   expect(waiter.includes(token), `workflow waiter lost exact-head/terminal invariant: ${token}`);
 }

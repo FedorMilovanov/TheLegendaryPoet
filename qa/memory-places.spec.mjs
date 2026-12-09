@@ -330,7 +330,8 @@ test('cutout reveals its documentary original and falls back without a second ga
   expect(framed.scrollLeft).toBe(0);
   expect(framed.scrollTop).toBe(0);
   const sample = locator => locator.evaluate(async node => {
-    // Native load readiness is not a completed WebP decode in WebKit.
+    // The app's loaded state guarantees a native source, not that Safari has
+    // completed decoding its WebP alpha plane before canvas pixel inspection.
     await node.decode();
     const canvas = document.createElement('canvas');
     canvas.width = node.naturalWidth; canvas.height = node.naturalHeight;
