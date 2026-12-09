@@ -120,6 +120,8 @@ it is not authorization to publish or spend credits without a generation request
 For requests to create, animate or edit a creative video (Suno or other projects), read
 `suno/clips/AGENT.md` and `suno/clips/README.md`, then the relevant project or case.
 For motion prompts and video EDIT, use `suno/clips/ANIMATION.md`.
+For Shorts, promotional clips, trailers, teasers and end titles, also read
+`suno/clips/PROMO.md`; preserve the latest owner cut and approved design.
 Use the established visual canon. For N different shots, use N independent briefs
 and generation tasks within verified tool limits. Where the interface supports
 two-candidate battles, use one battle per shot; for one image or edit do not duplicate
