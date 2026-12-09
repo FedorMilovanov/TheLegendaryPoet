@@ -9,7 +9,7 @@ import { useAudioPlayer } from '../components/music/AudioPlayerProvider';
 import { Star, Heart, BookOpen, ArrowRight, AudioWaveform } from '../components/PremiumIcons';
 import { useFavoritePoems } from '../hooks/useFavoritePoems';
 import { useSeo } from '../hooks/useSeo';
-import { reconcileFavoritePoems, removeFavoritePoem } from '../utils/myArchiveStore';
+import { removeFavoritePoem } from '../utils/myArchiveStore';
 import { titleCase } from '../utils/titleCase';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
 
@@ -19,8 +19,6 @@ const addedDateFormatter = new Intl.DateTimeFormat('ru-RU', {
   month: 'short',
   year: 'numeric',
 });
-
-const validPoemIds = [...poemIndex.keys()];
 
 function normalizeSearch(value: string) {
   return value
@@ -53,14 +51,12 @@ export default function MyArchivePage() {
   });
 
   useEffect(() => {
-    reconcileFavoritePoems(validPoemIds);
-  }, []);
-
-  useEffect(() => {
     setVisibleLimit(PAGE_SIZE);
   }, [deferredQuery, sortBy]);
 
   const archivedPoems = useMemo(() => {
+    // The local catalog is a display projection, not deletion authority.
+    // Older builds and rollbacks must not tombstone unrecognized favorites.
     const resolved = favorites
       .map((favorite) => {
         const entry = poemIndex.get(favorite.id);

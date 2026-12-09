@@ -67,6 +67,17 @@ test.describe('reader outcome journeys', () => {
     await expect(savedButton).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('status').filter({ hasText: 'Добавлено в архив' })).toBeVisible();
 
+    // A favorite from a newer catalog survives viewing an older release.
+    // Unknown metadata is not evidence that the reader requested deletion.
+    const beforeArchive = await page.evaluate(key => {
+      const snapshot = JSON.parse(localStorage.getItem(key) || '{}');
+      snapshot.operations.push({ id: 'future-catalog-poem', favorite: true,
+        addedAt: Date.now(), generation: '1', writerId: 'fixture:future-catalog' });
+      const raw = JSON.stringify(snapshot);
+      localStorage.setItem(key, raw);
+      return raw;
+    }, ARCHIVE_STORAGE_KEY);
+
     await page.goto(`${BASE_URL}/archive`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
     await expect(page.getByRole('heading', { level: 1, name: /Мой Архив/i })).toBeVisible();
@@ -76,6 +87,9 @@ test.describe('reader outcome journeys', () => {
     await expect(archivedLink).toBeVisible();
     const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), ARCHIVE_STORAGE_KEY);
     expect(persisted.operations?.find(operation => operation.id === 'yesenin-4')?.favorite).toBe(true);
+    expect(persisted.operations?.find(operation => operation.id === 'future-catalog-poem')?.favorite).toBe(true);
+    expect(await page.evaluate(key => localStorage.getItem(key), ARCHIVE_STORAGE_KEY)).toBe(beforeArchive);
+    await expect(page.locator('[data-archive-remove-id="future-catalog-poem"]')).toHaveCount(0);
 
     const search = page.getByRole('searchbox', { name: 'Поиск по сохранённым стихам' });
     await search.fill(title);
