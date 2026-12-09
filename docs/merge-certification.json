@@ -132,7 +132,21 @@
         "vite.config.ts",
         ".github/actions/setup-node-deps/**",
         ".github/actions/install-build-tools/**",
-        ".github/actions/install-playwright/**"
+        ".github/actions/install-playwright/**",
+        "scripts/wait-for-workflow-certification.mjs",
+        "scripts/workflow-certification-evidence.mjs",
+        "index.html",
+        "public/**",
+        "search-verification.json",
+        "tsconfig*.json",
+        "scripts/materialize-brand-art.mjs",
+        "scripts/gen-essay-browser-data.ts",
+        "scripts/gen-community-targets.ts",
+        "scripts/supplementary-poet-artifacts.ts",
+        "scripts/memory-place-artifacts.ts",
+        "scripts/merge-certification-timeouts.mjs",
+        "qa/reference/approved-brand/**",
+        ".github/actions/start-preview/**"
       ],
       "waiterJob": "brand-painted-contrast",
       "waiterJobTimeoutMinutes": 180
@@ -160,10 +174,33 @@
         "package-lock.json",
         "vite.config.ts",
         ".github/actions/**",
-        "scripts/run-webkit-process-isolated.mjs"
+        "scripts/run-webkit-process-isolated.mjs",
+        "scripts/wait-for-workflow-certification.mjs",
+        "scripts/workflow-certification-evidence.mjs",
+        "index.html",
+        "public/**",
+        "search-verification.json",
+        "tsconfig*.json",
+        "scripts/materialize-brand-art.mjs",
+        "scripts/gen-essay-browser-data.ts",
+        "scripts/gen-community-targets.ts",
+        "scripts/supplementary-poet-artifacts.ts",
+        "scripts/memory-place-artifacts.ts",
+        "scripts/merge-certification-timeouts.mjs",
+        "qa/reference/approved-brand/**",
+        "scripts/run-webkit-home-reveal-process-isolated.mjs",
+        "scripts/qa-github-failure-reporter.mjs",
+        "scripts/validate-browser-runtime.ts"
       ],
       "waiterJob": "site-browser-qa",
-      "waiterJobTimeoutMinutes": 150
+      "waiterJobTimeoutMinutes": 150,
+      "requiredJobs": [
+        "browser-qa",
+        "analytics-route-qa",
+        "webkit-home-reveal-qa",
+        "premium-home-qa",
+        "premium-iphone-critical-qa"
+      ]
     }
   }
 }

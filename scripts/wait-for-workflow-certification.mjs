@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { readCertificationIdentity, latestMatchingRun, assertRequiredJobs } from './workflow-certification-evidence.mjs';
 
 const CONTRACT_PATH = 'docs/merge-certification.json';
 const API_VERSION = '2022-11-28';
@@ -43,13 +44,14 @@ function repositoryParts() {
   return { owner: match[1], repo: match[2] };
 }
 
-async function fetchRuns({ owner, repo, workflowFile, headSha, event, token }) {
+async function fetchRuns({ owner, repo, workflowFile, headSha, headRef, event, token }) {
   const workflowId = path.posix.basename(workflowFile);
   const workflow = encodeURIComponent(workflowId);
   const query = new URLSearchParams({
     event,
     head_sha: headSha,
-    per_page: '20',
+    branch: headRef,
+    per_page: '100',
   });
   const url = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${workflow}/runs?${query}`;
   const response = await fetch(url, {
@@ -67,9 +69,18 @@ async function fetchRuns({ owner, repo, workflowFile, headSha, event, token }) {
   return response.json();
 }
 
-function latestRun(payload) {
-  return [...(payload.workflow_runs ?? [])]
-    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))[0] ?? null;
+async function fetchLatestJobs({ owner, repo, token }, runId) {
+  const url = `https://api.github.com/repos/${owner}/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100`;
+  const response = await fetch(url, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': API_VERSION,
+      'User-Agent': 'the-legendary-poet-merge-certification',
+    },
+  });
+  if (!response.ok) throw new Error(`GitHub Actions jobs API ${response.status}`);
+  return response.json();
 }
 
 async function main() {
@@ -78,6 +89,7 @@ async function main() {
   if (!laneId) throw new Error('--lane is required');
   const headSha = requireExactSha(args.head);
   const lane = loadLane(laneId);
+  const identity = readCertificationIdentity(JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')), headSha);
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error('GITHUB_TOKEN is required');
   const repository = repositoryParts();
@@ -93,10 +105,11 @@ async function main() {
       ...repository,
       workflowFile: lane.workflowFile,
       headSha,
+      headRef: identity.headRef,
       event: lane.event,
       token,
     });
-    const run = latestRun(payload);
+    const run = latestMatchingRun(payload, identity, lane.event);
     if (!run) {
       console.log(`[${laneId}] no exact-head workflow run found yet for ${headSha}; polling again`);
       await sleep(pollIntervalSeconds * 1000);
@@ -117,7 +130,9 @@ async function main() {
       if (run.conclusion !== 'success') {
         throw new Error(`${laneId} exact-head run ${run.id} completed with ${run.conclusion}`);
       }
-      console.log(`[${laneId}] exact-head certification succeeded in run ${run.id}`);
+      const jobs = await fetchLatestJobs({ ...repository, token }, run.id);
+      assertRequiredJobs(jobs, run, lane.requiredJobs ?? [lane.canonicalJob]);
+      console.log(`[${laneId}] exact-PR/head required-job certification succeeded in run ${run.id}`);
       return;
     }
 
