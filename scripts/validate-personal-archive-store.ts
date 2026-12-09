@@ -1,3 +1,5 @@
+import { archivePoemIndex } from '../src/data/runtime/archivePoemIndex';
+import { poets as canonicalPoets } from '../src/data/library';
 import {
   FAVORITES_CHANGE_EVENT,
   FAVORITES_STORAGE_KEY,
@@ -222,6 +224,20 @@ expect(!isFavoritePoem('removed-poem'), 'pruned poem ids must disappear from the
 const afterReconcile = JSON.parse(storage.getItem(FAVORITES_STORAGE_KEY) ?? '{}') as { operations?: FavoriteArchiveOperation[] };
 expect(afterReconcile.operations?.some((operation) => operation.id === 'removed-poem' && operation.favorite === false) === true, 'reconciliation must retain a tombstone so stale tabs cannot resurrect a removed-library poem');
 expect(beforeReconcileRaw !== storage.getItem(FAVORITES_STORAGE_KEY), 'reconciliation must persist its tombstone state');
+
+// The complete archive projection must preserve every canonical favorite,
+// including works not bundled in the lightweight offline author cards.
+const canonicalPoems = canonicalPoets.flatMap(poet => poet.poems.map(poem => ({poem, poetId: poet.id, poetName: poet.name})));
+expect(archivePoemIndex.size === canonicalPoems.length, 'archive inventory must cover the full canonical library');
+for (const {poem, poetId, poetName} of canonicalPoems) {
+  const entry = archivePoemIndex.get(poem.id);
+  expect(entry?.poetId === poetId && entry.poetName === poetName && entry.poem.title === poem.title && entry.poem.year === poem.year && entry.poem.rating === poem.rating, 'archive metadata must equal canonical poem: ' + poem.id);
+}
+storage.clear();
+for (const id of ['blok-5', 'pushkin-4', 'lermontov-5', 'tyutchev-6', 'yesenin-4']) toggleFavoritePoem(id);
+const beforeFullCatalog = storage.getItem(FAVORITES_STORAGE_KEY);
+const fullCatalogFavorites = reconcileFavoritePoems(archivePoemIndex.keys());
+expect(fullCatalogFavorites.length === 5 && beforeFullCatalog === storage.getItem(FAVORITES_STORAGE_KEY), 'opening archive must never delete valid expanded-corpus favorites');
 
 const leakedCopy = getFavoritePoems();
 leakedCopy.push({ id: 'mutated-outside-store', addedAt: Date.now() });

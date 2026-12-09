@@ -46,12 +46,14 @@ test.describe('reader outcome journeys', () => {
     await page.goto(`${BASE_URL}/poets/sergei-yesenin`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
 
-    const addButton = page.getByRole('button', { name: /^Добавить «.+» в архив$/ }).first();
+    // yesenin-4 is intentionally absent from the bundled three-poem fallback.
+    const addButton = page.locator('#poem-yesenin-4').getByRole('button', { name: /^Добавить «.+» в архив$/ });
+    await expect(addButton).toBeAttached({ timeout: 20_000 });
     await addButton.scrollIntoViewIfNeeded();
     const discoveredPoemCard = addButton.locator('xpath=ancestor::*[starts-with(@id,"poem-")][1]');
     const poemCardId = await discoveredPoemCard.getAttribute('id');
     const title = (await discoveredPoemCard.locator('h3').first().innerText()).replace(/[«»]/g, '').trim();
-    expect(poemCardId).toMatch(/^poem-/);
+    expect(poemCardId).toBe('poem-yesenin-4');
     expect(title.length).toBeGreaterThan(1);
 
     // Freeze the card identity before clicking. A locator chained from the
@@ -72,6 +74,8 @@ test.describe('reader outcome journeys', () => {
     const exactHref = `/poets/sergei-yesenin#${poemCardId}`;
     const archivedLink = page.locator(`a[href="${exactHref}"]`);
     await expect(archivedLink).toBeVisible();
+    const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), ARCHIVE_STORAGE_KEY);
+    expect(persisted.operations?.find(operation => operation.id === 'yesenin-4')?.favorite).toBe(true);
 
     const search = page.getByRole('searchbox', { name: 'Поиск по сохранённым стихам' });
     await search.fill(title);
