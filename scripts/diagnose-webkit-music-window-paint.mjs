@@ -64,14 +64,15 @@ try {
   const realAfter = grab('native-after-snapshot');
   // Calibrate window location/scale only AFTER the unmodified evidence.
   const markers = [
-    {x:witness.width-25,y:20,color:[253,17,173]},
-    {x:20,y:witness.height-25,color:[13,251,73]},
+    {x:witness.width-34,y:20,size:20,color:[253,17,173]},
+    {x:20,y:witness.height-34,size:20,color:[13,251,73]},
+    {x:Math.round(witness.width/2)-10,y:Math.round(witness.height/2)-10,size:20,color:[17,97,253]},
   ];
   await page.evaluate(markers => {
-    for(const {x,y,color} of markers) {
+    for(const {x,y,size,color} of markers) {
       const node=document.createElement('div');
       node.dataset.qaWindowCalibration='true';
-      node.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;left:'+x+'px!important;top:'+y+'px!important;width:12px!important;height:12px!important;background:rgb('+color.join(',')+')!important';
+      node.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;left:'+x+'px!important;top:'+y+'px!important;width:'+size+'px!important;height:'+size+'px!important;background:rgb('+color.join(',')+')!important';
       document.documentElement.append(node);
     }
   },markers);
@@ -100,14 +101,35 @@ try {
       if(w<8||h<8||count<.85*w*h)throw Error('Native screen calibration is not a solid marker');
       return {x:x0,y:y0,w,h,count};
     }
-    const a=locate(markers[0].color),b=locate(markers[1].color);
-    const sx=(a.x-b.x)/(markers[0].x-markers[1].x);
-    const sy=(a.y-b.y)/(markers[0].y-markers[1].y);
-    const ox=a.x-markers[0].x*sx,oy=a.y-markers[0].y*sy;
-    if(sx<.8||sy<.8||sx>4||sy>4||Math.abs(sx-sy)>.05||
-       Math.abs(a.w-12*sx)>2||Math.abs(b.h-12*sy)>2||
-       ox<0||oy<0||ox+witness.width*sx>calibrated.width+1||oy+witness.height*sy>calibrated.height+1)
-      throw Error('Native screen calibration invalid: '+JSON.stringify({a,b,sx,sy,ox,oy}));
+    function calibrateMarkerGeometry(markers, boxes, witness, screen) {
+      // A solid-color detector finds the marker's painted core, not necessarily
+      // its entire CSS box. Use its center (pixel-center coordinates), and
+      // independently verify shape and a third marker, rather than its left edge.
+      const center = box => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
+      const a = center(boxes[0]), b = center(boxes[1]);
+      const sx = (a.x - b.x) / (markers[0].x - markers[1].x);
+      const sy = (a.y - b.y) / (markers[0].y - markers[1].y);
+      const ox = a.x - (markers[0].x + markers[0].size / 2) * sx;
+      const oy = a.y - (markers[0].y + markers[0].size / 2) * sy;
+      if (![sx,sy,ox,oy].every(Number.isFinite) || sx < .8 || sy < .8 || sx > 4 || sy > 4 ||
+          Math.abs(sx-sy) > .05 || ox < -1.5 || oy < -1.5 ||
+          ox + witness.width*sx > screen.width+1.5 || oy + witness.height*sy > screen.height+1.5)
+        throw Error('Native screen mapping invalid: '+JSON.stringify({boxes,sx,sy,ox,oy}));
+      for (let i=0;i<markers.length;i++) {
+        const marker=markers[i], box=boxes[i], c=center(box);
+        const expectedW=marker.size*sx, expectedH=marker.size*sy;
+        if (box.w < .70*expectedW || box.h < .70*expectedH ||
+            box.w > expectedW+2 || box.h > expectedH+2 ||
+            box.count < .85*box.w*box.h ||
+            Math.abs(c.x-(ox+(marker.x+marker.size/2)*sx)) > 2 ||
+            Math.abs(c.y-(oy+(marker.y+marker.size/2)*sy)) > 2)
+          throw Error('Native screen marker geometry invalid: '+JSON.stringify({index:i,box,sx,sy,ox,oy}));
+      }
+      return {sx,sy,ox,oy,boxes};
+    }
+    
+    const boxes=markers.map(marker=>locate(marker.color));
+    const {sx,sy,ox,oy}=calibrateMarkerGeometry(markers,boxes,witness,calibrated);
     function inkCount(img,r,transform) {
       const {sx,sy,ox,oy}=transform;
       const left=Math.max(0,Math.floor(ox+r.x*sx)),top=Math.max(0,Math.floor(oy+r.y*sy));
@@ -136,7 +158,7 @@ try {
       !snapshotMissing?'INCONCLUSIVE_HEADED_SNAPSHOT_DID_NOT_REPRODUCE':
       native.every(v=>v.prefix>0)?'SNAPSHOT_PATH_ONLY_ON_HEADED_LINUX':
       native.every(v=>v.prefix===0)?'NATIVE_WINDOW_ALSO_MISSING_PREFIX':'INCONCLUSIVE_NATIVE_INSTABILITY';
-    return {calibration:{sx,sy,ox,oy,a,b},reports,disposition};
+    return {calibration:{sx,sy,ox,oy,boxes},reports,disposition};
   }, {witness,markers,images:{realBefore:asData(realBefore),snapshot:asData(snapshot),realAfter:asData(realAfter),
     calibration:asData(calibration),snapshotRestored:asData(snapshotRestored),realRestored:asData(realRestored)}});
   fs.writeFileSync(file('result.json'),JSON.stringify({diagnosticOnly:true,testedSha:process.env.TESTED_SHA,
