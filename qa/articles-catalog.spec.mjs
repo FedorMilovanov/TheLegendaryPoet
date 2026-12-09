@@ -526,6 +526,40 @@ for (const theme of ['dark', 'light']) {
       expect((await backgrounds()).includes(inner)).toBe(false);
     }
     await block.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-comparison.png`), animations: 'disabled'});
+    // Element screenshots are cropped; record viewport margins and prove that
+    // both scroll directions expose all cell text without fixed chrome covering it.
+    const checkReading = async () => {
+      const margins = await table.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: document.documentElement.clientWidth - r.right };
+      });
+      const mobile = await page.evaluate(() => innerWidth < 640);
+      expect(margins.left, 'table left viewport margin').toBeGreaterThanOrEqual(mobile ? 15 : 0);
+      expect(margins.right, 'table right viewport margin').toBeGreaterThanOrEqual(mobile ? 15 : 0);
+      for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]) {
+        const copy = cells.nth(i).locator('.essay-comparison-copy');
+        await copy.evaluate(node => node.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}));
+        await expect(copy).toBeInViewport({ratio: 0.99});
+        const visible = await copy.evaluate(node => {
+          const r = node.getBoundingClientRect();
+          return [r.top + 2, r.bottom - 2, (r.top + r.bottom) / 2].every(y =>
+            [r.left + 2, r.right - 2, (r.left + r.right) / 2].every(x => {
+              const top = document.elementFromPoint(x, y);
+              return top && (node.contains(top) || top.contains(node));
+            }));
+        });
+        expect(visible, 'uncovered cell text ' + i).toBe(true);
+      }
+    };
+    await checkReading();
+    await table.locator('thead th').nth(1).evaluate(node => node.scrollIntoView({block:'center', behavior:'instant'}));
+    await page.screenshot({path: path.join(ARTIFACT_DIR, `${testInfo.project.name}-borodino-${theme}-comparison-viewport.png`), animations:'disabled'});
+    if (testInfo.project.name === 'chromium-core') {
+      for (const width of [320, 360, 390, 412, 768, 1024]) {
+        await page.setViewportSize({width, height: 740});
+        await checkReading();
+      }
+    }
   });
   test(`Borodino: responsive reading and complete archival figures (${theme})`, async ({ page }, testInfo) => {
     test.setTimeout(120_000);
