@@ -244,3 +244,23 @@ test('readback catches truncation, substitution and unknown fields; CRLF is tran
   assert.deepEqual(transport.transportDifferences, [{ stage: 'returned', field: 'lyrics', reason: 'CRLF' }]);
   assert.equal(comparePayload(payload, payload, { ...payload, lyrics: payload.lyrics + '\n' }).valid, false);
 });
+
+test('PROMO guide is registered and required', () => fixture(directory => {
+  const relative = 'suno/clips/PROMO.md';
+  fs.unlinkSync(path.join(directory, relative));
+  assert.throws(() => validateKit(directory), error =>
+    error.message.split('\n').includes('missing ' + relative));
+}));
+test('PROMO root route is required', () => fixture(directory => {
+  const file = path.join(directory, 'AGENTS.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('suno/clips/PROMO.md', ''));
+  assert.throws(() => validateKit(directory), /missing agent routing: suno\/clips\/PROMO\.md/);
+}));
+for (const relative of ['suno/clips/AGENT.md', 'suno/clips/README.md']) {
+  test(`PROMO local route required: ${relative}`, () => fixture(directory => {
+    const file = path.join(directory, relative);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('](./PROMO.md)', ''));
+    assert.throws(() => validateKit(directory), error =>
+      error.message.split('\n').includes('missing promo routing: ' + relative));
+  }));
+}
