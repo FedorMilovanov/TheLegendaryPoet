@@ -445,13 +445,24 @@ test('WebKit music transparent quadrant: hit stack and screenshot clip origin', 
   const leftClipAlpha = await measureScreenshotAlphaPlane(page, leftClip);
 
   await page.evaluate(() => window.scrollTo({ top: 180, behavior: 'instant' }));
-  await page.waitForTimeout(400);
+  await expect.poll(() => page.evaluate(() => scrollY), {timeout: 12_000}).toBe(180);
   const afterScroll = await page.screenshot({
     path: path.join(ARTIFACT_DIR, 'iphone-safari-music-origin-after-scroll.png'),
     fullPage: false,
   });
   const afterScrollAlpha = await measureScreenshotAlphaPlane(page, afterScroll);
   const afterScrollStack = await inspectMusicPaintStack(page);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(() => page.evaluate(() => scrollY), {timeout:12_000}).toBe(0);
+  const returned = await page.screenshot({
+    path:path.join(ARTIFACT_DIR,'iphone-safari-music-origin-return-zero.png'),fullPage:false,
+  });
+  const returnedPixels = await measureHistoricalNoiseTile(page,returned);
+  const returnedStack = await inspectMusicPaintStack(page);
+  const cssScale = await page.screenshot({
+    path:path.join(ARTIFACT_DIR,'iphone-safari-music-origin-css-scale.png'),fullPage:false,scale:'css',
+  });
+  const cssScalePixels = await measureHistoricalNoiseTile(page,cssScale);
 
   writeArtifact('iphone-safari-music-origin-diagnostic.json', {
     diagnosticOnly: true,
@@ -461,6 +472,9 @@ test('WebKit music transparent quadrant: hit stack and screenshot clip origin', 
     afterScrollAlpha,
     paintStack,
     afterScrollStack,
+    returnedPixels,
+    returnedStack,
+    cssScalePixels,
     runtime,
   });
   console.log('MUSIC_ORIGIN_DIAGNOSTIC', JSON.stringify({
@@ -468,6 +482,10 @@ test('WebKit music transparent quadrant: hit stack and screenshot clip origin', 
     rightClipAlpha,
     leftClipAlpha,
     afterScrollAlpha,
+    returnedAlpha: returnedPixels.alphaPlane,
+    returnedLabel: returnedPixels.labelPaint,
+    cssScaleAlpha: cssScalePixels.alphaPlane,
+    cssScaleLabel: cssScalePixels.labelPaint,
     prefixHit: paintStack.hitStacks[0]?.stack?.[0],
   }));
   expectDiagnostics(await collectDiagnostics(page));
@@ -539,6 +557,64 @@ test('WebKit music cold document has no procedural shell grain or rectangular pa
   expectCleanRuntime(runtime);
 });
 
+// A DOM-visible heading can still be absent from a WebKit capture.
+// Keep the original PNG and independently count opaque foreground ink in
+// the plain first text run of the actual first-viewport heading.
+async function inspectTopHeading(page) {
+  return page.locator('#main-content h1').first().evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    let opacity = 1;
+    let visible = true;
+    for (let parent = node; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      opacity *= Number(style.opacity);
+      visible &&= style.display !== 'none' && style.visibility === 'visible';
+    }
+    const text = [...node.childNodes].find(child =>
+      child.nodeType === Node.TEXT_NODE && child.textContent.trim().length >= 2);
+    if (!text) throw new Error('No plain heading text run for paint witness');
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const runs = [...range.getClientRects()].filter(r => r.width > 2 && r.height > 2)
+      .map(r => ({left:r.left,top:r.top,right:r.right,bottom:r.bottom}));
+    const color = getComputedStyle(node).color;
+    return {text:node.textContent.trim(), plainText:text.textContent.trim(),
+      color, opacity, visible, scrollY, width:innerWidth, height:innerHeight,
+      rect:{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom}, runs};
+  });
+}
+async function measureHeadingInk(page, screenshot, heading) {
+  return page.evaluate(async ({data, heading}) => {
+    const image = new Image();
+    image.src = data;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Heading paint canvas unavailable');
+    context.fillStyle = heading.color;
+    context.fillRect(0,0,1,1);
+    const ink = [...context.getImageData(0,0,1,1).data].slice(0,3);
+    context.clearRect(0,0,canvas.width,canvas.height);
+    context.drawImage(image,0,0);
+    const sx = canvas.width / heading.width, sy = canvas.height / heading.height;
+    const runs = heading.runs.map(r => {
+      const x = Math.max(0,Math.floor(r.left*sx)), y = Math.max(0,Math.floor(r.top*sy));
+      const right = Math.min(canvas.width,Math.ceil(r.right*sx));
+      const bottom = Math.min(canvas.height,Math.ceil(r.bottom*sy));
+      if (right <= x || bottom <= y) return {matching:0,area:0};
+      const {data:pixels} = context.getImageData(x,y,right-x,bottom-y);
+      let matching = 0;
+      for(let i=0;i<pixels.length;i+=4) {
+        if(pixels[i+3] === 255 && Math.max(...ink.map((c,k)=>Math.abs(c-pixels[i+k]))) <= 24) matching++;
+      }
+      return {x,y,right,bottom,matching,area:(right-x)*(bottom-y)};
+    });
+    return {ink,runs,matching:runs.reduce((sum,r)=>sum+r.matching,0)};
+  }, {data:'data:image/png;base64,'+screenshot.toString('base64'),heading});
+}
+
 for (const [name, route] of ROUTES) {
   test(`WebKit ${name} route keeps one representative lazy landmark and runtime stable`, async ({ page }, testInfo) => {
     onlySafari(testInfo, 'isolated WebKit route probe');
@@ -552,7 +628,25 @@ for (const [name, route] of ROUTES) {
     // upward scroll commands, while the lower landmark has already been proved.
     await gotoRoute(page, route);
     await expectDockInsideViewport(page);
+    const requireHeadingPaint = name === 'archive' || name === 'poets';
+    let heading = null;
+    if (requireHeadingPaint) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator('#main-content h1').first().waitFor({state:'visible', timeout:20_000});
+      await expect.poll(async () => {
+        heading = await inspectTopHeading(page);
+        return heading.visible && heading.opacity > 0.9 && Math.abs(heading.scrollY) <= 1
+          && heading.runs.length > 0 && heading.runs.every(r =>
+            r.top >= 0 && r.bottom <= heading.height && r.right > 0 && r.left < heading.width);
+      }, {timeout:20_000, message:name+' first viewport heading ready for paint capture'}).toBe(true);
+    }
     const topDiagnostics = await collectDiagnostics(page);
+    const screenshot = await page.screenshot({
+      path: path.join(ARTIFACT_DIR, `iphone-safari-${name}-isolated-route.png`),
+      fullPage: false,
+    });
+    const afterCapture = requireHeadingPaint ? await inspectTopHeading(page) : null;
+    const headingPaint = requireHeadingPaint ? await measureHeadingInk(page,screenshot,heading) : null;
     writeArtifact(`iphone-safari-${name}-isolated-route.json`, {
       project: testInfo.project.name,
       name,
@@ -560,11 +654,21 @@ for (const [name, route] of ROUTES) {
       runtime,
       lowerDiagnostics,
       topDiagnostics,
+      heading,
+      afterCapture,
+      headingPaint,
     });
-    await page.screenshot({
-      path: path.join(ARTIFACT_DIR, `iphone-safari-${name}-isolated-route.png`),
-      fullPage: false,
-    });
+    if (requireHeadingPaint) {
+      expect(afterCapture.text, name+' heading unchanged during capture').toBe(heading.text);
+      expect(Math.abs(afterCapture.scrollY-heading.scrollY),name+' capture scroll drift').toBeLessThanOrEqual(1);
+      expect(afterCapture.runs.length,name+' heading run count stable').toBe(heading.runs.length);
+      for (let i=0;i<heading.runs.length;i++) {
+        for(const edge of ['left','top','right','bottom']) {
+          expect(Math.abs(afterCapture.runs[i][edge]-heading.runs[i][edge]),name+' heading geometry stable: '+edge).toBeLessThanOrEqual(1);
+        }
+      }
+      expect(headingPaint.matching, name+' actual heading foreground pixels in original PNG').toBeGreaterThan(0);
+    }
 
     if (name === 'music') {
       const cover = page.locator('.hero-cover');
