@@ -1224,11 +1224,11 @@ export const yeseninPartOnePublic: Essay = {
     {
       "id": "ye1-imli-chronicle-v1-catalogue",
       "title": "Летопись жизни и творчества С. А. Есенина. Том 1. 1895–1916",
-      "url": "https://search.rsl.ru/ru/record/01002391503",
+      "url": "https://biblio.imli.ru/index.php/ruslit/527-esenin-s-a/821-letopis-zhizni-i-tvorchestva-s-a-esenina-tom-1",
       "kind": "research",
       "institution": "ИМЛИ РАН",
       "year": 2003,
-      "note": "Официальная страница публикаций отдела ИМЛИ РАН подтверждает академическую серию; точные факты статьи проверяются по страницам ФЭБ и первичным текстам."
+      "note": "Официальная карточка первого тома в электронной библиотеке ИМЛИ РАН (2003, ISBN 5-9208-0165-4); каталожная запись РГБ № 01002391503. Точные факты статьи проверяются по страницам ФЭБ и первичным текстам."
     },
     {
       "id": "ye1-feb-chronicle-v1-preface",
