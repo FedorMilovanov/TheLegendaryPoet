@@ -14,27 +14,30 @@ const utilitySource = readFileSync(new URL('../../src/utils/smoothScroll.ts', im
 const utilityCompiled = ts.transpileModule(utilitySource, { compilerOptions: {
   module: ts.ModuleKind.CommonJS,
 } }).outputText;
-const scrollUtilities = {};
-vm.runInNewContext(utilityCompiled, { exports: scrollUtilities });
+const bookmarkSource = readFileSync(new URL('../../src/utils/readingBookmark.ts', import.meta.url), 'utf8');
+const bookmarkCompiled = ts.transpileModule(bookmarkSource, { compilerOptions: {
+  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+} }).outputText;
 
 // Execute the actual coordinator, retaining hook refs/effect cleanup and an
 // explicitly delayed animation frame. No browser timing or source-string check.
 function coordinator() {
   const refs = [], effects = [], frames = new Map(), calls = [], events = [], listeners = new Map();
   let anchorDocumentY = 300, anchorAvailable = true, activeObserver = null;
-  let maxY = Infinity, paused = false;
+  let maxY = Infinity, paused = false, readingFlow = null;
+  const documentListeners = new Map();
   let focusRequests = 0, focusCancels = 0;
   let refIndex = 0, effectIndex = 0, nextFrame = 0, nextTimer = 0;
   const timers = new Map(), historyWrites = [];
-  let location = { key: 'first', pathname: '/essay', hash: '' }, navigation = 'POP';
+  let location = { key: 'first', pathname: '/essay', search: '', hash: '' }, navigation = 'POP';
   const window = {
     history: {
       scrollRestoration: 'auto',
       state: null,
       replaceState(state) { this.state = state; historyWrites.push(state); },
     },
-    location: { pathname: '/essay', hash: '', href: '/essay' },
-    scrollY: 0,
+    location: { pathname: '/essay', search: '', hash: '', href: '/essay' },
+    scrollY: 0, scrollX: 0, innerHeight: 900,
     crypto: { randomUUID: () => 'new-native-key' },
     matchMedia: () => ({ matches: true }),
     addEventListener(type, callback) {
@@ -55,7 +58,24 @@ function coordinator() {
     activeElement: null,
     documentElement: { classList: { remove() {} } },
     getElementById: (id) => id === 'target' && anchorAvailable ? target : null,
+    querySelectorAll: selector => selector === '[data-reading-flow]' && readingFlow ? [readingFlow] : [],
+    addEventListener(type, callback) {
+      if (!documentListeners.has(type)) documentListeners.set(type, new Set());
+      documentListeners.get(type).add(callback);
+    },
+    removeEventListener(type, callback) { documentListeners.get(type)?.delete(callback); },
   };
+  const scrollUtilities = {};
+  vm.runInNewContext(utilityCompiled, { exports: scrollUtilities, window, document });
+  const utility = { ...scrollUtilities, isSmoothScrollPaused: () => paused };
+  const bookmark = {};
+  vm.runInNewContext(bookmarkCompiled, {
+    exports: bookmark, window, document,
+    require(name) {
+      if (name === './smoothScroll') return utility;
+      throw new Error('Unexpected bookmark import: ' + name);
+    },
+  });
   const exports = {};
   vm.runInNewContext(compiled, {
     exports, window, document,
@@ -69,7 +89,8 @@ function coordinator() {
         useEffect: registerEffect,
         useLayoutEffect: registerEffect,
       };
-      if (name.endsWith('/smoothScroll')) return { ...scrollUtilities, isSmoothScrollPaused: () => paused };
+      if (name.endsWith('/smoothScroll')) return utility;
+      if (name.endsWith('/readingBookmark')) return bookmark;
       if (name === 'react-router') return { useLocation: () => location, useNavigationType: () => navigation };
       if (name === 'react/jsx-runtime') return { Fragment: 'fragment', jsx: (_type, props) => props.children };
       if (name.endsWith('/focusRuntime')) return { scheduleProgrammaticFocus: () => { focusRequests++; return () => { focusCancels++; }; } };
@@ -86,8 +107,32 @@ function coordinator() {
     window, target, descendant, calls, events, historyWrites, setFocus(value) { document.activeElement = value; }, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
     setAnchorAvailable(value) { anchorAvailable = value; }, mutate() { activeObserver?.callback(); },
     focusStats() { return { focusRequests, focusCancels }; }, hasObserver() { return Boolean(activeObserver); },
+    setReadingFlow(route, top, heights) {
+      if (!route) { readingFlow = null; return; }
+      const rect = (y, height) => ({ top: y - window.scrollY, bottom: y + height - window.scrollY,
+        left: 100, right: 800, width: 700, height });
+      const flow = { dataset: { readingFlow: 'essay' }, clientTop: 0, querySelector: () => null,
+        closest: () => ({ getAttribute: () => route }),
+        getBoundingClientRect: () => rect(top, heights.reduce((a, b) => a + b, 0)),
+        children: [] };
+      let offset = 0;
+      for (const height of heights) {
+        const offsetTop = offset;
+        flow.children.push({ isConnected: true, parentElement: flow, offsetParent: flow, offsetTop,
+          getBoundingClientRect: () => rect(top + offsetTop, height) });
+        offset += height;
+      }
+      readingFlow = flow;
+    },
+    settleScroll() { for (const callback of documentListeners.get('scrollend') ?? []) callback({ target: document }); },
     render(nextLocation = location, nextNavigation = navigation) {
-      location = nextLocation; navigation = nextNavigation; refIndex = effectIndex = 0;
+      // Router receives the live browser location after navigation. Keep the
+      // fixture address and opaque key current without inventing history writes.
+      location = { search: '', ...nextLocation };
+      window.location = { ...window.location, pathname: location.pathname, search: location.search,
+        hash: location.hash, href: location.pathname + location.search + location.hash };
+      if (window.history.state?.key !== location.key) window.history.state = { ...window.history.state, key: location.key };
+      navigation = nextNavigation; refIndex = effectIndex = 0;
       exports.default({ children: null });
       for (const effect of effects) if (effect.pending) {
         effect.pending = false; effect.cleanup = effect.callback();
@@ -560,3 +605,45 @@ for (const order of ['pop-before-render', 'pop-after-render', 'hash-after-render
     assert.equal(app.window.scrollY, 8593);
   });
 }
+
+
+test('semantic POP waits for its own painted content and follows viewport and passage reflow', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame();
+  app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  // Outgoing DOM may still be visible under the incoming address.
+  app.setReadingFlow('/poets', 500, [600, 600, 600]);
+  app.window.innerHeight = 600;
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 0);
+  assert.equal(app.hasObserver(), true);
+  app.setReadingFlow('/essay', 700, [600, 600, 600]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1259);
+  // Same total flow height, different earlier passage geometry.
+  app.setReadingFlow('/essay', 700, [720, 600, 480]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1379);
+  app.window.emit('wheel');
+  app.window.scrollTo({ top: 1400 });
+  app.setReadingFlow('/essay', 900, [720, 600, 480]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1400);
+  assert.equal(app.hasObserver(), false);
+});
+
+test('missing semantic passage uses raw position only after the existing deadline', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame();
+  app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setReadingFlow(null);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 0);
+  app.expireTimers();
+  assert.equal(app.window.scrollY, 957);
+  assert.equal(app.hasObserver(), false);
+});
