@@ -37,6 +37,7 @@ interface DialogSurfaceOptions {
   restoreFocus?: boolean;
   restoreFocusRef?: RefObject<boolean | null>;
   returnFocusRef?: RefObject<HTMLElement | null>;
+  returnFocusResolverRef?: RefObject<(() => HTMLElement | null) | null>;
   /** Animated dialogs retain their overlay lease until AnimatePresence exit completion. */
   deferReleaseUntilUnmount?: boolean;
 }
@@ -56,6 +57,7 @@ export function useDialogSurface({
   restoreFocus = true,
   restoreFocusRef,
   returnFocusRef,
+  returnFocusResolverRef,
   deferReleaseUntilUnmount = false,
 }: DialogSurfaceOptions) {
   const handleRef = useRef<OverlayLockHandle | null>(null);
@@ -125,19 +127,26 @@ export function useDialogSurface({
     return () => {
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', onKeyDown, true);
+      const resolveReturnFocus = returnFocusResolverRef?.current;
       handle.release();
       if (handleRef.current === handle) handleRef.current = null;
 
       const shouldRestoreFocus = restoreFocusRef?.current ?? restoreFocus;
-      if (shouldRestoreFocus && previouslyFocused) {
-        scheduleProgrammaticFocus(() =>
-          previouslyFocused.isConnected && canRestoreOverlayFocus(previouslyFocused)
+      if (shouldRestoreFocus && (resolveReturnFocus || previouslyFocused)) {
+        scheduleProgrammaticFocus(() => {
+          // A later activation must never inherit an older deferred return.
+          if (returnFocusResolverRef && returnFocusResolverRef.current !== resolveReturnFocus) return null;
+          if (resolveReturnFocus) {
+            const target = resolveReturnFocus();
+            return target?.isConnected && canRestoreOverlayFocus(target) ? target : null;
+          }
+          return previouslyFocused?.isConnected && canRestoreOverlayFocus(previouslyFocused)
             ? previouslyFocused
-            : null,
-        );
+            : null;
+        });
       }
     };
-  }, [closeOnEscape, deferReleaseUntilUnmount, dialogRef, initialFocusRef, label, onClose, open, restoreFocus, restoreFocusRef, returnFocusRef]);
+  }, [closeOnEscape, deferReleaseUntilUnmount, dialogRef, initialFocusRef, label, onClose, open, restoreFocus, restoreFocusRef, returnFocusRef, returnFocusResolverRef]);
 
   return {
     isTopmost: useCallback(() => handleRef.current?.isTopmost() ?? false, []),

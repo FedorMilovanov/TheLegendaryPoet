@@ -899,13 +899,29 @@ test('mini player restores the explicit immersive invoker after native exit', as
   await expect(dialog).toHaveCount(0);
   const mini = page.locator('.global-audio-mini').getByRole('button', { name: 'Открыть режим погружения' });
   await expect(mini).toBeVisible();
-  if (hasTouch) await mini.tap(); else await mini.click();
-  await expect(dialog).toBeVisible();
-  await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
-  await expect(mini).toBeFocused();
+  const original = await mini.elementHandle();
+  expect(original).not.toBeNull();
+  const track = await mini.getAttribute('data-mini-immersive-track');
+  expect(track).toBeTruthy();
+  try {
+    if (hasTouch) await mini.tap(); else {
+      await mini.focus();
+      await mini.press('Enter');
+    }
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+    // Force the actual Framer exit to complete before closing the dialog.
+    // Otherwise this can pass by restoring the still-connected original node.
+    await expect.poll(() => original.evaluate(node => node.isConnected)).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
+    await expect(mini).toHaveAttribute('data-mini-immersive-track', track);
+    await expect(mini).toBeFocused();
+    expect(await original.evaluate(node => node.isConnected)).toBe(false);
+  } finally {
+    await original.dispose();
+  }
 });
 test('new reader focus survives dialog cleanup', async ({ page }) => {
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });

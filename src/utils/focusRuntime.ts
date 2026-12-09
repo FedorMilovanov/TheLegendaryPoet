@@ -65,3 +65,13 @@ export function scheduleProgrammaticFocus(resolveTarget: () => HTMLElement | nul
     if (secondFrame) window.cancelAnimationFrame(secondFrame);
   };
 }
+
+/** A remounted invoker is equivalent only within the same route entry and
+ * logical owner. Resolve the current node at focus time, not at close time. */
+export function captureScopedFocusTarget(resolveTarget: () => HTMLElement | null, readOwner: () => string | undefined) {
+  const href = window.location.href;
+  const key = window.history.state?.key;
+  const owner = readOwner();
+  return () => owner !== undefined && readOwner() === owner &&
+    window.location.href === href && window.history.state?.key === key ? resolveTarget() : null;
+}

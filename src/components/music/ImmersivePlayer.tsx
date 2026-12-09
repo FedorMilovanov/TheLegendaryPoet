@@ -25,7 +25,7 @@ export default function ImmersivePlayer() {
   const {
     currentTrack,
     immersiveOpen,
-    immersiveInvokerRef,
+    immersiveReturnFocusRef,
     playing,
     ended,
     status,
@@ -54,7 +54,7 @@ export default function ImmersivePlayer() {
     deferReleaseUntilUnmount: true,
     dialogRef,
     initialFocusRef: closeButtonRef,
-    returnFocusRef: immersiveInvokerRef,
+    returnFocusResolverRef: immersiveReturnFocusRef,
     onClose: closeImmersive,
     label: 'immersive-player',
   });
