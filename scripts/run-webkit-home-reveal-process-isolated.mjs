@@ -110,19 +110,22 @@ for (const [index, suite] of suites.entries()) {
   record(`[webkit-home-process PASS] ${label} elapsed_ms=${elapsedMs}`);
 }
 
-// One independent native-window probe, even when the strict snapshot gate
-// already failed. Xvfb owns a private screen; no workstation or product changes.
+// Three separate native-window probes, even if the strict default paint
+// gate failed. The compositor switch is a diagnostic request, not a waiver
+// or a claim that the installed WebKit necessarily honors the setting.
 if (process.platform === 'linux' && process.env.CI) {
-  record('[webkit-native-window START]');
-  const native = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1600x2200x24',
-    process.execPath, 'scripts/diagnose-webkit-music-window-paint.mjs'], {
-    stdio: 'inherit', env: process.env, timeout: 120_000,
-  });
-  if (native.error || native.status !== 0) {
-    record('[webkit-native-window FAIL] ' + (native.error?.message || native.status));
-    failedContours.push('music-native-window-evidence');
-  } else {
-    record('[webkit-native-window COMPLETE] diagnostic only; strict gate unchanged');
+  for (const variant of ['default','texturemapper','skia']) {
+    record('[webkit-native-window START] ' + variant);
+    const native = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1600x2200x24',
+      process.execPath, 'scripts/diagnose-webkit-music-window-paint.mjs'], {
+      stdio: 'inherit', env: { ...process.env, TLP_WEBKIT_NATIVE_VARIANT: variant }, timeout: 120_000,
+    });
+    if (native.error || native.status !== 0) {
+      record('[webkit-native-window FAIL] ' + variant + ' ' + (native.error?.message || native.status));
+      failedContours.push('music-native-window-evidence-' + variant);
+    } else {
+      record('[webkit-native-window COMPLETE] ' + variant + ' diagnostic only; strict gate unchanged');
+    }
   }
 }
 

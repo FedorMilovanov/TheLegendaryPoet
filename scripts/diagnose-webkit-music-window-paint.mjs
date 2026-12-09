@@ -8,7 +8,11 @@ import path from 'node:path';
 
 const output = path.resolve('qa-artifacts');
 fs.mkdirSync(output, { recursive: true });
-const file = name => path.join(output, 'webkit-music-window-' + name);
+const variant = process.env.TLP_WEBKIT_NATIVE_VARIANT || 'default';
+const variantSettings = { default: null, texturemapper: '0', skia: '1' };
+if (!Object.hasOwn(variantSettings, variant)) throw new Error('Unknown native diagnostic variant');
+const compositionSetting = variantSettings[variant];
+const file = name => path.join(output, 'webkit-music-window-' + (variant === 'default' ? '' : variant + '-') + name);
 const screenWidth = 1600;
 const screenHeight = 2200;
 if (!process.env.DISPLAY) throw new Error('Independent X11 display required');
@@ -22,7 +26,10 @@ const grab = name => {
 const asData = buffer => 'data:image/png;base64,' + buffer.toString('base64');
 const frame = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
-const browser = await webkit.launch({ headless: false });
+// Compare the two runtime compositor selections only in isolated diagnostics.
+const browserEnv = { ...process.env };
+if (compositionSetting !== null) browserEnv.WEBKIT_USE_SKIA_FOR_COMPOSITION = compositionSetting;
+const browser = await webkit.launch({ headless: false, env: browserEnv });
 try {
   const context = await browser.newContext({
     ...devices['iPhone 15 Pro'], locale:'ru-RU', timezoneId:'Europe/Paris', colorScheme:'dark',
@@ -162,8 +169,9 @@ try {
   }, {witness,markers,images:{realBefore:asData(realBefore),snapshot:asData(snapshot),realAfter:asData(realAfter),
     calibration:asData(calibration),snapshotRestored:asData(snapshotRestored),realRestored:asData(realRestored)}});
   fs.writeFileSync(file('result.json'),JSON.stringify({diagnosticOnly:true,testedSha:process.env.TESTED_SHA,
-    browserVersion:browser.version(),witness,...result},null,2)+'\n');
-  console.log('WEBKIT_NATIVE_WINDOW_DIAGNOSIS',JSON.stringify(result));
+    browserVersion:browser.version(), variant, requestedCompositionSetting:compositionSetting,
+    inheritedCompositionSetting:process.env.WEBKIT_USE_SKIA_FOR_COMPOSITION ?? null, witness,...result},null,2)+'\n');
+  console.log('WEBKIT_NATIVE_WINDOW_DIAGNOSIS',JSON.stringify({variant,requestedCompositionSetting:compositionSetting,...result}));
   // A diagnostic classification never satisfies the independent cold paint gate.
 } finally {
   await browser.close();
