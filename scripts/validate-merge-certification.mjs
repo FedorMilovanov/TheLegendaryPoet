@@ -306,6 +306,38 @@ expect(!mergeWorkflow.includes('uses: ./.github/workflows/hall-web-runtime-proof
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/brand-deep-audit.yml'), 'aggregate certification must observe painted audit rather than start duplicate browser work');
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/manual-browser-qa.yml'), 'aggregate certification must observe existing Manual Browser QA rather than start duplicate browsers');
 
+// Build/paint input coverage: exact production generators, root HTML and public assets.
+for (const input of [
+  "index.html",
+  "public/images/music/new.webp",
+  "public/audio/song.mp3",
+  "public/data/essays/catalog.json",
+  "public/favicon-32.png",
+  "search-verification.json",
+  "tsconfig.json",
+  "scripts/materialize-brand-art.mjs",
+  "scripts/gen-essay-browser-data.ts",
+  "scripts/gen-community-targets.ts",
+  "scripts/supplementary-poet-artifacts.ts",
+  "scripts/memory-place-artifacts.ts",
+  "scripts/merge-certification-timeouts.mjs",
+  "qa/reference/approved-brand/reference.b64"
+]) {
+  const scope = classifyChangedFiles([input], contract);
+  expect(scope.lanes['site-browser-release'].required, input + ': browser evidence is required');
+  expect(scope.lanes['brand-painted-contrast'].required, input + ': painted evidence is required');
+}
+for (const input of ["scripts/run-webkit-home-reveal-process-isolated.mjs","scripts/qa-github-failure-reporter.mjs","scripts/validate-browser-runtime.ts"]) {
+  expect(classifyChangedFiles([input], contract).lanes['site-browser-release'].required, input + ': browser evidence owner is required');
+}
+for (const input of ['README.md', 'docs/research/example.md', 'suno/clips/ANIMATION.md', 'suno/covers/AGENT.md']) {
+  expect(Object.values(classifyChangedFiles([input], contract).lanes).every(lane => !lane.required), input + ': documentation control must not start conditional lanes');
+}
+const browserWorkflowText = read('.github/workflows/manual-browser-qa.yml');
+const canonicalBrowserJobs = browserWorkflowText.slice(browserWorkflowText.indexOf('\njobs:\n')).split('\n')
+  .filter(line => /^  [a-z0-9-]+:\s*$/.test(line)).map(line => line.trim().slice(0, -1));
+expect(JSON.stringify(canonicalBrowserJobs) === JSON.stringify(contract.lanes['site-browser-release'].requiredJobs), 'required browser job inventory must match canonical workflow job IDs');
+
 // A workflow-level success may contain skipped jobs or refer to another PR.
 const expectedBrowserJobs = ["browser-qa","analytics-route-qa","webkit-home-reveal-qa","premium-home-qa","premium-iphone-critical-qa"];
 expect(JSON.stringify(contract.lanes['site-browser-release'].requiredJobs) === JSON.stringify(expectedBrowserJobs), 'browser certification must require all five actual canonical jobs');
