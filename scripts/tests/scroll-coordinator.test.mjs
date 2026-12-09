@@ -726,3 +726,67 @@ test('semantic POP retains ownership after route-landmark focus and modal-owned 
   app.expireTimers();
   assert.equal(app.hasObserver(), false);
 });
+
+// Run actual chrome ownership with a deliberately unavailable animation frame.
+function chromeFixture(load) {
+  class HTMLElement {}
+  const listeners = new Map(), classes = new Set(), writes = [];
+  let isolated = false, focusCount = 0, cleanup;
+  const header = { contains: element => element === activeControl };
+  const activeControl = new HTMLElement();
+  const root = { classList: {
+    contains: key => classes.has(key),
+    toggle(key, value) { writes.push([key, value]); if (value) classes.add(key); else classes.delete(key); },
+    remove: key => classes.delete(key),
+  }};
+  const document = { documentElement: root, activeElement: activeControl,
+    querySelectorAll: () => [header], getElementById: () => ({}) };
+  const window = { scrollY: 0,
+    addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+  };
+  const emit = type => { for (const fn of listeners.get(type) ?? []) fn(); };
+  load({ window, document, HTMLElement, useEffect: fn => { cleanup = fn(); },
+    useLocation: () => ({ pathname: '/' }),
+    focusProgrammatically: () => { focusCount++; document.activeElement = null; },
+    createIsolationScope: () => ({ sync() { isolated = true; }, clear() { isolated = false; } }),
+    requestAnimationFrame: () => { throw Error('chrome state must not wait for another frame'); },
+  });
+  return { emit, scroll(y) { window.scrollY = y; emit('scroll'); },
+    overlay(value) { if (value) classes.add('overlay-open'); else classes.delete('overlay-open'); },
+    hidden: () => classes.has('chrome-hidden'), isolated: () => isolated,
+    writes, focusCount: () => focusCount, cleanup: () => cleanup(),
+  };
+}
+function assertChromeOwnership(load, assert) {
+  const c = chromeFixture(load);
+  c.scroll(250); assert.equal(c.hidden(), true); assert.equal(c.isolated(), true);
+  assert.equal(c.focusCount(), 1);
+  c.scroll(260); c.scroll(261); assert.equal(c.writes.length, 1);
+  c.scroll(252); assert.equal(c.hidden(), false); assert.equal(c.isolated(), false);
+  c.scroll(900); assert.equal(c.hidden(), true);
+  c.overlay(true); c.scroll(0); assert.equal(c.hidden(), true);
+  c.overlay(false); c.scroll(900); c.emit('tlp-scroll-resumed'); assert.equal(c.hidden(), true);
+  c.emit('tlp-anchor-navigation'); assert.equal(c.hidden(), false);
+  c.scroll(1200); assert.equal(c.hidden(), false);
+  c.emit('pointerdown'); c.scroll(1220); assert.equal(c.hidden(), true);
+  c.scroll(96); assert.equal(c.hidden(), false);
+  c.scroll(600); c.cleanup(); assert.equal(c.hidden(), false); assert.equal(c.isolated(), false);
+  c.scroll(900); assert.equal(c.hidden(), false);
+}
+
+test('native scroll owns chrome state even when a rendering frame is unavailable', () => {
+  const chromeSource = readFileSync(new URL('../../src/hooks/useAutoHideChrome.ts', import.meta.url), 'utf8');
+  const chromeCompiled = ts.transpileModule(chromeSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  assertChromeOwnership(ctx => {
+    const exports = {};
+    vm.runInNewContext(chromeCompiled, { ...ctx, exports, require(name) {
+      if (name === 'react') return { useEffect: ctx.useEffect };
+      if (name === 'react-router') return { useLocation: ctx.useLocation };
+      if (name.endsWith('/focusRuntime')) return { focusProgrammatically: ctx.focusProgrammatically };
+      if (name.endsWith('/accessibilityIsolation')) return { createIsolationScope: ctx.createIsolationScope };
+      throw Error('Unexpected chrome import: ' + name);
+    }});
+    exports.useAutoHideChrome();
+  }, assert);
+});
