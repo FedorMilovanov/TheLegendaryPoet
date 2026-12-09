@@ -996,6 +996,8 @@ test('immersive exit survives lost native completion without early overlay relea
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   await expect(dialog).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
+  // Escape must originate inside the active dialog, not the now-inert invoker.
+  await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
   await dialog.evaluate(node => {
     const nativeAnimate = node.animate.bind(node);
     node.animate = (...args) => {
@@ -1019,7 +1021,19 @@ test('immersive exit survives lost native completion without early overlay relea
     };
   });
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  try {
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  } catch (error) {
+    console.log('STALLED_EXIT_FAILURE', JSON.stringify(await page.evaluate(() => ({
+      overlay: window.__TLP_OVERLAY_DEBUG,
+      active: document.activeElement?.outerHTML.slice(0, 400),
+      probe: window.__qaStalledNativeExit,
+      animations: document.querySelector('[aria-labelledby="immersive-track-title"]')?.getAnimations().map(a => ({
+        state: a.playState, pending: a.pending, time: a.currentTime,
+      })),
+    }))));
+    throw error;
+  }
   const proof = await page.evaluate(() => window.__qaStalledNativeExit?.forced);
   expect(proof).toBeTruthy();
   expect(proof.elapsed).toBeGreaterThanOrEqual(1750);
