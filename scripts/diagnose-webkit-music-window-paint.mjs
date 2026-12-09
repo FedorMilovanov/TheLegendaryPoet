@@ -1,0 +1,148 @@
+// Separate native-window evidence from Playwright's snapshotRect path.
+// Run on the existing Linux hosted runner, under a private Xvfb display.
+// No product CSS, screenshot masks, or release-gate overrides.
+import { webkit, devices } from 'playwright';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const output = path.resolve('qa-artifacts');
+fs.mkdirSync(output, { recursive: true });
+const file = name => path.join(output, 'webkit-music-window-' + name);
+const screenWidth = 1600;
+const screenHeight = 2200;
+if (!process.env.DISPLAY) throw new Error('Independent X11 display required');
+const grab = name => {
+  const dest = file(name + '.png');
+  execFileSync('ffmpeg', ['-hide_banner','-loglevel','error','-y','-f','x11grab',
+    '-draw_mouse','0','-video_size',screenWidth+'x'+screenHeight,'-i',process.env.DISPLAY,
+    '-frames:v','1','-threads','1',dest], { timeout: 15000 });
+  return fs.readFileSync(dest);
+};
+const asData = buffer => 'data:image/png;base64,' + buffer.toString('base64');
+const frame = page => page.evaluate(() => new Promise(resolve =>
+  requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const browser = await webkit.launch({ headless: false });
+try {
+  const context = await browser.newContext({
+    ...devices['iPhone 15 Pro'], locale:'ru-RU', timezoneId:'Europe/Paris', colorScheme:'dark',
+  });
+  const page = await context.newPage();
+  const response = await page.goto((process.env.QA_BASE_URL || 'http://127.0.0.1:4173') + '/music', {
+    waitUntil:'domcontentloaded', timeout:30000,
+  });
+  if (!response?.ok()) throw new Error('Music document unavailable');
+  await page.locator('.hero-cover').waitFor({state:'visible', timeout:20000});
+  await page.locator('.hero-cover').evaluate(image => image.decode());
+  await page.locator('.page-wipe').waitFor({state:'hidden',timeout:20000});
+  await page.getByRole('status',{name:'Загрузка страницы'}).waitFor({state:'hidden',timeout:20000});
+  await page.evaluate(() => document.fonts.ready);
+  await page.bringToFront();
+  await frame(page);
+  const witness = await page.evaluate(() => {
+    const label = [...document.querySelectorAll('.section-label')]
+      .find(node => node.textContent.trim() === 'Музыкальные публикации');
+    if (!label || label.firstChild?.nodeType !== Node.TEXT_NODE) throw Error('Missing music label');
+    const rect = (start,end) => {
+      const range = document.createRange();
+      range.setStart(label.firstChild,start); range.setEnd(label.firstChild,end);
+      const r=range.getBoundingClientRect();
+      return {x:r.x,y:r.y,w:r.width,h:r.height};
+    };
+    const c=document.createElement('canvas');c.width=c.height=1;
+    const g=c.getContext('2d');g.fillStyle=getComputedStyle(label).color;g.fillRect(0,0,1,1);
+    return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,scrollY,
+      prefix:rect(0,3),suffix:rect(label.firstChild.length-3,label.firstChild.length),
+      ink:[...g.getImageData(0,0,1,1).data].slice(0,3)};
+  });
+  if (witness.scrollY !== 0 || witness.prefix.x + witness.prefix.w > 180 || witness.suffix.x < 180)
+    throw Error('Exact top-viewport witness not comparable');
+  // Capture the real displayed frame BEFORE invoking snapshotRect, not a
+  // screenshot of a modified or repainted diagnostic page.
+  const realBefore = grab('native-before-snapshot');
+  const snapshot = await page.screenshot({path:file('playwright.png'),scale:'css'});
+  const realAfter = grab('native-after-snapshot');
+  // Calibrate window location/scale only AFTER the unmodified evidence.
+  const markers = [
+    {x:witness.width-25,y:20,color:[253,17,173]},
+    {x:20,y:witness.height-25,color:[13,251,73]},
+  ];
+  await page.evaluate(markers => {
+    for(const {x,y,color} of markers) {
+      const node=document.createElement('div');
+      node.dataset.qaWindowCalibration='true';
+      node.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;left:'+x+'px!important;top:'+y+'px!important;width:12px!important;height:12px!important;background:rgb('+color.join(',')+')!important';
+      document.documentElement.append(node);
+    }
+  },markers);
+  await frame(page);
+  const calibration=grab('native-calibration');
+  await page.evaluate(()=>document.querySelectorAll('[data-qa-window-calibration]').forEach(node=>node.remove()));
+  await frame(page);
+  const snapshotRestored = await page.screenshot({path:file('playwright-restored.png'),scale:'css'});
+  const realRestored=grab('native-restored');
+  const result = await page.evaluate(async ({images,markers,witness})=>{
+    async function pixels(src) {
+      const image=new Image();image.src=src;await image.decode();
+      const c=document.createElement('canvas');c.width=image.naturalWidth;c.height=image.naturalHeight;
+      const g=c.getContext('2d');g.drawImage(image,0,0);
+      return {width:c.width,height:c.height,rgba:g.getImageData(0,0,c.width,c.height).data};
+    }
+    const calibrated=await pixels(images.calibration);
+    function locate(color) {
+      let x0=calibrated.width,y0=calibrated.height,x1=-1,y1=-1,count=0;
+      for(let y=0;y<calibrated.height;y++)for(let x=0;x<calibrated.width;x++){
+        const i=(y*calibrated.width+x)*4;
+        if(color.some((c,j)=>Math.abs(calibrated.rgba[i+j]-c)>1))continue;
+        x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);count++;
+      }
+      const w=x1-x0+1,h=y1-y0+1;
+      if(w<8||h<8||count<.85*w*h)throw Error('Native screen calibration is not a solid marker');
+      return {x:x0,y:y0,w,h,count};
+    }
+    const a=locate(markers[0].color),b=locate(markers[1].color);
+    const sx=(a.x-b.x)/(markers[0].x-markers[1].x);
+    const sy=(a.y-b.y)/(markers[0].y-markers[1].y);
+    const ox=a.x-markers[0].x*sx,oy=a.y-markers[0].y*sy;
+    if(sx<.8||sy<.8||sx>4||sy>4||Math.abs(sx-sy)>.05||
+       Math.abs(a.w-12*sx)>2||Math.abs(b.h-12*sy)>2||
+       ox<0||oy<0||ox+witness.width*sx>calibrated.width+1||oy+witness.height*sy>calibrated.height+1)
+      throw Error('Native screen calibration invalid: '+JSON.stringify({a,b,sx,sy,ox,oy}));
+    function inkCount(img,r,transform) {
+      const {sx,sy,ox,oy}=transform;
+      const left=Math.max(0,Math.floor(ox+r.x*sx)),top=Math.max(0,Math.floor(oy+r.y*sy));
+      const right=Math.min(img.width,Math.ceil(ox+(r.x+r.w)*sx)),bottom=Math.min(img.height,Math.ceil(oy+(r.y+r.h)*sy));
+      let matching=0;
+      for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+        const i=(y*img.width+x)*4;
+        if(img.rgba[i+3]===255&&witness.ink.every((c,j)=>Math.abs(img.rgba[i+j]-c)<=24))matching++;
+      }
+      return matching;
+    }
+    const reports={};
+    for(const [name,src] of Object.entries(images)){
+      if(name==='calibration')continue;
+      const img=await pixels(src),native=name.startsWith('real');
+      const transform=native?{sx,sy,ox,oy}:{sx:img.width/witness.width,sy:img.height/witness.height,ox:0,oy:0};
+      let nonopaque=0;for(let i=3;i<img.rgba.length;i+=4)if(img.rgba[i]!==255)nonopaque++;
+      reports[name]={width:img.width,height:img.height,nonopaque,
+        prefix:inkCount(img,witness.prefix,transform),suffix:inkCount(img,witness.suffix,transform)};
+    }
+    const p=reports.snapshot,r=reports.snapshotRestored;
+    const native=[reports.realBefore,reports.realAfter,reports.realRestored];
+    const controls=native.every(v=>v.suffix>0)&&p.suffix>0&&r.suffix>0;
+    const snapshotMissing=p.nonopaque>0&&p.prefix===0&&r.nonopaque>0&&r.prefix===0;
+    const disposition=!controls?'INCONCLUSIVE_CONTROL':
+      !snapshotMissing?'INCONCLUSIVE_HEADED_SNAPSHOT_DID_NOT_REPRODUCE':
+      native.every(v=>v.prefix>0)?'SNAPSHOT_PATH_ONLY_ON_HEADED_LINUX':
+      native.every(v=>v.prefix===0)?'NATIVE_WINDOW_ALSO_MISSING_PREFIX':'INCONCLUSIVE_NATIVE_INSTABILITY';
+    return {calibration:{sx,sy,ox,oy,a,b},reports,disposition};
+  }, {witness,markers,images:{realBefore:asData(realBefore),snapshot:asData(snapshot),realAfter:asData(realAfter),
+    calibration:asData(calibration),snapshotRestored:asData(snapshotRestored),realRestored:asData(realRestored)}});
+  fs.writeFileSync(file('result.json'),JSON.stringify({diagnosticOnly:true,testedSha:process.env.TESTED_SHA,
+    browserVersion:browser.version(),witness,...result},null,2)+'\n');
+  console.log('WEBKIT_NATIVE_WINDOW_DIAGNOSIS',JSON.stringify(result));
+  // A diagnostic classification never satisfies the independent cold paint gate.
+} finally {
+  await browser.close();
+}
