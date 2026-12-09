@@ -48,6 +48,10 @@ smoothScroll.scrollToId('target');
 assertContract(nativeScrolls[1]?.top === 554, 'reduced-motion navigation must preserve the same anchor geometry');
 assertContract(nativeScrolls[1]?.behavior === 'auto', 'reduced motion must disable animated anchor scrolling');
 
+const beforePauseStates: boolean[] = [];
+const unregisterBeforePause = smoothScroll.registerBeforeScrollPause(() => {
+  beforePauseStates.push(smoothScroll.isSmoothScrollPaused());
+});
 const releaseFirst = smoothScroll.pauseSmoothScroll('first-overlay');
 const releaseSecond = smoothScroll.pauseSmoothScroll('second-overlay');
 assertContract(smoothScroll.isSmoothScrollPaused(), 'nested overlays must register a paused state');
@@ -59,6 +63,11 @@ assertContract(!smoothScroll.isSmoothScrollPaused(), 'closing the final overlay 
 releaseSecond(400);
 assertContract(!smoothScroll.isSmoothScrollPaused(), 'overlay release functions must remain idempotent');
 assertContract(scrollEvents.length === 1 && scrollEvents[0] === 'tlp-scroll-resumed', 'final overlay release must notify the coordinator exactly once');
+assertContract(beforePauseStates.length === 1 && beforePauseStates[0] === false, 'departure capture must run once before the first pause, not inside nested locks');
+unregisterBeforePause();
+const releaseUnregistered = smoothScroll.pauseSmoothScroll('unregistered-overlay');
+releaseUnregistered();
+assertContract(beforePauseStates.length === 1, 'disposed departure sampler must not receive later overlay locks');
 
 const coordinatorSource = readFileSync(new URL('../src/components/SmoothScroll.tsx', import.meta.url), 'utf8');
 const smoothScrollSource = readFileSync(new URL('../src/utils/smoothScroll.ts', import.meta.url), 'utf8');

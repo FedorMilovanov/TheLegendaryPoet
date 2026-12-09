@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
-import { anchorScrollOffset, decodeHash, isSmoothScrollPaused } from '../utils/smoothScroll';
+import { anchorScrollOffset, decodeHash, isSmoothScrollPaused, registerBeforeScrollPause } from '../utils/smoothScroll';
 import { createReadingDepartureSampler, resolvePagePosition, type PagePosition } from '../utils/readingBookmark';
 
 const HASH_OBSERVER_TIMEOUT_MS = 15_000;
@@ -142,7 +142,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     const onScrollEnd = (event: Event) => { if (event.target === document) capture(); };
     navigation?.addEventListener('navigate', capture);
     document.addEventListener('scrollend', onScrollEnd);
-    window.addEventListener('tlp-before-reader-lock', capture);
+    const unregisterBeforePause = registerBeforeScrollPause(capture);
     window.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('click', rememberClick, { capture: true });
     window.addEventListener('keydown', remember, { capture: true });
@@ -151,7 +151,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     return () => {
       navigation?.removeEventListener('navigate', capture);
       document.removeEventListener('scrollend', onScrollEnd);
-      window.removeEventListener('tlp-before-reader-lock', capture);
+      unregisterBeforePause();
       window.removeEventListener('scroll', remember);
       window.removeEventListener('click', rememberClick, { capture: true });
       window.removeEventListener('keydown', remember, { capture: true });
