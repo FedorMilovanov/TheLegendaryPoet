@@ -758,6 +758,57 @@ test.describe('animated modal exit lifetime', () => {
   }
 });
 
+// Keep the controlled interruption in the page task that creates the real
+// exit animation. A protocol round trip can exceed the product's independent
+// liveness deadline; do not extend that deadline to accommodate the test.
+async function armInterruptedNativeExit(dialog, interruption) {
+  await dialog.evaluate((node, kind) => {
+    const animate = node.animate.bind(node);
+    node.animate = (...args) => {
+      const animation = animate(...args);
+      const frames = args[0];
+      if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
+        animation.pause();
+        // Native exit installs its finish/cancel/visibility handlers before
+        // returning to this microtask. Record the actual pre-stimulus lease.
+        queueMicrotask(() => {
+          const root = document.getElementById('root');
+          const overlay = window.__TLP_OVERLAY_DEBUG;
+          const proof = {
+            at: performance.now(),
+            connected: node.isConnected,
+            depth: overlay?.depth,
+            topLabel: overlay?.topLabel,
+            inert: root?.inert,
+            ariaHidden: root?.getAttribute('aria-hidden'),
+            position: document.body.style.position,
+            stimulus: null,
+          };
+          window.__qaInterruptedExitProof = proof;
+          if (!proof.connected || proof.depth !== 1 || proof.topLabel !== 'immersive-player' ||
+              proof.inert !== true || proof.ariaHidden !== 'true' || proof.position !== 'fixed') return;
+          if (kind === 'cancel') animation.cancel();
+          else {
+            // The visibility transition is injected; the animation and portal are real.
+            Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+            document.dispatchEvent(new Event('visibilitychange'));
+          }
+          proof.stimulus = kind;
+        });
+      }
+      return animation;
+    };
+  }, interruption);
+}
+
+async function expectInterruptedNativeExit(page, interruption) {
+  await expect.poll(() => page.evaluate(() => window.__qaInterruptedExitProof ?? null))
+    .toMatchObject({
+      connected: true, depth: 1, topLabel: 'immersive-player',
+      inert: true, ariaHidden: 'true', position: 'fixed', stimulus: interruption,
+    });
+}
+
 for (const interruption of ['cancel', 'hidden']) {
   test(`immersive native exit interruption releases the actual dialog and overlay lease: ${interruption}`, async ({ page }) => {
     const runtime = attachRuntimeDiagnostics(page);
@@ -773,31 +824,10 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect(dialog).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
 
-    await dialog.evaluate(node => {
-      const animate = node.animate.bind(node);
-      node.animate = (...args) => {
-        const animation = animate(...args);
-        const frames = args[0];
-        if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
-          animation.pause();
-          window.__qaInterruptedExit = animation;
-        }
-        return animation;
-      };
-    });
+    await armInterruptedNativeExit(dialog, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
     await close.press('Enter');
-    await expect.poll(() => page.evaluate(() => Boolean(window.__qaInterruptedExit))).toBe(true);
-    await expect(dialog).toBeAttached();
-    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
-    await page.evaluate(kind => {
-      if (kind === 'cancel') window.__qaInterruptedExit.cancel();
-      else {
-        // Inject the visibility transition; the animation and portal are real.
-        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-        document.dispatchEvent(new Event('visibilitychange'));
-      }
-    }, interruption);
+    await expectInterruptedNativeExit(page, interruption);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
@@ -830,31 +860,10 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect(dialog).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
 
-    await dialog.evaluate(node => {
-      const animate = node.animate.bind(node);
-      node.animate = (...args) => {
-        const animation = animate(...args);
-        const frames = args[0];
-        if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
-          animation.pause();
-          window.__qaInterruptedExit = animation;
-        }
-        return animation;
-      };
-    });
+    await armInterruptedNativeExit(dialog, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
     await close.tap();
-    await expect.poll(() => page.evaluate(() => Boolean(window.__qaInterruptedExit))).toBe(true);
-    await expect(dialog).toBeAttached();
-    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
-    await page.evaluate(kind => {
-      if (kind === 'cancel') window.__qaInterruptedExit.cancel();
-      else {
-        // Inject the visibility transition; the animation and portal are real.
-        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-        document.dispatchEvent(new Event('visibilitychange'));
-      }
-    }, interruption);
+    await expectInterruptedNativeExit(page, interruption);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     const releaseState = await page.evaluate(() => {
