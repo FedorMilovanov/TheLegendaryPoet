@@ -122,7 +122,7 @@ export default function PoemFacsimile({ document }: { document: FacsimileData })
             <button ref={closeRef} type="button" onClick={closeViewer} aria-label="Закрыть оригинал" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"><X size={21} /></button>
           </header>
           <div ref={stageRef} {...panHandlers} data-facsimile-stage data-fit="width" data-zoom={zoomed}
-            role="region" aria-label="Область оригинала" tabIndex={zoomed ? 0 : -1}
+            role="region" aria-label="Область оригинала" tabIndex={0}
             className="reader-image-stage flex-1 bg-[#0b0d10] p-3 sm:p-5"
             style={{ '--reader-image-ratio': page.width / page.height, '--reader-image-native': page.width + 'px' } as CSSProperties}>
             <img key={page.src} src={page.src} alt={page.alt} width={page.width} height={page.height}

@@ -76,6 +76,23 @@ test('approved historical page is public; restricted scans remain hidden; origin
       expect(fit.scroll - fit.client, 'Default full-sheet view cannot overflow sideways').toBeLessThanOrEqual(1);
       expect(fit.left).toBeGreaterThanOrEqual(fit.viewLeft - 1);
       expect(fit.right).toBeLessThanOrEqual(fit.viewRight + 1);
+      // A width-fit original can overflow vertically even before zooming.
+      // Reach it through sequential keyboard navigation, never direct focus().
+      if (width === 1440 && id === 'pushkin-2') {
+        const originalStage = viewer.locator('[data-facsimile-stage]');
+        await expect(originalStage).toHaveAttribute('data-zoom', 'false');
+        await expect.poll(() => originalStage.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(1);
+        await expect(close).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(originalStage).toBeFocused();
+        await page.keyboard.press('PageDown');
+        await expect.poll(() => originalStage.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+        await page.keyboard.press('End');
+        await expect.poll(() => originalStage.evaluate(node => Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop))).toBeLessThanOrEqual(1);
+        await expect(originalStage).toBeFocused();
+        await expect(viewer).toBeVisible();
+        await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG)).toMatchObject({ depth: 1 });
+      }
       await expect(viewer.getByText('1 / ' + expectedCount)).toBeVisible();
       await expect(viewer.getByRole('link', { name: /Источник/ })).toHaveAttribute('target', '_blank');
       if (id === 'pushkin-2') {
