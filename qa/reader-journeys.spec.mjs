@@ -896,31 +896,46 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect(dialog).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
 
-    await dialog.evaluate(node => {
+    // Capture the retained dialog and inject interruption within the browser,
+    // after production registers completion listeners in the same JS task.
+    // A WebKit driver round trip can exceed the intentional 1800ms watchdog.
+    await dialog.evaluate((node, kind) => {
       const animate = node.animate.bind(node);
+      window.__qaInterruptedExitWitness = null;
       node.animate = (...args) => {
         const animation = animate(...args);
         const frames = args[0];
         if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
           animation.pause();
           window.__qaInterruptedExit = animation;
+          queueMicrotask(() => {
+            const witness = {
+              attached: node.isConnected,
+              topLabel: window.__TLP_OVERLAY_DEBUG?.topLabel ?? null,
+              rootInert: document.getElementById('root')?.inert ?? null,
+              stimulus: null,
+              error: null,
+            };
+            window.__qaInterruptedExitWitness = witness;
+            if (!witness.attached || witness.topLabel !== 'immersive-player' || !witness.rootInert) return;
+            try {
+              if (kind === 'cancel') animation.cancel();
+              else {
+                Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+                document.dispatchEvent(new Event('visibilitychange'));
+              }
+              witness.stimulus = kind;
+            } catch (error) { witness.error = String(error); }
+          });
         }
         return animation;
       };
-    });
+    }, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
     await close.press('Enter');
-    await expect.poll(() => page.evaluate(() => Boolean(window.__qaInterruptedExit))).toBe(true);
-    await expect(dialog).toBeAttached();
-    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
-    await page.evaluate(kind => {
-      if (kind === 'cancel') window.__qaInterruptedExit.cancel();
-      else {
-        // Inject the visibility transition; the animation and portal are real.
-        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-        document.dispatchEvent(new Event('visibilitychange'));
-      }
-    }, interruption);
+    await expect.poll(() => page.evaluate(() => window.__qaInterruptedExitWitness)).toMatchObject({
+      attached: true, topLabel: 'immersive-player', rootInert: true, stimulus: interruption, error: null,
+    });
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
@@ -953,31 +968,46 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect(dialog).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
 
-    await dialog.evaluate(node => {
+    // Capture the retained dialog and inject interruption within the browser,
+    // after production registers completion listeners in the same JS task.
+    // A WebKit driver round trip can exceed the intentional 1800ms watchdog.
+    await dialog.evaluate((node, kind) => {
       const animate = node.animate.bind(node);
+      window.__qaInterruptedExitWitness = null;
       node.animate = (...args) => {
         const animation = animate(...args);
         const frames = args[0];
         if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
           animation.pause();
           window.__qaInterruptedExit = animation;
+          queueMicrotask(() => {
+            const witness = {
+              attached: node.isConnected,
+              topLabel: window.__TLP_OVERLAY_DEBUG?.topLabel ?? null,
+              rootInert: document.getElementById('root')?.inert ?? null,
+              stimulus: null,
+              error: null,
+            };
+            window.__qaInterruptedExitWitness = witness;
+            if (!witness.attached || witness.topLabel !== 'immersive-player' || !witness.rootInert) return;
+            try {
+              if (kind === 'cancel') animation.cancel();
+              else {
+                Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+                document.dispatchEvent(new Event('visibilitychange'));
+              }
+              witness.stimulus = kind;
+            } catch (error) { witness.error = String(error); }
+          });
         }
         return animation;
       };
-    });
+    }, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
     await close.tap();
-    await expect.poll(() => page.evaluate(() => Boolean(window.__qaInterruptedExit))).toBe(true);
-    await expect(dialog).toBeAttached();
-    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
-    await page.evaluate(kind => {
-      if (kind === 'cancel') window.__qaInterruptedExit.cancel();
-      else {
-        // Inject the visibility transition; the animation and portal are real.
-        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-        document.dispatchEvent(new Event('visibilitychange'));
-      }
-    }, interruption);
+    await expect.poll(() => page.evaluate(() => window.__qaInterruptedExitWitness)).toMatchObject({
+      attached: true, topLabel: 'immersive-player', rootInert: true, stimulus: interruption, error: null,
+    });
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     const releaseState = await page.evaluate(() => {
