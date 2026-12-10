@@ -82,7 +82,9 @@ try {
   const cases=tileSize?[{id:'control'}]:interaction?[
     {id:'control'},scoped(['archive']),scoped(['archive'],'filter'),
     scoped(['archive'],'transform'),scoped(['archive'],'animation'),
-    scoped(['archive','featured']),scoped(['archive','collections']),
+    scoped(['archive','featured']),
+    ...Object.keys(families).map(f=>scoped(['archive','featured'],f)),
+    scoped(['archive','collections']),
     scoped(['archive','featured','collections']),
   ]:narrow?[{id:'control'},scoped(blocks)]:[
     {id:'control'},
@@ -94,6 +96,9 @@ try {
     {id:'no-below-header',height:true,below:true},
     {id:'label-ancestor-chain',height:true,chain:true},
   ];
+  const enqueue = (...specs) => {
+    for (const spec of specs) if (!cases.some(existing => existing.id === spec.id)) cases.push(spec);
+  };
   // Generate variants in an inert parsed document. Never mutate the page
   // whose initial paint is captured. Every variant is a new cold context.
   const generatorContext=await browser.newContext();
@@ -332,6 +337,14 @@ try {
           save();break;
         }
         if(spec.id==='scope-archive-all')report.interactionControl='ARCHIVE_PARTIAL_REPRODUCED';
+        // W65: the archive+featured all-family case is a proven clean
+        // interaction. Test each family on that exact pair independently;
+        // if one family alone is clean, split it back into archive-only and
+        // featured-only to avoid shipping a broader scope than necessary.
+        if(spec.scope?.length===2&&spec.scope[0]==='archive'&&spec.scope[1]==='featured'&&
+          spec.family&&spec.family!=='all'&&findClean(result)){
+          enqueue(scoped(['archive'],spec.family),scoped(['featured'],spec.family));
+        }
         if(spec.id==='scope-archive-featured-collections-all'&&!report.cases.some(findClean)){
           // The two complementary triples complete the leave-one-out set;
           // the earlier all-four clean result is not assumed on this HEAD.
