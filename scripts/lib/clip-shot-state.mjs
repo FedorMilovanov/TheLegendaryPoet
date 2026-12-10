@@ -23,8 +23,19 @@ const visualPass = (c,s) => c.qa && qaFields.every(k => c.qa[k] === true ||
   (k === 'identity' && !s.identityRequired && c.qa[k] === 'na')) &&
   (!s.animationReadyRequired || animationFields.every(k => c.qa[k] === true));
 const exactRatio = (f,s) => BigInt(f.width) * BigInt(s.ratio[1]) === BigInt(f.height) * BigInt(s.ratio[0]);
-const routeNeedsPilot = (state,r) => !r.pilotFor && !r.pilotPassed &&
-  state.routes.some(old => old.id !== r.id && old.medium === r.medium && old.blocked);
+const replacesRoute = (state,r,oldId) => {
+  for (let cursor = r; cursor.pilotFor;) {
+    if (cursor.pilotFor === oldId) return true;
+    cursor = get(state.routes, cursor.pilotFor, 'prior route');
+  }
+  return false;
+};
+const failedScope = r => [...new Set([...r.failureShots, ...r.pilotPending])];
+const routeNeedsPilot = (state,r,shot) => state.routes.some(old =>
+  old.id !== r.id && old.medium === r.medium && old.blocked && !replacesRoute(state,r,old.id) &&
+  ((!r.pilotFor && !r.pilotPassed) || (state.task && shot && failedScope(old).includes(shot.id))));
+const scopedPilot = (state,r) => state.task && r.pilotFor &&
+  (r.pilotPending.length > 0 || !r.pilotPassed);
 const exhausted = (state,s,r) => state.attempts.filter(a =>
   a.shot === s.id && a.route === r.id && a.status === 'finished').length >= 2;
 const ready = (s) => ['pending','needs-redo'].includes(s.status);
@@ -79,17 +90,32 @@ export function replay(events) {
         need(!state.routes.some(r => r.medium === e.medium && r.session === e.session && r.method === e.method), 'route already registered; renaming is not a change');
         need(e.pilotFor !== undefined || !state.routes.some(r => r.medium === e.medium && r.blocked),
           'same medium has a blocked route; register a replacement pilot explicitly');
+        let pilotPending = [];
         if (e.pilotFor !== undefined) {
           const old = get(state.routes, e.pilotFor, 'prior route');
           need(old.blocked && text(e.changeEvidence), 'blocked predecessor and change evidence required');
           need(e.medium !== old.medium || e.session !== old.session || e.method !== old.method, 'no material route change');
-        }
-        state.routes.push({ ...e, id: e.route, failures: 0, blocked: false, pilotPassed: false, pilotShot: null });
+          pilotPending = failedScope(old);
+          if (e.pilotShots !== undefined) {
+            need(Array.isArray(e.pilotShots) && e.pilotShots.length > 0 &&
+              new Set(e.pilotShots).size === e.pilotShots.length &&
+              e.pilotShots.every(x => id(x) && state.shots.some(s => s.id === x)) &&
+              pilotPending.every(x => e.pilotShots.includes(x)), 'pilot scope must retain failed shots');
+            pilotPending = [...e.pilotShots];
+          }
+        } else need(e.pilotShots === undefined, 'pilot shots require a blocked predecessor');
+        state.routes.push({ ...e, id: e.route, failures: 0, failureShots: [], blocked: false,
+          pilotPassed: false, pilotShot: null, pilotPending });
         break;
       }
       case 'block-route': {
         const r = get(state.routes,e.route,'route');
         need(!state.active && !r.blocked && text(e.evidence), 'non-running route and documented prior failure evidence required');
+        if (e.shots !== undefined) {
+          need(Array.isArray(e.shots) && e.shots.length > 0 && new Set(e.shots).size === e.shots.length &&
+            e.shots.every(x => id(x) && state.shots.some(s => s.id === x)), 'documented failed shot scope required');
+          r.failureShots = [...new Set([...r.failureShots,...e.shots])];
+        }
         r.blocked = true; r.blockEvidence = e.evidence; break;
       }
       case 'defer': {
@@ -102,9 +128,14 @@ export function replay(events) {
         need(!state.active, 'unfinished attempt: reconcile it before continuing');
         const s = get(state.shots, e.shot, 'shot'), r = get(state.routes, e.route, 'route');
         need(!r.blocked, 'route blocked: change method, do not reset by continue');
-        need(!routeNeedsPilot(state,r), 'uncertified pre-existing route: replacement pilot required');
+        need(!routeNeedsPilot(state,r,s), 'uncertified pre-existing route for this scope: replacement pilot required');
         need(!exhausted(state,s,r) || text(e.ownerVariation), 'two attempts on this route; explicit further variation required');
-        need(!r.pilotFor || r.pilotPassed || !r.pilotShot || r.pilotShot === s.id,
+        if (scopedPilot(state,r)) {
+          need(r.pilotPending.length > 0, 'replacement route needs documented pilot shot scope');
+          need(r.pilotPending.includes(s.id), 'replacement pilot must cover a failed shot before scaling');
+          need(!r.pilotShot || !r.pilotPending.includes(r.pilotShot) || r.pilotShot === s.id,
+            'replacement route needs clean pilot before next shot');
+        } else need(!r.pilotFor || r.pilotPassed || !r.pilotShot || r.pilotShot === s.id,
           'replacement route needs clean pilot before next shot');
         need(s.status === 'pending' || s.status === 'needs-redo' ||
           (s.status === 'candidate' && text(e.ownerVariation)), 'shot is not eligible; no automatic remake');
@@ -122,7 +153,7 @@ export function replay(events) {
           state.task = { ...state.task, remaining:state.task.remaining - e.outputs };
         }
         const a = { ...e, id: e.attempt, previous: s.status, status: 'running', candidates: [] };
-        if (r.pilotFor && !r.pilotPassed) r.pilotShot = s.id;
+        if (scopedPilot(state,r) || (r.pilotFor && !r.pilotPassed)) r.pilotShot = s.id;
         state.attempts.push(a); state.active = a.id; s.status = 'generating';
         break;
       }
@@ -153,9 +184,15 @@ export function replay(events) {
             need(c.defects.length === 0 && evidenceFile(c.file), 'pass requires decoded file evidence and no defects');
             need(exactRatio(c.file,s), 'aspect ratio mismatch');
             need(visualPass(c,s), 'mandatory visual QA missing');
+          } else need(c.defects.length > 0, 'reject/hold requires a reason');
+          // A format-only hold is usable evidence, so it must not reuse a candidate's bytes.
+          // Preserve replay of pre-task-mode historical events; all new CLI starts have a turn.
+          if (c.verdict === 'pass' || (a.turn && c.verdict === 'hold' &&
+              c.defects.length === 1 && c.defects[0] === 'format' && evidenceFile(c.file) &&
+              !exactRatio(c.file,s) && visualPass(c,s))) {
             const earlier = state.attempts.flatMap(x => x.candidates).find(x => x.file?.sha256 === c.file.sha256);
             need(!earlier, 'exact file duplicate: ' + earlier?.id);
-          } else need(c.defects.length > 0, 'reject/hold requires a reason');
+          }
           // Never mutate event payloads when rechecking an existing candidate.
           a.candidates.push({ ...c });
         }
@@ -166,8 +203,17 @@ export function replay(events) {
           c.defects.length === 1 && c.defects[0] === 'format' && evidenceFile(c.file) &&
           !exactRatio(c.file,s) && visualPass(c,s));
         const systemic = !usable && a.candidates.some(c => c.defects.some(d => systems.includes(d)));
-        if (systemic) { r.failures++; if (r.failures >= 2) r.blocked = true; }
-        else if (usable) { r.failures = 0; r.pilotPassed = true; }
+        if (systemic) {
+          r.failures++;
+          if (!r.failureShots.includes(s.id)) r.failureShots.push(s.id);
+          if (r.failures >= 2) r.blocked = true;
+        } else if (usable) {
+          r.failures = 0; r.failureShots = [];
+          r.pilotPending = r.pilotPending.filter(x => x !== s.id);
+          // Old ledgers remain replayable; scoped starts cannot use unrelated historic success.
+          r.pilotPassed = !a.turn || r.pilotPending.length === 0;
+          if (a.turn && r.pilotPending.length) r.pilotShot = null;
+        }
         a.status = 'finished'; state.active = null;
         s.status = passed || a.previous === 'candidate' ? 'candidate' :
           a.candidates.some(c => c.verdict === 'hold') ? 'hold' : 'needs-redo';
@@ -216,8 +262,15 @@ export function replay(events) {
 export function nextShot(state, routeId) {
   const r = get(state.routes, routeId, 'route');
   if (state.active || state.stopped || r.blocked || routeNeedsPilot(state,r)) return null;
-  const eligible = s => ready(s) && !exhausted(state,s,r) &&
+  const eligible = s => ready(s) && !exhausted(state,s,r) && !routeNeedsPilot(state,r,s) &&
     (!state.task || taskAllows(state.task, r.id, s.id));
+  if (scopedPilot(state,r)) {
+    if (r.pilotShot && r.pilotPending.includes(r.pilotShot)) {
+      const s = get(state.shots, r.pilotShot, 'pilot shot');
+      return eligible(s) ? s.id : null;
+    }
+    return r.pilotPending.find(x => eligible(get(state.shots,x,'pilot shot'))) ?? null;
+  }
   if (r.pilotFor && !r.pilotPassed && r.pilotShot) {
     const s = get(state.shots, r.pilotShot, 'pilot shot');
     return eligible(s) ? s.id : null;

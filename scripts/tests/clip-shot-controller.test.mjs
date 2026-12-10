@@ -283,3 +283,64 @@ test('clip CLI: legacy replay stays readable but new starts require a current ta
   append(grant('g2'));append(start('a1',{turn:'g2'}));
   assert.equal(JSON.parse(cli('status').stdout).active,'a1');
 }));
+
+// W65: replacement evidence must cover the failed scope, not an easier unrelated shot.
+test('clip: unrelated landscape cannot certify a route blocked on facial animation',()=>{
+  const f=plan('A',{animationReadyRequired:true});
+  const e=[f,plan('B'),route(),grant(),start('a1',{turn:'g1'}),reject('a1','gaze-drift'),
+    {...retry,turn:'g1'},reject('a2','gaze-drift'),route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),
+    grant('g2',{route:'fresh'})];
+  assert.equal(nextShot(replay(e),'fresh'),'A');
+  assert.throws(()=>replay([...e,start('a3',{turn:'g2',route:'fresh',shot:'B'})]),/failed shot/);
+  const started=[...e,start('a3',{turn:'g2',route:'fresh'})];
+  assert.throws(()=>replay([...started,pass('a3')]),/visual QA/);
+  const p=pass('a3').candidates[0];
+  const s=replay([...started,pass('a3',{qa:{...p.qa,...facialQA}})]);
+  assert.equal(s.routes[1].pilotPassed,true);assert.equal(nextShot(s,'fresh'),'B');
+});
+test('clip: two distinct failing shots require both scoped pilots before unrelated scale-up',()=>{
+  const e=[plan(),plan('B'),plan('C'),route(),grant('g1',{shots:['A','B']}),
+    start('a1',{turn:'g1'}),reject('a1','gaze-drift'),
+    {...retry,turn:'g1',shot:'B'},reject('a2','wrong-scene'),
+    route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),
+    grant('g2',{route:'fresh',shots:['A','B','C'],maxOutputs:3}),
+    start('a3',{turn:'g2',route:'fresh'}),pass('a3')];
+  let s=replay(e);assert.equal(s.routes[1].pilotPassed,false);assert.equal(nextShot(s,'fresh'),'B');
+  assert.throws(()=>replay([...e,start('a4',{turn:'g2',route:'fresh',shot:'C'})]),/failed shot/);
+  const p=pass('a4').candidates[0];
+  s=replay([...e,start('a4',{turn:'g2',route:'fresh',shot:'B'}),pass('a4',{file:{...p.file,sha256:'b'.repeat(64)}})]);
+  assert.equal(s.routes[1].pilotPassed,true);assert.equal(nextShot(s,'fresh'),'C');
+});
+test('clip: older successful parallel route cannot bypass failed shot scope, but independent shot remains eligible',()=>{
+  const e=[plan(),plan('B'),plan('C'),route(),route({route:'parallel',session:'earlier'}),
+    grant('g0',{route:'parallel',shots:['C'],maxOutputs:1}),start('p1',{turn:'g0',route:'parallel',shot:'C'}),pass('p1'),
+    grant(),start('a1',{turn:'g1'}),reject('a1','gaze-drift'),{...retry,turn:'g1'},reject('a2','gaze-drift'),
+    grant('g2',{route:'parallel'})];
+  assert.equal(nextShot(replay(e),'parallel'),'B');
+  assert.throws(()=>replay([...e,start('p2',{turn:'g2',route:'parallel'})]),/replacement pilot/);
+  assert.equal(replay([...e,start('p2',{turn:'g2',route:'parallel',shot:'B'})]).active,'p2');
+});
+test('clip: a format-only hold cannot certify duplicate bytes across shots',()=>{
+  const p=pass().candidates[0],file={...p.file,width:1672,height:941};
+  const hold=(attempt,defects=['format'])=>({type:'finish',attempt,candidates:[{...p,id:attempt+'-c',verdict:'hold',defects,file}]});
+  const e=[...initial,grant(),start('a1',{turn:'g1'}),hold('a1'),start('a2',{turn:'g1',shot:'B'})];
+  assert.throws(()=>replay([...e,hold('a2')]),/exact file duplicate/);
+  const s=replay([...e,hold('a2',['format','duplicate-composition'])]);
+  assert.equal(s.routes[0].failures,1);
+});
+test('clip: imported block without known scope needs explicit pilot shots for a new task',()=>{
+  const e=[...initial,{type:'block-route',route:'chat',evidence:'historical defect'},route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),grant('g2',{route:'fresh'})];
+  assert.equal(nextShot(replay(e),'fresh'),null);
+  assert.throws(()=>replay([...e,start('a1',{turn:'g2',route:'fresh'})]),/documented pilot shot scope/);
+  const scoped=[...initial,{type:'block-route',route:'chat',evidence:'historical defect',shots:['A']},route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),grant('g2',{route:'fresh'})];
+  assert.equal(nextShot(replay(scoped),'fresh'),'A');
+  assert.throws(()=>replay([...scoped,start('a1',{turn:'g2',route:'fresh',shot:'B'})]),/failed shot/);
+});
+test('clip: pre-task-mode historical unrelated pilot remains replayable but cannot certify failed shot on new grant',()=>{
+  const e=[...blocked,route({route:'fresh',session:'new',pilotFor:'chat',changeEvidence:'new session'}),start('a3',{route:'fresh',shot:'B'}),pass('a3')];
+  assert.equal(replay(e).routes[1].pilotPassed,true);
+  const scoped=[...e,grant('g2',{route:'fresh'})];
+  assert.equal(nextShot(replay(scoped),'fresh'),'A');
+  const p=pass('a4').candidates[0];
+  assert.equal(replay([...scoped,start('a4',{turn:'g2',route:'fresh'}),pass('a4',{file:{...p.file,sha256:'b'.repeat(64)}})]).routes[1].pilotPending.length,0);
+});
