@@ -122,9 +122,10 @@ if(failedContours.includes('music-cold-paint-gate')){
   if(process.env.TESTED_SHA&&witness?.testedSha===process.env.TESTED_SHA&&
     (bottomOnly(witness.first)||bottomOnly(witness.second))){
     for(const variant of ['control','stationary','no-backdrop']){
+      // Use the canonical Playwright retry/fail-on-flaky contract for every case.
       record('[webkit-residual-dock START] '+variant);
       const result=spawnSync(npx,['playwright','test','qa/mobile-home-webkit.spec.mjs',...common,
-        '--project=iphone-safari','--grep','WebKit music residual dock cold intervention '+variant,'--retries=0'],{
+        '--project=iphone-safari','--grep','WebKit music residual dock cold intervention '+variant],{
         stdio:'inherit',env:{...process.env,TLP_WEBKIT_PROCESS_ID:'music-residual-'+variant},timeout:90_000,
       });
       if(result.error||result.status!==0){

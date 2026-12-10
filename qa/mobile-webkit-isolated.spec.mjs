@@ -108,17 +108,23 @@ for (const section of HOME_SECTIONS) {
     await expect(target).toBeVisible();
 
     const diagnostics = await collectDiagnostics(page);
+    const screenshot = await page.screenshot({
+      path: path.join(ARTIFACT_DIR, `iphone-safari-home-${section.slug}.png`),
+      fullPage: false,
+    });
+    const alphaPlane = await measureScreenshotAlphaPlane(page, screenshot);
     writeArtifact(`iphone-safari-home-${section.slug}.json`, {
       project: testInfo.project.name,
       section,
       visual,
       diagnostics,
+      alphaPlane,
       runtime,
     });
-    await page.screenshot({
-      path: path.join(ARTIFACT_DIR, `iphone-safari-home-${section.slug}.png`),
-      fullPage: false,
+    writeArtifact(`iphone-safari-home-${section.slug}-attempt-${testInfo.retry}.json`, {
+      project: testInfo.project.name, section, visual, diagnostics, alphaPlane, runtime,
     });
+    expect(alphaPlane.nonopaque, `${section.label}: opaque page viewport must have no transparent pixels`).toBe(0);
 
     expect(visual.intersectsViewport, `${section.label} reveal surface should intersect the viewport`).toBe(true);
     expect(visual.width, `${section.label} reveal width`).toBeGreaterThan(2);
