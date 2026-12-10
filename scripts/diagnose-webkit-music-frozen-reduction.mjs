@@ -11,7 +11,8 @@ if(!['geometry','reduce','control'].includes(phase))throw Error('Unknown geometr
 const previous=path.join(out,'webkit-music-geometry-'+(phase!=='geometry'?'reduction':'geometry')+'-result.json');
 const tileSize=process.env.TLP_WEBKIT_REDUCTION_TILE_SIZE||null;
 const interaction=process.env.TLP_WEBKIT_REDUCTION_PHASE==='interaction'&&!tileSize;
-const narrow=(process.env.TLP_WEBKIT_REDUCTION_PHASE==='narrow'||interaction)&&!tileSize;
+const filterElements=process.env.TLP_WEBKIT_REDUCTION_PHASE==='filter-elements'&&!tileSize;
+const narrow=(process.env.TLP_WEBKIT_REDUCTION_PHASE==='narrow'||interaction||filterElements)&&!tileSize;
 const blocks=['featured','collections','archive','note'];
 const families={
   transform:'transform:none!important; translate:none!important; rotate:none!important; scale:none!important; perspective:none!important;',
@@ -21,11 +22,18 @@ const families={
   promotion:'will-change:auto!important; mix-blend-mode:normal!important;',
 };
 const scoped=(keys,family='all')=>({scope:keys,family,id:'scope-'+keys.join('-')+'-'+family});
+// Exact source-mapped active filters from W65. Match tokens, not generated CSS names.
+const featuredFilters={
+  artwork:'img[class~="blur-2xl"][class~="saturate-150"]',
+  halo:'div[class~="blur-2xl"][class~="rounded-[2.3rem]"]',
+  title:'h2[class*="drop-shadow-"]',
+};
+const targeted=element=>({...scoped(['archive','featured'],'filter'),id:'archive-filter-featured-'+element,element});
 const findClean=(r)=>r?.comparable&&r.disposition==='CLEAN'&&r.overrideEffective===true;
 if(tileSize&&!['256x256','320x192'].includes(tileSize))throw Error('Unsupported diagnostic tile size');
-const file=name=>path.join(out,'webkit-music-frozen-reduction-'+(tileSize?'tile-'+tileSize+'-':interaction?'interaction-':narrow?'narrow-':'')+name);
+const file=name=>path.join(out,'webkit-music-frozen-reduction-'+(tileSize?'tile-'+tileSize+'-':filterElements?'filter-elements-':interaction?'interaction-':narrow?'narrow-':'')+name);
 const asData=buffer=>'data:image/png;base64,'+buffer.toString('base64');
-const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,requestedTileSize:tileSize,phase:interaction?'interaction':narrow?'narrow':'broad',
+const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,requestedTileSize:tileSize,phase:filterElements?'filter-elements':interaction?'interaction':narrow?'narrow':'broad',
   inheritedTileSize:process.env.WEBKIT_LAYERS_TILE_SIZE??null,cases:[]};
 const save=()=>fs.writeFileSync(file('result.json'),JSON.stringify(report,null,2)+'\n');
 const prior=JSON.parse(fs.readFileSync(previous,'utf8'));
@@ -79,7 +87,13 @@ try {
   // Keep the all-properties archive case as a partial-effect control.
   // Factor its active property families independently; test cross-block
   // interactions rather than assuming an individually clean scope exists.
-  const cases=tileSize?[{id:'control'}]:interaction?[
+  // Bound the next causal step to seven fresh contexts. Do not repeat W65's
+  // already-negative families or exceed its existing subprocess deadline.
+  const cases=tileSize?[{id:'control'}]:filterElements?[
+    {id:'control'},scoped(['archive','featured'],'filter'),
+    scoped(['archive'],'filter'),scoped(['featured'],'filter'),
+    ...Object.keys(featuredFilters).map(targeted),
+  ]:interaction?[
     {id:'control'},scoped(['archive']),scoped(['archive'],'filter'),
     scoped(['archive'],'transform'),scoped(['archive'],'animation'),
     scoped(['archive','featured']),
@@ -134,7 +148,15 @@ try {
             }
             const style=doc.createElement('style');style.setAttribute('data-qa-narrow','true');
             const scope=spec.scope.map(k=>'html body [data-qa-composite-scope="'+k+'"]');
-            const selectorsForScope=scope.flatMap(s=>[s,s+' *']).join(',');
+            const selectorsForScope=spec.element
+               ? scope.flatMap((s,i)=>spec.scope[i]==='featured'
+                 ? [s+' '+spec.featuredFilters[spec.element]] : [s,s+' *']).join(',')
+               : scope.flatMap(s=>[s,s+' *']).join(',');
+             if(spec.element){
+               const featured=doc.querySelector('[data-qa-composite-scope="featured"]');
+               if(featured.querySelectorAll(spec.featuredFilters[spec.element]).length!==1)
+                 throw Error('Missing/ambiguous featured filter '+spec.element);
+             }
             style.textContent=selectorsForScope+'{'+(spec.family==='all'?Object.values(spec.rules).join(' '):spec.rules[spec.family])+'}';
             doc.head.append(style);
           }
@@ -181,7 +203,7 @@ try {
           }
           if(doc.querySelectorAll('script').length)throw Error('Unexpected script in frozen document');
           return {html:'<!doctype html>\n'+doc.documentElement.outerHTML,removed,height:spec.height?docHeight:null};
-        },{html:frozenHTML,spec:{...spec,rules:families},docHeight:reference.geometry.documentHeight});
+        },{html:frozenHTML,spec:{...spec,rules:families,featuredFilters},docHeight:reference.geometry.documentHeight});
       fs.writeFileSync(file(spec.id+'.html'),variant.html);
       let context;
       try{
@@ -272,9 +294,24 @@ try {
           }
           return counts;
         }):null;
-        const baseline=report.cases.find(r=>r.id==='control')?.scopes;
+        const elementFilters=filterElements?await probe.evaluate(selectors=>{
+          const block=document.querySelector('section[aria-labelledby="featured-release-title"]');
+          return Object.fromEntries(Object.entries(selectors).map(([key,selector])=>{
+            const nodes=block?.querySelectorAll(selector);
+            const c=nodes?.length===1?getComputedStyle(nodes[0]):null;
+            return [key,{count:nodes?.length??0,filter:c?.filter??null,webkitFilter:c?.webkitFilter??null,
+              active:!!c&&[c.filter,c.webkitFilter].some(v=>v&&v!=='none')}];
+          }));
+        },featuredFilters):null;
+        const control=report.cases.find(r=>r.id==='control');
+        const baseline=control?.scopes;
         const groupFamilies=spec.family==='all'?Object.keys(families):[spec.family];
-        const overrideEffective=spec.scope?!!baseline&&spec.scope.every(k=>scopes?.[k]&&baseline[k])&&
+        const overrideEffective=spec.element?!!baseline&&scopes?.archive?.active.filter===0&&
+          baseline.archive.active.filter>0&&baseline.featured.active.filter===Object.keys(featuredFilters).length&&
+          scopes?.featured?.active.filter===baseline.featured.active.filter-1&&
+          Object.keys(featuredFilters).every(k=>control.elementFilters?.[k]?.count===1&&control.elementFilters[k].active&&
+            elementFilters?.[k]?.count===1&&elementFilters[k].active===(k!==spec.element)):
+          spec.scope?!!baseline&&spec.scope.every(k=>scopes?.[k]&&baseline[k])&&
           spec.scope.some(k=>groupFamilies.some(f=>baseline[k].active[f]>0))&&
           spec.scope.every(k=>groupFamilies.every(f=>scopes[k].active[f]===0)):null;
         const g=reference.geometry;
@@ -287,7 +324,7 @@ try {
         const reproduced=paint.nonopaque>0&&paint.prefix===0&&sameBounds(paint.cssBounds,reference.paint.cssBounds);
         const clean=paint.nonopaque===0&&paint.prefix>0&&paint.suffix>0;
         const disposition=!comparable?'NOT_COMPARABLE':reproduced?'REPRODUCED':clean?'CLEAN':'CHANGED_PAINT';
-        report.cases.push({id:spec.id,removed:variant.removed,height:variant.height,geometry,paint,comparable,disposition,scope:spec.scope??null,family:spec.family??null,overrideEffective,scopes});
+        report.cases.push({id:spec.id,removed:variant.removed,height:variant.height,geometry,paint,comparable,disposition,scope:spec.scope??null,family:spec.family??null,overrideEffective,scopes,element:spec.element??null,elementFilters});
         save();console.log('WEBKIT_FROZEN_CASE',JSON.stringify(report.cases.at(-1)));
         if(tileSize){
           report.tileEnvironment=tileInheritance();
@@ -352,7 +389,7 @@ try {
             scoped(['archive','collections','note']),scoped(blocks));
         }
       }
-      if(narrow&&!interaction){
+      if(narrow&&!interaction&&!filterElements){
         const result=report.cases.at(-1);
         if(spec.id==='scope-'+blocks.join('-')+'-all'){
           if(findClean(result))cases.push(...blocks.map(k=>scoped([k])));
@@ -375,12 +412,18 @@ try {
           }
         }
       }
+      // The previously clean pair must reproduce on this exact head before
+      // any narrower element observation can be interpreted.
+      if(filterElements&&spec.id==='scope-archive-featured-filter'&&!findClean(report.cases.at(-1))){
+        report.filterElementControl='INCONCLUSIVE_PAIR_CONTROL';save();break;
+      }
+      if(filterElements&&spec.id==='scope-archive-featured-filter')report.filterElementControl='PAIR_FILTER_CLEAN';
       // If the original or height-normalized positive control does not
       // reproduce the historical footprint, downstream attribution is invalid.
       if((spec.id==='control'||spec.id==='height-control')&&report.cases.at(-1).disposition!=='REPRODUCED')break;
     }
   }finally{await generatorContext.close();}
-  report.disposition=tileSize?'TILE_OVERRIDE_OBSERVATION':interaction?(report.interactionControl==='ARCHIVE_PARTIAL_REPRODUCED'?'INTERACTION_REDUCTION_COMPLETE':'INCONCLUSIVE_INTERACTION_CONTROL'):narrow?'TARGETED_REDUCTION_COMPLETE':
+  report.disposition=tileSize?'TILE_OVERRIDE_OBSERVATION':filterElements?(report.filterElementControl==='PAIR_FILTER_CLEAN'&&report.cases.length===7?'FILTER_ELEMENT_REDUCTION_COMPLETE':'INCONCLUSIVE_FILTER_ELEMENT_CONTROL'):interaction?(report.interactionControl==='ARCHIVE_PARTIAL_REPRODUCED'?'INTERACTION_REDUCTION_COMPLETE':'INCONCLUSIVE_INTERACTION_CONTROL'):narrow?'TARGETED_REDUCTION_COMPLETE':
     report.cases[0]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_CONTROL':
     report.cases[1]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_HEIGHT_CONTROL':'GROUP_REDUCTION_COMPLETE';
   save();console.log('WEBKIT_FROZEN_REDUCTION',JSON.stringify(report));
