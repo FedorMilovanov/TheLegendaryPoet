@@ -289,7 +289,7 @@ export default function FeaturedTrackPlayer({ track, compact = false, initialTim
             <span className="inline-flex items-center gap-1.5 px-1 text-xs text-white/52"><Clock3 size={13} /> {track.duration}</span>
           </div>
 
-          <h2 className={`font-serif font-bold leading-[0.98] text-white drop-shadow-[0_8px_35px_rgba(0,0,0,0.55)] ${compact ? 'text-3xl sm:text-4xl lg:text-[2.8rem]' : 'text-4xl sm:text-5xl lg:text-6xl'}`}>{track.title}</h2>
+          <h2 className={`font-serif font-bold leading-[0.98] text-white music-featured-title ${compact ? 'text-3xl sm:text-4xl lg:text-[2.8rem]' : 'text-4xl sm:text-5xl lg:text-6xl'}`}>{track.title}</h2>
           <p className="mt-3 text-base sm:text-lg" style={{ color: 'color-mix(in srgb, var(--track-accent) 82%, white)' }}>{track.poet} <span className="text-white/52">·</span> The Legendary Poet</p>
           {track.description && <p className="mt-5 max-w-2xl leading-relaxed text-white/52 text-sm sm:text-base">{track.description}</p>}
 
