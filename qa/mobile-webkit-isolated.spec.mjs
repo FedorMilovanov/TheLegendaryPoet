@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
+import fs from 'node:fs';
 import {
   ARTIFACT_DIR,
   attachRuntimeDiagnostics,
@@ -113,6 +114,7 @@ for (const section of HOME_SECTIONS) {
       fullPage: false,
     });
     const alphaPlane = await measureScreenshotAlphaPlane(page, screenshot);
+    fs.writeFileSync(path.join(ARTIFACT_DIR, `iphone-safari-home-${section.slug}-attempt-${testInfo.retry}.png`), screenshot);
     writeArtifact(`iphone-safari-home-${section.slug}.json`, {
       project: testInfo.project.name,
       section,
@@ -496,6 +498,7 @@ test('WebKit music cold and reloaded document has complete painted label and opa
       fullPage: false,
     });
     const pixels = await measureHistoricalNoiseTile(page, screenshot);
+    fs.writeFileSync(path.join(ARTIFACT_DIR, 'iphone-safari-music-paint-gate-' + phase + '-attempt-' + testInfo.retry + '.png'), screenshot);
     return { phase, decodedCover, pixels, diagnostics: await collectDiagnostics(page) };
   };
 
@@ -511,14 +514,16 @@ test('WebKit music cold and reloaded document has complete painted label and opa
   ).toBe(true);
   const second = await capture('after-scroll-reload');
 
-  writeArtifact('iphone-safari-music-paint-gate.json', {
+  const report = {
     testedSha: process.env.TESTED_SHA,
     sourceRepair: true,
     shellLayerPreserved: false,
     first,
     second,
     runtime,
-  });
+  };
+  writeArtifact('iphone-safari-music-paint-gate.json', report);
+  writeArtifact('iphone-safari-music-paint-gate-attempt-' + testInfo.retry + '.json', report);
   expect(first.pixels.tile.grayStd, 'historical RGB tile must not return on cold load').toBeLessThan(10);
   expect(second.pixels.tile.grayStd, 'historical RGB tile must not return after scroll and reload').toBeLessThan(10);
   for (const captureResult of [first, second]) {

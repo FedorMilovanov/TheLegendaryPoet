@@ -114,13 +114,17 @@ for (const [index, suite] of suites.entries()) {
 // mandatory gate has actually failed at the bottom edge (not old origin).
 // The strict failure remains in failedContours regardless of this outcome.
 if(failedContours.includes('music-cold-paint-gate')){
-  let witness=null;
-  try{witness=JSON.parse(fs.readFileSync(path.join(artifactDir,'iphone-safari-music-paint-gate.json'),'utf8'));}catch{}
+  // A clean retry must not overwrite the causal witness of a failed attempt.
+  const witnessFiles=fs.readdirSync(artifactDir).filter(name=>
+    /^iphone-safari-music-paint-gate(?:-attempt-\d+)?\.json$/.test(name));
+  const witnesses=witnessFiles.flatMap(name=>{
+    try{return [JSON.parse(fs.readFileSync(path.join(artifactDir,name),'utf8'))];}catch{return [];}
+  });
   const bottomOnly=r=>r?.pixels?.alphaPlane?.nonopaque>0&&
     r.pixels.alphaPlane.bounds?.top>=r.pixels.screenshot.height-48&&
     r.pixels.labelPaint.prefix.matching>0&&r.pixels.labelPaint.suffix.matching>0;
-  if(process.env.TESTED_SHA&&witness?.testedSha===process.env.TESTED_SHA&&
-    (bottomOnly(witness.first)||bottomOnly(witness.second))){
+  if(process.env.TESTED_SHA&&witnesses.some(witness=>witness?.testedSha===process.env.TESTED_SHA&&
+    (bottomOnly(witness.first)||bottomOnly(witness.second)))){
     for(const variant of ['control','stationary','no-backdrop']){
       // Use the canonical Playwright retry/fail-on-flaky contract for every case.
       record('[webkit-residual-dock START] '+variant);
