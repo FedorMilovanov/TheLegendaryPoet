@@ -6,10 +6,15 @@ import path from 'node:path';
 
 const out=path.resolve('qa-artifacts');
 const source=path.join(out,'webkit-music-geometry-frozen-document.html');
-const previous=path.join(out,'webkit-music-geometry-geometry-result.json');
-const file=name=>path.join(out,'webkit-music-frozen-reduction-'+name);
+const phase=process.env.TLP_WEBKIT_GEOMETRY_PHASE||'geometry';
+if(!['geometry','reduce'].includes(phase))throw Error('Unknown geometry source phase');
+const previous=path.join(out,'webkit-music-geometry-'+(phase==='reduce'?'reduction':'geometry')+'-result.json');
+const tileSize=process.env.TLP_WEBKIT_REDUCTION_TILE_SIZE||null;
+if(tileSize&&!['256x256','320x192'].includes(tileSize))throw Error('Unsupported diagnostic tile size');
+const file=name=>path.join(out,'webkit-music-frozen-reduction-'+(tileSize?'tile-'+tileSize+'-':'')+name);
 const asData=buffer=>'data:image/png;base64,'+buffer.toString('base64');
-const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,cases:[]};
+const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,requestedTileSize:tileSize,
+  inheritedTileSize:process.env.WEBKIT_LAYERS_TILE_SIZE??null,cases:[]};
 const save=()=>fs.writeFileSync(file('result.json'),JSON.stringify(report,null,2)+'\n');
 const prior=JSON.parse(fs.readFileSync(previous,'utf8'));
 if(!report.testedSha||prior.testedSha!==report.testedSha)throw Error('Frozen reference SHA mismatch');
@@ -25,11 +30,40 @@ const url=(process.env.QA_BASE_URL||'http://127.0.0.1:4173')+'/music';
 const sameRect=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<=1);
 const sameBounds=(a,b)=>a&&b&&['left','top','right','bottom'].every(k=>a[k]===b[k]);
 const frame=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-const browser=await webkit.launch({headless:false});
+// WEBKIT_LAYERS_TILE_SIZE is present in the pinned upstream revision
+// d8fa5ad85d476be6d60c96ace769a2c9293bc2a8, CoordinatedBackingStoreProxy.cpp.
+// This is an engine diagnostic, never a production environment requirement.
+const browser=await webkit.launch({headless:false,...(tileSize?{env:{...process.env,WEBKIT_LAYERS_TILE_SIZE:tileSize}}:{})});
+function tileInheritance(){
+  // Record only the single diagnostic variable from descendants of this process.
+  // Environment inheritance does not prove that the linked engine consumed it.
+  if(!tileSize||process.platform!=='linux')return null;
+  try {
+    const processes=fs.readdirSync('/proc').filter(x=>/^\d+$/.test(x)).flatMap(x=>{
+      try{
+        const s=fs.readFileSync('/proc/'+x+'/status','utf8');
+        return [{pid:Number(x),ppid:Number(s.match(/^PPid:\s+(\d+)/m)?.[1]),name:s.match(/^Name:\s+(.+)$/m)?.[1]||''}];
+      }catch{return [];}
+    });
+    const descendants=new Set([process.pid]);
+    let changed=true;
+    while(changed){
+      changed=false;
+      for(const p of processes)if(descendants.has(p.ppid)&&!descendants.has(p.pid)){descendants.add(p.pid);changed=true;}
+    }
+    const children=processes.filter(p=>p.pid!==process.pid&&descendants.has(p.pid)&&/webkit|wpe|browser|webprocess/i.test(p.name));
+    return children.map(p=>{
+      let inherited=null;
+      try{inherited=fs.readFileSync('/proc/'+p.pid+'/environ').toString('utf8').split('\0').includes('WEBKIT_LAYERS_TILE_SIZE='+tileSize);}
+      catch{}
+      return {pid:p.pid,name:p.name,requestedValuePresent:inherited};
+    });
+  }catch{return [];}
+}
 report.browserVersion=browser.version();
 let inventory;
 try {
-  const cases=[
+  const cases=tileSize?[{id:'control'}]:[
     {id:'control'},
     {id:'height-control',height:true},
     {id:'no-head-icons',height:true,icons:true},
@@ -169,7 +203,12 @@ try {
         const disposition=!comparable?'NOT_COMPARABLE':reproduced?'REPRODUCED':clean?'CLEAN':'CHANGED_PAINT';
         report.cases.push({id:spec.id,removed:variant.removed,height:variant.height,geometry,paint,comparable,disposition});
         save();console.log('WEBKIT_FROZEN_CASE',JSON.stringify(report.cases.at(-1)));
-        if(spec.id==='control'){
+        if(tileSize){
+          report.tileEnvironment=tileInheritance();
+          save();
+          console.log('WEBKIT_TILE_OVERRIDE_ENVIRONMENT',JSON.stringify({requestedTileSize:tileSize,processes:report.tileEnvironment}));
+        }
+        if(spec.id==='control'&&!tileSize){
           // Inventory after the unmodified screenshot; no page repaint is used
           // as an acceptance witness. Include pseudo-element dimensions.
           inventory=await probe.evaluate(()=>{
@@ -206,7 +245,8 @@ try {
       if((spec.id==='control'||spec.id==='height-control')&&report.cases.at(-1).disposition!=='REPRODUCED')break;
     }
   }finally{await generatorContext.close();}
-  report.disposition=report.cases[0]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_CONTROL':
+  report.disposition=tileSize?'TILE_OVERRIDE_OBSERVATION':
+    report.cases[0]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_CONTROL':
     report.cases[1]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_HEIGHT_CONTROL':'GROUP_REDUCTION_COMPLETE';
   save();console.log('WEBKIT_FROZEN_REDUCTION',JSON.stringify(report));
   if(report.cases.some(r=>r.error))throw Error('Frozen reduction case failed to execute');

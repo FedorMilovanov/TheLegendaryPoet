@@ -19,18 +19,45 @@ const frame=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame((
 const browser=await webkit.launch({headless:false});
 try {
     const profile = devices['iPhone 15 Pro'];
+    const phase=process.env.TLP_WEBKIT_GEOMETRY_PHASE||'geometry';
+    if(!['geometry','reduce'].includes(phase))throw Error('Unknown geometry diagnostic phase');
+    // Prepaint-only forensic exclusions, never production fixes.
+    const groups={
+      pseudo:'html body *::before,html body *::after { content:none!important; }',
+      clip:'html,body,html body * { clip-path:none!important; mask:none!important; -webkit-mask:none!important; contain:none!important; content-visibility:visible!important; isolation:auto!important; }',
+      composite:'html,body,html body * { transform:none!important; translate:none!important; rotate:none!important; scale:none!important; perspective:none!important; filter:none!important; -webkit-filter:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; will-change:auto!important; mix-blend-mode:normal!important; animation:none!important; transition:none!important; }',
+      overflow:'html,body,html body * { overflow:visible!important; }',
+    };
     const cases = [
       {id:'control-dpr3', dpr:profile.deviceScaleFactor, widthDelta:0},
       {id:'same-viewport-dpr1', dpr:1, widthDelta:0},
       {id:'wider-viewport-dpr3', dpr:profile.deviceScaleFactor, widthDelta:32},
     ];
+    if(phase==='reduce')cases.splice(1);
     cases.push({id:'frozen-dom-dpr3',dpr:profile.deviceScaleFactor,widthDelta:0,frozen:true});
+    if(phase==='reduce'){
+      for(const group of Object.keys(groups))cases.push({id:'frozen-'+group,dpr:profile.deviceScaleFactor,widthDelta:0,frozen:true,group});
+      cases.push({id:'frozen-all-groups',dpr:profile.deviceScaleFactor,widthDelta:0,frozen:true,group:'all'});
+    }
     const geometryReports = [];
+    const persistReport=()=>{
+      const report={diagnosticOnly:true,phase,testedSha:process.env.TESTED_SHA,browserVersion:browser.version(),runtimeIdentity,
+        isolation:'fresh contexts, same headed browser; not independent native-window variants',geometryReports};
+      fs.writeFileSync(file(phase==='reduce'?'reduction-result.json':'geometry-result.json'),JSON.stringify(report,null,2)+'\n');
+      return report;
+    };
     let frozenHTML = null;
     for (const spec of cases) {
       if (spec.frozen && !frozenHTML) {
         geometryReports.push({id:spec.id,comparable:false,reason:'live control did not provide a comparable snapshot'});
         continue;
+      }
+      if(spec.group){
+        const baseline=geometryReports.find(r=>r.id==='frozen-dom-dpr3');
+        if(!baseline?.comparable||!baseline.paint?.nonopaque||baseline.paint.prefix!==0){
+          geometryReports.push({id:spec.id,comparable:false,reason:'frozen positive control not reproduced'});
+          continue;
+        }
       }
       let probeContext;
       try {
@@ -42,8 +69,12 @@ try {
           timezoneId:'Europe/Paris', colorScheme:'dark'});
         const url=(process.env.QA_BASE_URL || 'http://127.0.0.1:4173') + '/music';
         if (spec.frozen) {
+          const css=spec.group==='all'?Object.values(groups).join('\n'):groups[spec.group];
+          const html=css?frozenHTML.replace('</head>','<style data-qa-reduction="'+spec.group+'">'+css+'</style></head>'):frozenHTML;
+          if(css&&html===frozenHTML)throw Error('Reduction style not inserted');
+          if(css)fs.writeFileSync(file(spec.id+'.html'),html);
           await probeContext.route(url, route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',
-            headers:{'content-security-policy':"script-src 'none'"},body:frozenHTML}));
+            headers:{'content-security-policy':"script-src 'none'"},body:html}));
         }
         const probe = await probeContext.newPage();
         const response = await probe.goto(url,
@@ -112,7 +143,20 @@ try {
           rectDelta(control.geometry.suffix,geometry.suffix)<=1 &&
           Math.abs(control.geometry.documentHeight-geometry.documentHeight)<=2 &&
           control.geometry.documentWidth===geometry.documentWidth : null;
-        geometryReports.push({id:spec.id,requestedViewport,requestedDpr:spec.dpr,geometry,paint,
+        const inventory=phase==='reduce'?await probe.evaluate(()=>{
+          const counts={nodes:0,pseudo:0,clip:0,composite:0,overflow:0};
+          const nondefault=(v,d)=>!!v&&v!==d;
+          for(const node of document.querySelectorAll('*')){
+            const c=getComputedStyle(node); if(c.display==='none')continue;
+            counts.nodes++;
+            if(['::before','::after'].some(p=>!['none','normal',''].includes(getComputedStyle(node,p).content)))counts.pseudo++;
+            if(nondefault(c.clipPath,'none')||nondefault(c.maskImage,'none')||nondefault(c.contain,'none')||nondefault(c.contentVisibility,'visible')||nondefault(c.isolation,'auto'))counts.clip++;
+            if(['transform','translate','rotate','scale','perspective','filter','backdropFilter','animationName'].some(k=>nondefault(c[k],'none'))||nondefault(c.willChange,'auto')||nondefault(c.mixBlendMode,'normal'))counts.composite++;
+            if(c.overflowX!=='visible'||c.overflowY!=='visible')counts.overflow++;
+          }
+          return counts;
+        }):null;
+        geometryReports.push({id:spec.id,requestedViewport,requestedDpr:spec.dpr,geometry,paint,inventory,
           comparable:comparable&&(!spec.frozen||frozenComparable),frozenComparable});
         if(spec.id==='control-dpr3'&&comparable&&paint.nonopaque>0&&paint.prefix===0) {
           frozenHTML=await probe.evaluate(()=>{
@@ -126,13 +170,12 @@ try {
         geometryReports.push({id:spec.id,comparable:false,error:String(error)});
       } finally {
         await probeContext?.close();
+        persistReport();
+        console.log('WEBKIT_GEOMETRY_CASE',JSON.stringify(geometryReports.at(-1)));
       }
     }
-    const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,browserVersion:browser.version(),runtimeIdentity,
-      isolation:'fresh contexts, same headed browser; not independent native-window variants',
-      geometryReports};
-    fs.writeFileSync(file('geometry-result.json'),JSON.stringify(report,null,2)+'\n');
-    console.log('WEBKIT_GEOMETRY_DIAGNOSIS',JSON.stringify(report));
+    const report=persistReport();
+    console.log(phase==='reduce'?'WEBKIT_STATIC_REDUCTION':'WEBKIT_GEOMETRY_DIAGNOSIS',JSON.stringify(report));
     if(geometryReports.some(r=>r.error))throw Error('One or more geometry probes could not execute; inspect geometry-result.json');
 
 } finally {

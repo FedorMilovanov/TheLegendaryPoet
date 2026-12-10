@@ -132,23 +132,54 @@ if (process.platform === 'linux' && process.env.CI) {
   record('[webkit-geometry START]');
   const geometry=spawnSync('xvfb-run',['-a','-s','-screen 0 1600x2200x24',
     process.execPath,'scripts/diagnose-webkit-music-geometry.mjs'],{
-    stdio:'inherit',env:process.env,timeout:240_000,
+    stdio:'inherit',env:{...process.env,TLP_WEBKIT_GEOMETRY_PHASE:'reduce'},timeout:240_000,
   });
   if(geometry.error||geometry.status!==0) {
     record('[webkit-geometry FAIL] '+(geometry.error?.message||geometry.status));
     failedContours.push('music-geometry-diagnostic');
-  } else {
-    record('[webkit-geometry COMPLETE] diagnostic only; strict gate unchanged');
+  } else record('[webkit-geometry COMPLETE] diagnostic only; strict gate unchanged');
+  // Both independent donors consume the same freshly captured frozen control.
+  // A later CSS probe error must not discard a valid earlier frozen reference.
+  const readDiagnostic=(name)=>{
+    try{
+      const data=JSON.parse(fs.readFileSync(path.join(artifactDir,name),'utf8'));
+      return data.testedSha===process.env.TESTED_SHA&&data.testedSha?data:null;
+    }catch{return null;}
+  };
+  const geometryReport=readDiagnostic('webkit-music-geometry-reduction-result.json');
+  const frozen=geometryReport?.geometryReports?.find(r=>r.id==='frozen-dom-dpr3');
+  const frozenFailure=frozen?.comparable&&frozen.paint?.nonopaque>0&&frozen.paint.prefix===0&&frozen.paint.suffix>0;
+  if(frozenFailure){
     record('[webkit-frozen-reduction START]');
     const reduction=spawnSync('xvfb-run',['-a','-s','-screen 0 1600x2200x24',
       process.execPath,'scripts/diagnose-webkit-music-frozen-reduction.mjs'],{
-      stdio:'inherit',env:process.env,timeout:300_000,
+      stdio:'inherit',env:{...process.env,TLP_WEBKIT_GEOMETRY_PHASE:'reduce'},timeout:300_000,
     });
     if(reduction.error||reduction.status!==0) {
       record('[webkit-frozen-reduction FAIL] '+(reduction.error?.message||reduction.status));
       failedContours.push('music-frozen-reduction-diagnostic');
     } else record('[webkit-frozen-reduction COMPLETE] diagnostic only; strict gate unchanged');
-  }
+    const structuralReport=readDiagnostic('webkit-music-frozen-reduction-result.json');
+    const structuralClean=structuralReport?.cases?.some(r=>r.comparable&&r.disposition==='CLEAN');
+    const cssClean=geometryReport.geometryReports.some(r=>r.id.startsWith('frozen-')&&r.id!=='frozen-dom-dpr3'&&
+      r.comparable&&r.paint?.nonopaque===0&&r.paint.prefix>0&&r.paint.suffix>0);
+    // Do not spend extra engine probes if a comparable structural/CSS group
+    // has already removed the defect. Otherwise request two distinct tile
+    // shapes in fresh browser processes, leaving the mandatory default gate.
+    if(!structuralClean&&!cssClean){
+      for(const size of ['256x256','320x192']){
+        record('[webkit-tile-override START] '+size);
+        const tile=spawnSync('xvfb-run',['-a','-s','-screen 0 1600x2200x24',
+          process.execPath,'scripts/diagnose-webkit-music-frozen-reduction.mjs'],{
+          stdio:'inherit',env:{...process.env,TLP_WEBKIT_GEOMETRY_PHASE:'reduce',TLP_WEBKIT_REDUCTION_TILE_SIZE:size},timeout:120_000,
+        });
+        if(tile.error||tile.status!==0){
+          record('[webkit-tile-override FAIL] '+size+' '+(tile.error?.message||tile.status));
+          failedContours.push('music-tile-override-'+size);
+        } else record('[webkit-tile-override COMPLETE] '+size+' diagnostic only; strict gate unchanged');
+      }
+    } else record('[webkit-tile-override SKIP] comparable clean reduction found; narrow that group first');
+  } else record('[webkit-frozen-reduction SKIP] no comparable frozen failure on exact head');
 }
 
 if (failedContours.length) {
