@@ -506,6 +506,7 @@ test('WebKit music cold and reloaded document has complete painted label and opa
   const second = await capture('after-scroll-reload');
 
   writeArtifact('iphone-safari-music-paint-gate.json', {
+    testedSha: process.env.TESTED_SHA,
     sourceRepair: true,
     shellLayerPreserved: false,
     first,
@@ -533,6 +534,7 @@ test('WebKit music cold and reloaded document has complete painted label and opa
 // comparably. Never substitute these captures for the strict default gate.
 for (const variant of ['control','stationary','no-backdrop']) {
   test('WebKit music residual dock cold intervention '+variant, async ({page},testInfo)=>{
+    test.skip(process.env.TLP_WEBKIT_PROCESS_ID!=='music-residual-'+variant,'only explicit residual diagnostic process');
     onlySafari(testInfo,'bounded bottom-edge isolation after strict paint failure');
     const runtime=attachRuntimeDiagnostics(page);
     const rules={

@@ -119,7 +119,8 @@ if(failedContours.includes('music-cold-paint-gate')){
   const bottomOnly=r=>r?.pixels?.alphaPlane?.nonopaque>0&&
     r.pixels.alphaPlane.bounds?.top>=r.pixels.screenshot.height-48&&
     r.pixels.labelPaint.prefix.matching>0&&r.pixels.labelPaint.suffix.matching>0;
-  if(bottomOnly(witness?.first)||bottomOnly(witness?.second)){
+  if(process.env.TESTED_SHA&&witness?.testedSha===process.env.TESTED_SHA&&
+    (bottomOnly(witness.first)||bottomOnly(witness.second))){
     for(const variant of ['control','stationary','no-backdrop']){
       record('[webkit-residual-dock START] '+variant);
       const result=spawnSync(npx,['playwright','test','qa/mobile-home-webkit.spec.mjs',...common,
