@@ -31,6 +31,10 @@ const replacesRoute = (state,r,oldId) => {
   return false;
 };
 const failedScope = r => [...new Set([...r.failureShots, ...r.pilotPending])];
+const syncFailures = r => {
+  r.failures = r.unresolvedFailures.length;
+  r.failureShots = [...new Set(r.unresolvedFailures)];
+};
 const routeNeedsPilot = (state,r,shot) => state.routes.some(old =>
   old.id !== r.id && old.medium === r.medium && old.blocked && !replacesRoute(state,r,old.id) &&
   ((!r.pilotFor && !r.pilotPassed) || (state.task && shot && failedScope(old).includes(shot.id))));
@@ -104,7 +108,7 @@ export function replay(events) {
             pilotPending = [...e.pilotShots];
           }
         } else need(e.pilotShots === undefined, 'pilot shots require a blocked predecessor');
-        state.routes.push({ ...e, id: e.route, failures: 0, failureShots: [], blocked: false,
+        state.routes.push({ ...e, id: e.route, failures: 0, failureShots: [], unresolvedFailures: [], blocked: false,
           pilotPassed: false, pilotShot: null, pilotPending });
         break;
       }
@@ -141,7 +145,9 @@ export function replay(events) {
           (s.status === 'candidate' && text(e.ownerVariation)), 'shot is not eligible; no automatic remake');
         need(id(e.attempt) && unique(state.attempts, e.attempt), 'duplicate/invalid attempt');
         need(positive(e.outputs) && e.outputs <= (r.medium === 'arena' ? 2 : 1), 'one shot per call; Arena may return two candidates');
-        need(!r.failures || (changes.includes(e.change) && text(e.changeEvidence)), 'corrective retry needs a material change');
+        // An independent shot is not a corrective retry of a known failed shot.
+        const corrective = state.task ? r.failureShots.includes(s.id) : r.failures > 0;
+        need(!corrective || (changes.includes(e.change) && text(e.changeEvidence)), 'corrective retry needs a material change');
         need(Array.isArray(e.confirmedRefs) && e.confirmedRefs.every(x => id(x)) &&
           new Set(e.confirmedRefs).size === e.confirmedRefs.length, 'invalid confirmed reference list');
         need(e.confirmedRefs.length === s.refs.length && s.refs.every(ref => e.confirmedRefs.includes(ref.id)), 'required input not confirmed');
@@ -204,11 +210,14 @@ export function replay(events) {
           !exactRatio(c.file,s) && visualPass(c,s));
         const systemic = !usable && a.candidates.some(c => c.defects.some(d => systems.includes(d)));
         if (systemic) {
-          r.failures++;
-          if (!r.failureShots.includes(s.id)) r.failureShots.push(s.id);
+          r.unresolvedFailures.push(s.id);
+          syncFailures(r);
           if (r.failures >= 2) r.blocked = true;
         } else if (usable) {
-          r.failures = 0; r.failureShots = [];
+          // A good landscape does not repair a failed portrait. Preserve legacy replay
+          // semantics for historical starts that predate the current-task contract.
+          r.unresolvedFailures = a.turn ? r.unresolvedFailures.filter(x => x !== s.id) : [];
+          syncFailures(r);
           r.pilotPending = r.pilotPending.filter(x => x !== s.id);
           // Old ledgers remain replayable; scoped starts cannot use unrelated historic success.
           r.pilotPassed = !a.turn || r.pilotPending.length === 0;

@@ -344,3 +344,33 @@ test('clip: pre-task-mode historical unrelated pilot remains replayable but cann
   const p=pass('a4').candidates[0];
   assert.equal(replay([...scoped,start('a4',{turn:'g2',route:'fresh'}),pass('a4',{file:{...p.file,sha256:'b'.repeat(64)}})]).routes[1].pilotPending.length,0);
 });
+
+
+// W66: unrelated success cannot erase an outstanding systematic failure.
+test('clip: independent success preserves unresolved failure and corrective requirement',()=>{
+  const e=[plan(),plan('B'),route(),grant('g1',{maxOutputs:3}),start('a1',{turn:'g1'}),
+    reject('a1','gaze-drift'),start('a2',{turn:'g1',shot:'B'}),pass('a2')];
+  let s=replay(e);assert.equal(s.routes[0].failures,1);assert.deepEqual(s.routes[0].failureShots,['A']);
+  assert.throws(()=>replay([...e,start('a3',{turn:'g1'})]),/material change/);
+  s=replay([...e,start('a3',{turn:'g1',change:'reference',changeEvidence:'corrected identity input'}),reject('a3','gaze-drift')]);
+  assert.equal(s.routes[0].blocked,true);assert.equal(s.routes[0].failures,2);
+  assert.deepEqual(s.routes[0].failureShots,['A']);
+});
+test('clip: actual successful corrective shot resolves its own failure',()=>{
+  const e=[plan(),plan('B'),route(),grant('g1',{maxOutputs:3}),start('a1',{turn:'g1'}),
+    reject('a1','gaze-drift'),{...retry,turn:'g1'},pass('a2')];
+  let s=replay(e);assert.equal(s.routes[0].failures,0);assert.deepEqual(s.routes[0].failureShots,[]);
+  s=replay([...e,start('a3',{turn:'g1',shot:'B'}),reject('a3','wrong-scene')]);
+  assert.equal(s.routes[0].blocked,false);assert.equal(s.routes[0].failures,1);
+  assert.deepEqual(s.routes[0].failureShots,['B']);
+});
+test('clip: format-only success on another shot does not erase gaze failure',()=>{
+  const p=pass('a2').candidates[0];
+  const e=[...initial,grant('g1',{maxOutputs:3}),start('a1',{turn:'g1'}),reject('a1','gaze-drift'),
+    start('a2',{turn:'g1',shot:'B'}),{type:'finish',attempt:'a2',candidates:[{...p,verdict:'hold',defects:['format'],file:{...p.file,width:1672,height:941}}]}];
+  const s=replay(e);assert.equal(s.routes[0].failures,1);assert.deepEqual(s.routes[0].failureShots,['A']);
+});
+test('clip: pre-task legacy replay preserves original successful reset semantics',()=>{
+  const e=[...initial,start(),reject('a1','gaze-drift'),{...retry,shot:'B'},pass('a2')];
+  const s=replay(e);assert.equal(s.routes[0].failures,0);assert.deepEqual(s.routes[0].failureShots,[]);
+});
