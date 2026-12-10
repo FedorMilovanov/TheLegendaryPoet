@@ -463,7 +463,14 @@ test('desktop pointer pipeline remains responsive over premium poet depth', asyn
     dotTransform: metrics.dotTransform,
     ringTransform: metrics.ringTransform,
   };
-  fs.writeFileSync(path.join(ARTIFACT_DIR, 'home-desktop-pointer-performance.json'), JSON.stringify(report, null, 2));
+  const reportJson = JSON.stringify(report, null, 2);
+  // Retain original failed measurements even when Playwright retries successfully.
+  // Keep the canonical filename for existing downstream consumers.
+  fs.writeFileSync(path.join(ARTIFACT_DIR, `home-desktop-pointer-performance-attempt-${testInfo.retry}.json`), reportJson);
+  fs.writeFileSync(path.join(ARTIFACT_DIR, 'home-desktop-pointer-performance.json'), reportJson);
+  await testInfo.attach('pointer-performance-attempt-' + testInfo.retry, {
+    body: reportJson, contentType: 'application/json',
+  });
 
   expect(metrics.pointerFrames.length).toBeGreaterThan(20);
   expect(p95FrameLatency).toBeLessThan(32);
