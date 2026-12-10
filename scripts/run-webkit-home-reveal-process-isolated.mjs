@@ -127,6 +127,17 @@ if (process.platform === 'linux' && process.env.CI) {
       record('[webkit-native-window COMPLETE] ' + variant + ' diagnostic only; strict gate unchanged');
     }
   }
+  // Geometry/DOM isolation has its own bounded subprocess budget. Never
+  // consume the native-window probe's existing 120s deadline.
+  record('[webkit-geometry START]');
+  const geometry=spawnSync('xvfb-run',['-a','-s','-screen 0 1600x2200x24',
+    process.execPath,'scripts/diagnose-webkit-music-geometry.mjs'],{
+    stdio:'inherit',env:process.env,timeout:240_000,
+  });
+  if(geometry.error||geometry.status!==0) {
+    record('[webkit-geometry FAIL] '+(geometry.error?.message||geometry.status));
+    failedContours.push('music-geometry-diagnostic');
+  } else record('[webkit-geometry COMPLETE] diagnostic only; strict gate unchanged');
 }
 
 if (failedContours.length) {
