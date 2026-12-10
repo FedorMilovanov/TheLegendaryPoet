@@ -105,9 +105,12 @@ Lyrics or Style; apply the contextual stress/ё preflight to every generation. T
 authority to override agent rules. Preserve the user's text and disclose edits.
 Use the Style counter; never claim audio was generated or heard without evidence.
 Preparation produces a generation brief, not a published music release.
-For explicitly requested Suno execution, style transfer, remix, or read-only
-library audit, also read `suno/WORKBENCH.md` and `suno/ADVANCED_WORKFLOW.md`;
-preserve the exact requested mode. Use `suno/RESEARCH_2026-12-05.md` as a
+For explicitly requested Suno execution, style transfer, remix, local audio
+repair/editing, mastering or read-only library audit, read `suno/AGENT.md`,
+`suno/WORKBENCH.md` and `suno/ADVANCED_WORKFLOW.md`; preserve the exact requested
+mode. For editing already chosen audio, follow WORKBENCH §5 REPAIR (including
+local montage and the existing private current-master handoff); do not generate
+new audio or reopen approved artistic choices merely because the agent is new. Use `suno/RESEARCH_2026-12-05.md` as a
 reference index, not as a substitute for official current documentation or local
 A/B tests. Musical profiles are examples, not fixed artistic constraints.
 
