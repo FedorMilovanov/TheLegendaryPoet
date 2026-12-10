@@ -7,13 +7,24 @@ import path from 'node:path';
 const out=path.resolve('qa-artifacts');
 const source=path.join(out,'webkit-music-geometry-frozen-document.html');
 const phase=process.env.TLP_WEBKIT_GEOMETRY_PHASE||'geometry';
-if(!['geometry','reduce'].includes(phase))throw Error('Unknown geometry source phase');
-const previous=path.join(out,'webkit-music-geometry-'+(phase==='reduce'?'reduction':'geometry')+'-result.json');
+if(!['geometry','reduce','control'].includes(phase))throw Error('Unknown geometry source phase');
+const previous=path.join(out,'webkit-music-geometry-'+(phase!=='geometry'?'reduction':'geometry')+'-result.json');
 const tileSize=process.env.TLP_WEBKIT_REDUCTION_TILE_SIZE||null;
+const narrow=process.env.TLP_WEBKIT_REDUCTION_PHASE==='narrow'&&!tileSize;
+const blocks=['featured','collections','archive','note'];
+const families={
+  transform:'transform:none!important; translate:none!important; rotate:none!important; scale:none!important; perspective:none!important;',
+  filter:'filter:none!important; -webkit-filter:none!important;',
+  backdrop:'backdrop-filter:none!important; -webkit-backdrop-filter:none!important;',
+  animation:'animation:none!important; transition:none!important;',
+  promotion:'will-change:auto!important; mix-blend-mode:normal!important;',
+};
+const scoped=(keys,family='all')=>({scope:keys,family,id:'scope-'+keys.join('-')+'-'+family});
+const findClean=(r)=>r?.comparable&&r.disposition==='CLEAN'&&r.overrideEffective===true;
 if(tileSize&&!['256x256','320x192'].includes(tileSize))throw Error('Unsupported diagnostic tile size');
-const file=name=>path.join(out,'webkit-music-frozen-reduction-'+(tileSize?'tile-'+tileSize+'-':'')+name);
+const file=name=>path.join(out,'webkit-music-frozen-reduction-'+(tileSize?'tile-'+tileSize+'-':narrow?'narrow-':'')+name);
 const asData=buffer=>'data:image/png;base64,'+buffer.toString('base64');
-const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,requestedTileSize:tileSize,
+const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,requestedTileSize:tileSize,phase:narrow?'narrow':'broad',
   inheritedTileSize:process.env.WEBKIT_LAYERS_TILE_SIZE??null,cases:[]};
 const save=()=>fs.writeFileSync(file('result.json'),JSON.stringify(report,null,2)+'\n');
 const prior=JSON.parse(fs.readFileSync(previous,'utf8'));
@@ -63,7 +74,7 @@ function tileInheritance(){
 report.browserVersion=browser.version();
 let inventory;
 try {
-  const cases=tileSize?[{id:'control'}]:[
+  const cases=tileSize?[{id:'control'}]:narrow?[{id:'control'},scoped(blocks)]:[
     {id:'control'},
     {id:'height-control',height:true},
     {id:'no-head-icons',height:true,icons:true},
@@ -96,6 +107,31 @@ try {
             if(!node||node.contains(label))throw Error('Reduction attempted to remove label owner');
             removed.push({group,tag:node.tagName,id:node.id||null,className:node.getAttribute('class')||''});
             node.remove();
+          }
+          if(spec.scope){
+            const selectors={featured:'section[aria-labelledby="featured-release-title"]',
+              collections:'#poetry-collections',archive:'section[aria-labelledby="release-archive-title"]',
+              note:'aside.luxury-card'};
+            for(const key of spec.scope){
+              const nodes=[...header.parentElement.children].filter(n=>n.matches(selectors[key]));
+              if(nodes.length!==1)throw Error('Missing/ambiguous scoped block '+key);
+              nodes[0].setAttribute('data-qa-composite-scope',key);
+            }
+            const style=doc.createElement('style');style.setAttribute('data-qa-narrow','true');
+            const scope=spec.scope.map(k=>'html body [data-qa-composite-scope="'+k+'"]');
+            const selectorsForScope=scope.flatMap(s=>[s,s+' *']).join(',');
+            style.textContent=selectorsForScope+'{'+(spec.family==='all'?Object.values(spec.rules).join(' '):spec.rules[spec.family])+'}';
+            doc.head.append(style);
+          }
+          if(spec.removeKeys){
+            const selectors={featured:'section[aria-labelledby="featured-release-title"]',
+              collections:'#poetry-collections',archive:'section[aria-labelledby="release-archive-title"]',
+              note:'aside.luxury-card'};
+            for(const key of spec.removeKeys){
+              const nodes=[...header.parentElement.children].filter(n=>n.matches(selectors[key]));
+              if(nodes.length!==1)throw Error('Missing/ambiguous removal block '+key);
+              drop(nodes[0],'targeted-below-header');
+            }
           }
           if(spec.height)doc.body.style.setProperty('min-height',docHeight+'px','important');
           if(spec.icons){
@@ -130,7 +166,7 @@ try {
           }
           if(doc.querySelectorAll('script').length)throw Error('Unexpected script in frozen document');
           return {html:'<!doctype html>\n'+doc.documentElement.outerHTML,removed,height:spec.height?docHeight:null};
-        },{html:frozenHTML,spec,docHeight:reference.geometry.documentHeight});
+        },{html:frozenHTML,spec:{...spec,rules:families},docHeight:reference.geometry.documentHeight});
       fs.writeFileSync(file(spec.id+'.html'),variant.html);
       let context;
       try{
@@ -191,6 +227,41 @@ try {
           return {width:w,height:h,sx,sy,nonopaque,zero,bounds,cssBounds,prefix:inkCount(g.prefix),suffix:inkCount(g.suffix)};
         },{src:asData(png),g:geometry});
 
+        const scopes= narrow?await probe.evaluate(()=>{
+          const label=[...document.querySelectorAll('.section-label')].find(n=>n.textContent.trim()==='Музыкальные публикации');
+          const header=label.closest('header');
+          const selectors={featured:'section[aria-labelledby="featured-release-title"]',
+            collections:'#poetry-collections',archive:'section[aria-labelledby="release-archive-title"]',note:'aside.luxury-card'};
+          const counts={};
+          for(const [key,selector] of Object.entries(selectors)){
+            const node=[...header.parentElement.children].find(n=>n.matches(selector));
+            if(!node){counts[key]=null;continue;}
+            const active={transform:0,filter:0,backdrop:0,animation:0,promotion:0},examples=[];
+            const non=(v,d='none')=>!!v&&v!==d;
+            for(const el of [node,...node.querySelectorAll('*')]){
+              const c=getComputedStyle(el);if(c.display==='none')continue;
+              const hit=[];
+              if(['transform','translate','rotate','scale','perspective'].some(k=>non(c[k])))hit.push('transform');
+              if(non(c.filter)||non(c.webkitFilter))hit.push('filter');
+              if(non(c.backdropFilter)||non(c.webkitBackdropFilter))hit.push('backdrop');
+              if(non(c.animationName)||c.transitionDuration.split(',').some(t=>parseFloat(t)>0))hit.push('animation');
+              if(non(c.willChange,'auto')||non(c.mixBlendMode,'normal'))hit.push('promotion');
+              for(const k of hit)active[k]++;
+              if(hit.length&&examples.length<35){
+                const r=el.getBoundingClientRect();examples.push({tag:el.tagName,classes:el.getAttribute('class')||'',families:hit,
+                  rect:{x:r.x,y:r.y,w:r.width,h:r.height},transform:c.transform,scale:c.scale,filter:c.filter,
+                  backdrop:c.backdropFilter,willChange:c.willChange});
+              }
+            }
+            counts[key]={active,examples};
+          }
+          return counts;
+        }):null;
+        const baseline=report.cases.find(r=>r.id==='control')?.scopes;
+        const groupFamilies=spec.family==='all'?Object.keys(families):[spec.family];
+        const overrideEffective=spec.scope?!!baseline&&spec.scope.every(k=>scopes?.[k]&&baseline[k])&&
+          spec.scope.some(k=>groupFamilies.some(f=>baseline[k].active[f]>0))&&
+          spec.scope.every(k=>groupFamilies.every(f=>scopes[k].active[f]===0)):null;
         const g=reference.geometry;
         const comparable=geometry.width===g.width&&geometry.height===g.height&&geometry.dpr===g.dpr&&
           geometry.scrollX===0&&geometry.scrollY===0&&geometry.visualViewport?.scale===1&&
@@ -201,14 +272,14 @@ try {
         const reproduced=paint.nonopaque>0&&paint.prefix===0&&sameBounds(paint.cssBounds,reference.paint.cssBounds);
         const clean=paint.nonopaque===0&&paint.prefix>0&&paint.suffix>0;
         const disposition=!comparable?'NOT_COMPARABLE':reproduced?'REPRODUCED':clean?'CLEAN':'CHANGED_PAINT';
-        report.cases.push({id:spec.id,removed:variant.removed,height:variant.height,geometry,paint,comparable,disposition});
+        report.cases.push({id:spec.id,removed:variant.removed,height:variant.height,geometry,paint,comparable,disposition,scope:spec.scope??null,family:spec.family??null,overrideEffective,scopes});
         save();console.log('WEBKIT_FROZEN_CASE',JSON.stringify(report.cases.at(-1)));
         if(tileSize){
           report.tileEnvironment=tileInheritance();
           save();
           console.log('WEBKIT_TILE_OVERRIDE_ENVIRONMENT',JSON.stringify({requestedTileSize:tileSize,processes:report.tileEnvironment}));
         }
-        if(spec.id==='control'&&!tileSize){
+        if(spec.id==='control'&&!tileSize&&!narrow){
           // Inventory after the unmodified screenshot; no page repaint is used
           // as an acceptance witness. Include pseudo-element dimensions.
           inventory=await probe.evaluate(()=>{
@@ -240,12 +311,35 @@ try {
         report.cases.push({id:spec.id,comparable:false,error:String(error)});
         save();console.log('WEBKIT_FROZEN_CASE',JSON.stringify(report.cases.at(-1)));
       }finally{await context?.close();}
+      if(narrow){
+        const result=report.cases.at(-1);
+        if(spec.id==='scope-'+blocks.join('-')+'-all'){
+          if(findClean(result))cases.push(...blocks.map(k=>scoped([k])));
+          else cases.push({id:'height-control',height:true},...blocks.map(k=>({id:'remove-'+k,height:true,removeKeys:[k]})));
+        }
+        // Once the four individual scopes have executed, narrow the first
+        // proven clean scope by property family, or test two disjoint pairs.
+        if(spec.id==='scope-note-all'){
+          const first=report.cases.find(r=>r.scope?.length===1&&findClean(r));
+          if(first){
+            const active=report.cases[0].scopes[first.scope[0]].active;
+            cases.push(...Object.keys(families).filter(f=>active[f]>0).map(f=>scoped(first.scope,f)));
+          }else cases.push(scoped(blocks.slice(0,2)),scoped(blocks.slice(2)));
+        }
+        if(spec.id==='scope-archive-note-all'){
+          const pair=report.cases.find(r=>r.scope?.length===2&&findClean(r));
+          if(pair){
+            const b=report.cases[0].scopes;
+            cases.push(...Object.keys(families).filter(f=>pair.scope.some(k=>b[k].active[f]>0)).map(f=>scoped(pair.scope,f)));
+          }
+        }
+      }
       // If the original or height-normalized positive control does not
       // reproduce the historical footprint, downstream attribution is invalid.
       if((spec.id==='control'||spec.id==='height-control')&&report.cases.at(-1).disposition!=='REPRODUCED')break;
     }
   }finally{await generatorContext.close();}
-  report.disposition=tileSize?'TILE_OVERRIDE_OBSERVATION':
+  report.disposition=tileSize?'TILE_OVERRIDE_OBSERVATION':narrow?'TARGETED_REDUCTION_COMPLETE':
     report.cases[0]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_CONTROL':
     report.cases[1]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_HEIGHT_CONTROL':'GROUP_REDUCTION_COMPLETE';
   save();console.log('WEBKIT_FROZEN_REDUCTION',JSON.stringify(report));

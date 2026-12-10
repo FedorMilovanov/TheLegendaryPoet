@@ -20,7 +20,7 @@ const browser=await webkit.launch({headless:false});
 try {
     const profile = devices['iPhone 15 Pro'];
     const phase=process.env.TLP_WEBKIT_GEOMETRY_PHASE||'geometry';
-    if(!['geometry','reduce'].includes(phase))throw Error('Unknown geometry diagnostic phase');
+    if(!['geometry','reduce','control'].includes(phase))throw Error('Unknown geometry diagnostic phase');
     // Prepaint-only forensic exclusions, never production fixes.
     const groups={
       pseudo:'html body *::before,html body *::after { content:none!important; }',
@@ -33,7 +33,7 @@ try {
       {id:'same-viewport-dpr1', dpr:1, widthDelta:0},
       {id:'wider-viewport-dpr3', dpr:profile.deviceScaleFactor, widthDelta:32},
     ];
-    if(phase==='reduce')cases.splice(1);
+    if(phase!=='geometry')cases.splice(1);
     cases.push({id:'frozen-dom-dpr3',dpr:profile.deviceScaleFactor,widthDelta:0,frozen:true});
     if(phase==='reduce'){
       for(const group of Object.keys(groups))cases.push({id:'frozen-'+group,dpr:profile.deviceScaleFactor,widthDelta:0,frozen:true,group});
@@ -43,7 +43,7 @@ try {
     const persistReport=()=>{
       const report={diagnosticOnly:true,phase,testedSha:process.env.TESTED_SHA,browserVersion:browser.version(),runtimeIdentity,
         isolation:'fresh contexts, same headed browser; not independent native-window variants',geometryReports};
-      fs.writeFileSync(file(phase==='reduce'?'reduction-result.json':'geometry-result.json'),JSON.stringify(report,null,2)+'\n');
+      fs.writeFileSync(file(phase!=='geometry'?'reduction-result.json':'geometry-result.json'),JSON.stringify(report,null,2)+'\n');
       return report;
     };
     let frozenHTML = null;
