@@ -15,6 +15,9 @@ const reject = (attempt='a1',d='collage') => ({type:'finish',attempt,candidates:
 const pass = (attempt='a1',extra={}) => ({type:'finish',attempt,candidates:[{id:attempt+'-c',verdict:'pass',defects:[],review:'pixels checked',qa:{scene:true,standalone:true,distinct:true,realism:true,history:'na',identity:'na'},file:{path:'x.png',sha256:'a'.repeat(64),width:1920,height:1080,decoded:true},...extra}]});
 const initial = [plan(),plan('B'),route()];
 const retry = start('a2',{change:'composition',changeEvidence:'changed camera'});
+const grant = (turn='g1', extra={}) => ({type:'task-mode',turn,mode:'generate',route:'chat',shots:['A','B'],maxOutputs:2,ownerEvidence:'explicit owner image order',...extra});
+const audit = (turn='audit1') => ({type:'task-mode',turn,mode:'audit',ownerEvidence:'owner requested audit only'});
+const facialQA = {gaze:true,mouth:true,faceGeometry:true,faceScale:true};
 const blocked = [...initial,start(),reject(),retry,reject('a2')];
 test('clip: one job, persisted active attempt prevents new start',()=> {
   assert.throws(()=>replay([...initial,start(),start('a2',{shot:'B'})]),/unfinished/);
@@ -131,7 +134,7 @@ function cliFixture(run) {
 test('clip CLI: restart, exclusive lock, rejected event and no phantom completion',()=>cliFixture(({dir,ledger,cli,append})=>{
   assert.notEqual(cli('status').status,0);
   assert.equal(fs.existsSync(ledger),false);
-  for(const event of [...initial,start()]) append(event);
+  for(const event of [...initial,grant(),start('a1',{turn:'g1'})]) append(event);
   const bytes=fs.readFileSync(ledger,'utf8');
   assert.equal(JSON.parse(cli('status').stdout).active,'a1');
   fs.writeFileSync(ledger+'.lock','existing writer');
@@ -140,12 +143,12 @@ test('clip CLI: restart, exclusive lock, rejected event and no phantom completio
   fs.unlinkSync(ledger+'.lock');
   assert.notEqual(cli('append',start('a2',{shot:'B'})).status,0);
   assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
-  append(reject()); append(retry); append(reject('a2'));
+  append(reject()); append({...retry,turn:'g1'}); append(reject('a2'));
   assert.equal(JSON.parse(cli('next',undefined,'chat').stdout).shot,null);
   assert.deepEqual(fs.readdirSync(dir),['shots.json']);
 }));
 test('clip CLI: fabricated file metadata does not pass and active attempt is retained',()=>cliFixture(({ledger,cli,append})=>{
-  for(const event of [...initial,start()]) append(event);
+  for(const event of [...initial,grant(),start('a1',{turn:'g1'})]) append(event);
   const bytes=fs.readFileSync(ledger,'utf8');
   assert.notEqual(cli('append',pass()).status,0);
   assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
@@ -157,7 +160,7 @@ test('clip CLI: real file proof and immutable selection',t=>{
     const source=fileURLToPath(new URL('../../public/images/fet-480.jpg',import.meta.url));
     const file=path.join(dir,'candidate.jpg'); fs.copyFileSync(source,file);
     const {width,height}=readIntrinsicSize(fs.readFileSync(file),'.jpg');
-    for(const event of [plan('A',{ratio:[width,height]}),route(),start()]) append(event);
+    for(const event of [plan('A',{ratio:[width,height]}),route(),grant('g1',{shots:['A'],maxOutputs:1}),start('a1',{turn:'g1'})]) append(event);
     const p=pass().candidates[0];
     append({type:'finish',attempt:'a1',candidates:[{...p,file:{path:'candidate.jpg',sha256:'f'.repeat(64),width:1,height:1}}]});
     const actual=JSON.parse(cli('status').stdout).attempts[0].candidates[0].file;
@@ -216,3 +219,67 @@ test('clip: historical block imports without invented attempts or successful pil
   assert.equal(nextShot(s,'chat'),null);assert.throws(()=>replay([...e,start()]),/route blocked/);
   assert.throws(()=>replay([...initial,{type:'block-route',route:'chat'}]),/evidence/);
 });
+
+// W64: authorization is recorded scope, not automatic interpretation of a conversation.
+test('clip: audit/research/prompts-only never authorize new image starts',()=>{
+  for(const mode of ['audit','research','prompts-only','animation','montage','delivery']) {
+    const e=[...initial,grant(),{...audit(),mode}];
+    assert.equal(nextShot(replay(e),'chat'),null);
+    assert.throws(()=>replay([...e,start('a1',{turn:'g1'})]),/current task/);
+    assert.throws(()=>replay([...e,start('a1',{turn:'audit1'})]),/current task/);
+  }
+  assert.throws(()=>replay([...initial,{...grant(),mode:'audit'}]),/non-image mode/);
+});
+test('clip: fresh scope and output budget bind route, shot and current turn',()=>{
+  const e=[...initial,route({route:'other',session:'other'}),grant('g1',{shots:['A'],maxOutputs:1})];
+  assert.equal(nextShot(replay(e),'other'),null);
+  assert.throws(()=>replay([...e,start('a1',{turn:'g1',route:'other'})]),/current task/);
+  assert.throws(()=>replay([...e,start('a1',{turn:'g1',shot:'B'})]),/current task/);
+  assert.throws(()=>replay([...e,start('a1',{turn:'old'})]),/current task/);
+  const used=[...e,start('a1',{turn:'g1'}),{type:'abort',attempt:'a1',reason:'reconciled unknown outcome'}];
+  assert.equal(replay(used).task.remaining,0); assert.equal(nextShot(replay(used),'chat'),null);
+  assert.throws(()=>replay([...used,start('a2',{turn:'g1'})]),/current task/);
+  assert.throws(()=>replay([...used,grant()]),/new task turn/);
+  assert.equal(replay([...used,grant('g2',{shots:['A'],maxOutputs:1}),start('a2',{turn:'g2'})]).active,'a2');
+});
+test('clip: arena two-candidate request consumes both authorized outputs',()=>{
+  const e=[plan(),route({medium:'arena',route:'arena'}),grant('g1',{route:'arena',shots:['A'],maxOutputs:1})];
+  assert.throws(()=>replay([...e,start('a1',{route:'arena',turn:'g1',outputs:2})]),/budget/);
+});
+test('clip: owner stop and resume cannot revive prior grant; audit can reconcile active result',()=>{
+  const e=[...initial,grant(),start('a1',{turn:'g1'}),audit(),reject()];
+  assert.equal(replay(e).active,null);assert.equal(nextShot(replay(e),'chat'),null);
+  const stopped=[...initial,grant(),{type:'stop',ownerEvidence:'stop'},{type:'resume',ownerEvidence:'resume'}];
+  assert.equal(nextShot(replay(stopped),'chat'),null);
+  assert.throws(()=>replay([...stopped,start('a1',{turn:'g1'})]),/current task/);
+});
+test('clip: facial animation readiness requires explicit visual checks, including format HOLD and recheck',()=>{
+  const e=[plan('A',{animationReadyRequired:true}),route(),start()];
+  assert.throws(()=>replay([...e,pass()]),/visual QA/);
+  const p=pass().candidates[0], qa={...p.qa,...facialQA};
+  for(const key of Object.keys(facialQA)) assert.throws(()=>replay([...e,pass('a1',{qa:{...qa,[key]:false}})]),/visual QA/);
+  assert.equal(replay([...e,pass('a1',{qa})]).shots[0].status,'candidate');
+  const held=[...e,{type:'finish',attempt:'a1',candidates:[{...p,verdict:'hold',defects:['format'],file:{...p.file,width:1672,height:941}}]}];
+  assert.equal(replay(held).routes[0].pilotPassed,false);
+  assert.throws(()=>replay([...held,{type:'recheck',shot:'A',candidate:p.id,file:p.file,qa:p.qa,evidence:'review'}]),/visual QA/);
+  assert.equal(replay([...held,{type:'recheck',shot:'A',candidate:p.id,file:p.file,qa,evidence:'review'}]).shots[0].status,'candidate');
+});
+test('clip: repeated gaze drift is systemic and requires a changed pilot',()=>{
+  const e=[...initial,grant(),start('a1',{turn:'g1'}),reject('a1','gaze-drift')];
+  assert.throws(()=>replay([...e,start('a2',{turn:'g1'})]),/material change/);
+  const b=[...e,{...retry,turn:'g1'},reject('a2','gaze-drift')];
+  assert.equal(replay(b).routes[0].blocked,true);
+  assert.throws(()=>replay([...b,grant('g2'),start('a3',{turn:'g2',shot:'B'})]),/route blocked/);
+});
+test('clip CLI: legacy replay stays readable but new starts require a current task; read-only mode persists',()=>cliFixture(({ledger,cli,append})=>{
+  fs.writeFileSync(ledger,JSON.stringify({version:1,events:initial}));
+  const before=fs.readFileSync(ledger,'utf8');
+  assert.equal(JSON.parse(cli('status').stdout).task,null);
+  assert.equal(JSON.parse(cli('next',undefined,'chat').stdout).shot,null);
+  assert.notEqual(cli('append',start()).status,0);assert.equal(fs.readFileSync(ledger,'utf8'),before);
+  append(grant());append(audit());
+  assert.notEqual(cli('append',start('a1',{turn:'g1'})).status,0);
+  assert.equal(JSON.parse(cli('next',undefined,'chat').stdout).shot,null);
+  append(grant('g2'));append(start('a1',{turn:'g2'}));
+  assert.equal(JSON.parse(cli('status').stdout).active,'a1');
+}));

@@ -5,17 +5,23 @@ const positive = v => Number.isSafeInteger(v) && v > 0;
 const need = (condition, message) => { if (!condition) throw new Error(message); };
 const get = (list, key, label) => { const item = list.find(x => x.id === key); need(item, 'unknown ' + label + ': ' + key); return item; };
 const unique = (list, key) => !list.some(x => x.id === key);
-const systems = ['collage', 'wrong-scene', 'identity-drift', 'duplicate-composition', 'base-loss'];
-const defects = [...systems, 'format', 'historical', 'realism', 'other', 'unknown'];
+const systems = ['collage', 'wrong-scene', 'identity-drift', 'duplicate-composition', 'base-loss', 'gaze-drift'];
+const defects = [...systems, 'format', 'historical', 'realism', 'animation-source', 'other', 'unknown'];
 const changes = ['reference', 'composition', 'task-mode', 'session', 'environment'];
 const mediums = ['chatgpt', 'arena', 'image-api', 'other'];
 const capabilities = ['contextual', 'explicit-input', 'unknown'];
 const qaFields = ['scene', 'standalone', 'distinct', 'realism', 'history', 'identity'];
+const animationFields = ['gaze', 'mouth', 'faceGeometry', 'faceScale'];
+const writeModes = ['generate', 'edit'];
+const taskModes = [...writeModes, 'audit', 'research', 'prompts-only', 'animation', 'montage', 'delivery'];
+const taskAllows = (task, route, shot, outputs = 1) => task && writeModes.includes(task.mode) &&
+  task.route === route && task.shots.includes(shot) && task.remaining >= outputs;
 const evidenceFile = f => f && text(f.path) && /^[a-f0-9]{64}$/.test(f.sha256) &&
   positive(f.width) && positive(f.height) && f.decoded === true;
 const visualPass = (c,s) => c.qa && qaFields.every(k => c.qa[k] === true ||
   (k === 'history' && !s.historyRequired && c.qa[k] === 'na') ||
-  (k === 'identity' && !s.identityRequired && c.qa[k] === 'na'));
+  (k === 'identity' && !s.identityRequired && c.qa[k] === 'na')) &&
+  (!s.animationReadyRequired || animationFields.every(k => c.qa[k] === true));
 const exactRatio = (f,s) => BigInt(f.width) * BigInt(s.ratio[1]) === BigInt(f.height) * BigInt(s.ratio[0]);
 const routeNeedsPilot = (state,r) => !r.pilotFor && !r.pilotPassed &&
   state.routes.some(old => old.id !== r.id && old.medium === r.medium && old.blocked);
@@ -24,13 +30,31 @@ const exhausted = (state,s,r) => state.attempts.filter(a =>
 const ready = (s) => ['pending','needs-redo'].includes(s.status);
 export function replay(events) {
   need(Array.isArray(events), 'events must be an array');
-  const state = { shots: [], routes: [], attempts: [], active: null, stopped: false };
+  const state = { shots: [], routes: [], attempts: [], active: null, stopped: false, task: null, taskTurns: [] };
   for (const e of events) {
     need(e && typeof e === 'object' && !Array.isArray(e), 'invalid event');
     switch (e.type) {
+      case 'task-mode': {
+        need(id(e.turn) && !state.taskTurns.includes(e.turn) && taskModes.includes(e.mode) && text(e.ownerEvidence),
+          'new task turn, recognized mode and owner evidence required');
+        if (writeModes.includes(e.mode)) {
+          need(!state.stopped && !state.active, 'resume and reconcile before granting generation');
+          get(state.routes, e.route, 'route');
+          need(Array.isArray(e.shots) && e.shots.length > 0 && new Set(e.shots).size === e.shots.length &&
+            e.shots.every(x => id(x) && state.shots.some(s => s.id === x)), 'explicit shot scope required');
+          need(positive(e.maxOutputs), 'positive authorized output budget required');
+          state.task = { turn:e.turn, mode:e.mode, ownerEvidence:e.ownerEvidence, route:e.route, shots:[...e.shots], remaining:e.maxOutputs };
+        } else {
+          need(e.maxOutputs === undefined && e.route === undefined && e.shots === undefined, 'non-image mode cannot grant output scope');
+          state.task = { turn:e.turn, mode:e.mode, ownerEvidence:e.ownerEvidence, remaining:0 };
+        }
+        state.taskTurns.push(e.turn); break;
+      }
       case 'stop':
         need(text(e.ownerEvidence), 'owner stop evidence required');
-        state.stopped = true; break;
+        state.stopped = true;
+        if (state.task) state.task = { ...state.task, remaining:0 };
+        break;
       case 'resume':
         need(state.stopped && !state.active && text(e.ownerEvidence), 'explicit resume and reconciled active attempt required');
         state.stopped = false; break;
@@ -41,6 +65,7 @@ export function replay(events) {
         need(Array.isArray(e.refs) && e.refs.every(r => r && id(r.id) && text(r.role) && text(r.source)) &&
           new Set(e.refs.map(r => r.id)).size === e.refs.length, 'invalid reference contract');
         need(typeof e.historyRequired === 'boolean' && typeof e.identityRequired === 'boolean', 'declare history/identity applicability');
+        need(e.animationReadyRequired === undefined || typeof e.animationReadyRequired === 'boolean', 'invalid animation readiness applicability');
         need(!e.identityRequired || e.refs.some(r => r.role === 'identity'), 'identity master required');
         need(!e.historyRequired || text(e.historySource), 'historical source required');
         const near = state.shots.find(s => s.composition === e.composition);
@@ -91,6 +116,11 @@ export function replay(events) {
         need(e.confirmedRefs.length === s.refs.length && s.refs.every(ref => e.confirmedRefs.includes(ref.id)), 'required input not confirmed');
         need(!s.refs.length || text(e.inputEvidence), 'reference delivery evidence required');
         need(text(e.briefEvidence), 'current shot brief evidence required');
+        // Pre-task-mode historical events remain replayable. New CLI starts require a recorded task.
+        if (state.task) {
+          need(e.turn === state.task.turn && taskAllows(state.task, r.id, s.id, e.outputs), 'current task does not authorize this image start/scope/budget');
+          state.task = { ...state.task, remaining:state.task.remaining - e.outputs };
+        }
         const a = { ...e, id: e.attempt, previous: s.status, status: 'running', candidates: [] };
         if (r.pilotFor && !r.pilotPassed) r.pilotShot = s.id;
         state.attempts.push(a); state.active = a.id; s.status = 'generating';
@@ -186,7 +216,8 @@ export function replay(events) {
 export function nextShot(state, routeId) {
   const r = get(state.routes, routeId, 'route');
   if (state.active || state.stopped || r.blocked || routeNeedsPilot(state,r)) return null;
-  const eligible = s => ready(s) && !exhausted(state,s,r);
+  const eligible = s => ready(s) && !exhausted(state,s,r) &&
+    (!state.task || taskAllows(state.task, r.id, s.id));
   if (r.pilotFor && !r.pilotPassed && r.pilotShot) {
     const s = get(state.shots, r.pilotShot, 'pilot shot');
     return eligible(s) ? s.id : null;

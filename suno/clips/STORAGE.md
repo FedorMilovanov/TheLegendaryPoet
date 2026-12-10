@@ -144,11 +144,23 @@ status/next никогда не создают файлы. Запись чере
 
 - plan: shot, brief, function, composition, camera, ratio [16,9], refs
   (id/role/source; только обязательные), historyRequired, identityRequired,
-  historySource если применим. intentionalRepeat — явное обоснование повтора.
+  historySource если применим. animationReadyRequired: true для кадра, от которого
+  требуется мимическая анимация; не навязывать дальнему плану/предметному кадру.
+  intentionalRepeat — явное обоснование повтора.
 - route: route, medium (chatgpt/arena/image-api/other), session, method,
   capability (contextual/explicit-input/unknown). При смене заблокированного
   маршрута pilotFor и changeEvidence; старый маршрут остаётся blocked.
-- start: attempt, shot, route, outputs (1; Arena до 2 кандидатов одного баттла),
+- task-mode: turn (уникальный ID текущего поручения), mode, ownerEvidence.
+  Только generate/edit дополнительно требуют route, shots (явный перечень ID),
+  maxOutputs (положительный бюджет запрошенных кандидатов). Audit/research/
+  prompts-only/animation/montage/delivery не дают права на старт статики.
+  Перед каждым новым поручением записывай его режим; предыдущее разрешение
+  не действует после смены режима. Это запись оператором, не распознавание
+  намерения пользователя самим CLI. Бюджет расходуется при start, не возвращается
+  автоматически при abort. Stop аннулирует остаток; resume требует нового task-mode.
+  Старые события воспроизводятся без миграции, но CLI не допускает новый start
+  без task-mode; next без него возвращает null.
+- start: attempt, shot, route, turn (текущий task-mode), outputs (1; Arena до 2 кандидатов одного баттла),
   confirmedRefs, inputEvidence при обязательных входах, briefEvidence.
   После системного дефекта — change и changeEvidence; повтор уже хорошего
   кандидата — только ownerVariation. next предлагает ID, не разрешает вызов.
@@ -161,10 +173,13 @@ status/next никогда не создают файлы. Запись чере
 - finish: attempt, candidates (id, verdict pass/reject/hold, defects,
   review, file.path при доступе). Для pass обязательны QA-флаги scene,
   standalone, distinct, realism, history, identity; true либо na только для
-  неприменимых history/identity. CLI пересчитывает hash и размер, требует
+  неприменимых history/identity. При animationReadyRequired все четыре дополнительных
+  поля gaze, mouth, faceGeometry, faceScale должны быть true после визуальной проверки;
+  это также условие format-only HOLD для успешного пилота и recheck. CLI пересчитывает hash и размер, требует
   полное декодирование, не доверяет присланным file.sha256/width/height.
   reject/hold требует наблюдаемую причину: collage, wrong-scene, identity-drift,
-  duplicate-composition, base-loss, format, historical, realism, other, unknown.
+  duplicate-composition, base-loss, gaze-drift (системный дефект), format, historical,
+  realism, animation-source (иной дефект исходника для мимической анимации), other, unknown.
 - abort: attempt, reason — только после выяснения фактического отсутствия
   пригодного результата; если он есть, фиксировать finish.
 - recheck: shot, candidate, file.path, qa, evidence — повторный QA существующего
