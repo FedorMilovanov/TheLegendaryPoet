@@ -8,7 +8,7 @@ export const clipDocuments = [
   'suno/clips/README.md', 'suno/clips/AGENT.md', 'suno/clips/ANIMATION.md',
   'suno/clips/ARENA_BATTLES.md', 'suno/clips/AUDIT.md',
   'suno/clips/CASE_LEGENDARY_POET.md', 'suno/clips/CASE_YESENIN_HUNTER.md',
-  'suno/clips/PROJECT_TEMPLATE.md', 'suno/clips/RECITATION.md',
+  'suno/clips/PROJECT_TEMPLATE.md', 'suno/clips/RECITATION.md', 'suno/clips/PROMO.md',
   'suno/clips/STORAGE.md', 'suno/clips/VISUALS.md',
   'suno/clips/references/legendary-poet/README.md',
   'suno/clips/references/yesenin-epic/README.md',
@@ -112,8 +112,14 @@ export function validateKit(directory = root) {
   const agents = fs.readFileSync(path.join(directory, 'AGENTS.md'), 'utf8');
   for (const file of ['suno/AGENT.md', 'suno/CASES.md', 'suno/PRONUNCIATION_AND_REPAIR.md',
     'suno/WORKBENCH.md', 'suno/ADVANCED_WORKFLOW.md', 'suno/RESEARCH_2026-12-05.md',
-    'suno/NEW_YEAR_SERIES.md', 'suno/clips/AGENT.md', 'suno/clips/README.md', 'suno/covers/AGENT.md']) {
+    'suno/NEW_YEAR_SERIES.md', 'suno/clips/AGENT.md', 'suno/clips/README.md', 'suno/clips/PROMO.md', 'suno/covers/AGENT.md']) {
     if (!agents.includes(file)) errors.push(`missing agent routing: ${file}`);
+  }
+  for (const file of ['suno/clips/AGENT.md', 'suno/clips/README.md']) {
+    const absolute = path.join(directory, file);
+    if (fs.existsSync(absolute) && !fs.readFileSync(absolute, 'utf8').includes('](./PROMO.md)')) {
+      errors.push(`missing promo routing: ${file}`);
+    }
   }
   if (errors.length) throw new Error(errors.join('\n'));
 }

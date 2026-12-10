@@ -879,17 +879,6 @@ html.theme-light .track-cover-bar { background-color: rgba(255, 250, 240, 0.82);
 .poetry-text { font-family: var(--font-serif); line-height: 1.82; letter-spacing: 0.02em; word-break: break-word; hyphens: auto; }
 @media (max-width: 768px) { .poetry-text { font-size: 1.08rem; line-height: 1.76; } }
 
-.noise-bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.022;
-  z-index: 100;
-  /* Precomputed neutral grain; never rasterize an SVG filter over the viewport. */
-  background-image: url("/shell-grain.png");
-  background-size: 128px 128px;
-}
-
 .editorial-title { font-feature-settings: "ss01" on, "ss02" on; letter-spacing: -0.022em; }
 
 .gradient-border { position: relative; }
@@ -1173,11 +1162,6 @@ html.theme-light :is([class*="text-emerald-300"], [class*="text-emerald-400"]):n
 
 html.theme-light :is([class*="border-cyan-400"], [class*="border-luxury-gold"]):not([class*="theme-"]):not(:where(.theme-dark-island, .theme-dark-island *, [data-hall-production-mode], [data-hall-production-mode] *)){
   border-color: rgba(13, 120, 150, 0.18) !important;
-}
-
-html.theme-light .noise-bg {
-  opacity: 0.018;
-  mix-blend-mode: multiply;
 }
 
 html.theme-light .ambient-glow-1 {

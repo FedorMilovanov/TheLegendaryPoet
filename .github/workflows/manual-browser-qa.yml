@@ -288,6 +288,16 @@ jobs:
       - name: Run Safari home reveal and route QA on a fresh runner
         if: ${{ always() && steps.webkit_home_build.outcome == 'success' }}
         run: node scripts/run-webkit-home-reveal-process-isolated.mjs
+      - name: Run desktop WebKit poem-picker overlap regression
+        if: ${{ always() && steps.webkit_home_build.outcome == 'success' }}
+        run: >-
+          npx playwright test
+          qa/poets-status.spec.mjs
+          --config=playwright.config.mjs
+          --project=webkit-reader-desktop
+          --grep "closed floating picker yields to Memory Places prose|closed floating picker yields to the inline index and poem text"
+          --workers=1
+          --reporter=line,github
       - name: Upload Safari home browser QA evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -42,11 +42,21 @@ const suites = [
     file: 'qa/mobile-home-webkit.spec.mjs',
     grep: 'WebKit home principal section faith-culture reveals in a fresh context',
   },
+  {
+    id: 'music-origin-diagnostic',
+    file: 'qa/mobile-home-webkit.spec.mjs',
+    grep: 'WebKit music transparent quadrant: hit stack and screenshot clip origin',
+  },
   ...['poets', 'ratings', 'articles', 'music', 'archive', 'about', 'hall', 'not-found'].map((route) => ({
     id: `route-${route}`,
     file: 'qa/mobile-home-webkit.spec.mjs',
     grep: `WebKit ${route} route keeps one representative lazy landmark and runtime stable`,
   })),
+  {
+    id: 'music-cold-paint-gate',
+    file: 'qa/mobile-home-webkit.spec.mjs',
+    grep: 'WebKit music cold and reloaded document has complete painted label and opaque viewport',
+  },
   {
     id: 'desktop-reader-certification',
     file: 'qa/premium-reader-certification.spec.mjs',
@@ -60,6 +70,7 @@ const record = (line) => {
   console.log(stamped);
 };
 
+const failedContours = [];
 for (const [index, suite] of suites.entries()) {
   const args = [
     'playwright',
@@ -92,10 +103,34 @@ for (const [index, suite] of suites.entries()) {
   }
   if (result.status !== 0) {
     record(`[webkit-home-process FAIL] ${label} elapsed_ms=${elapsedMs} status=${result.status ?? 'null'}`);
-    process.exit(result.status ?? 1);
+    failedContours.push(suite.id);
+    continue;
   }
 
   record(`[webkit-home-process PASS] ${label} elapsed_ms=${elapsedMs}`);
 }
 
+// Three separate native-window probes, even if the strict default paint
+// gate failed. The compositor switch is a diagnostic request, not a waiver
+// or a claim that the installed WebKit necessarily honors the setting.
+if (process.platform === 'linux' && process.env.CI) {
+  for (const variant of ['default','texturemapper','skia']) {
+    record('[webkit-native-window START] ' + variant);
+    const native = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1600x2200x24',
+      process.execPath, 'scripts/diagnose-webkit-music-window-paint.mjs'], {
+      stdio: 'inherit', env: { ...process.env, TLP_WEBKIT_NATIVE_VARIANT: variant }, timeout: 120_000,
+    });
+    if (native.error || native.status !== 0) {
+      record('[webkit-native-window FAIL] ' + variant + ' ' + (native.error?.message || native.status));
+      failedContours.push('music-native-window-evidence-' + variant);
+    } else {
+      record('[webkit-native-window COMPLETE] ' + variant + ' diagnostic only; strict gate unchanged');
+    }
+  }
+}
+
+if (failedContours.length) {
+  record(`[webkit-home-process FAIL] failed contours: ${failedContours.join(', ')}`);
+  process.exit(1);
+}
 record(`[webkit-home-process COMPLETE] ${suites.length}/${suites.length} all contours passed`);
