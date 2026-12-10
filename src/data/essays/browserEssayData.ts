@@ -1,8 +1,6 @@
 import type { Essay, EssaySummary } from '../../types/essay';
 
-const baseUrl = import.meta.env.BASE_URL.endsWith('/')
-  ? import.meta.env.BASE_URL
-  : `${import.meta.env.BASE_URL}/`;
+const baseUrl = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const payloadRoot = `${baseUrl}data/essays/`;
 const validSlugPattern = /^[a-z0-9-]+$/;
 const requestOptions: RequestInit = { credentials: 'same-origin', cache: 'no-store' };
@@ -33,14 +31,8 @@ function assertSummary(value: unknown, label: string): EssaySummary {
   if (!value || typeof value !== 'object') throw new Error(`${label} is not an object`);
   const summary = value as Partial<EssaySummary>;
   if (
-    typeof summary.id !== 'string'
-    || typeof summary.slug !== 'string'
-    || typeof summary.title !== 'string'
-    || typeof summary.excerpt !== 'string'
-    || typeof summary.author !== 'string'
-    || typeof summary.date !== 'string'
+    (['id', 'slug', 'title', 'excerpt', 'author', 'date', 'cover'] as const).some(key => typeof summary[key] !== 'string')
     || typeof summary.readTime !== 'number'
-    || typeof summary.cover !== 'string'
     || !Array.isArray(summary.tags)
   ) {
     throw new Error(`${label} is missing required Essay summary fields`);
@@ -48,11 +40,13 @@ function assertSummary(value: unknown, label: string): EssaySummary {
   return summary as EssaySummary;
 }
 
+function assertResponseOk(response: Response, label: string) {
+  if (!response.ok) throw new Error(`Essay payload request failed (${response.status}) for ${label}`);
+}
+
 async function fetchJson(url: string): Promise<unknown> {
   const response = await fetch(url, requestOptions);
-  if (!response.ok) {
-    throw new Error(`Essay payload request failed (${response.status}) for ${url}`);
-  }
+  assertResponseOk(response, url);
   return response.json();
 }
 
@@ -68,14 +62,23 @@ async function getDevEssayBySlug(slug: string): Promise<Essay | undefined> {
 
 function reusableForVisit<T>(entry: VisitScopedRequest<T> | undefined, visitKey: string): entry is VisitScopedRequest<T> {
   if (!entry) return false;
-  if (entry.status === 'pending') {
-    // Concurrent consumers share one in-flight request. If it later rejects,
-    // every visit that already waited on it keeps that same stable failure;
-    // only a genuinely later visit may start a fresh attempt.
-    entry.visitKeys.add(visitKey);
-    return true;
-  }
+  // Concurrent visits share the pending request and retain its failure for that visit.
+  if (entry.status === 'pending') entry.visitKeys.add(visitKey);
   return entry.status === 'fulfilled' || entry.visitKeys.has(visitKey);
+}
+
+/** The entry, not the cache key, owns the request state. A detached entry
+ * settling later cannot mutate the replacement entry. */
+function trackVisitRequest<T>(request: Promise<T>, visitKey: string): VisitScopedRequest<T> {
+  const entry: VisitScopedRequest<T> = {
+    visitKeys: new Set([visitKey]),
+    status: 'pending',
+    promise: request.then(
+      value => { entry.status = 'fulfilled'; return value; },
+      error => { entry.status = 'rejected'; throw error; },
+    ),
+  };
+  return entry;
 }
 
 export function getBrowserEssayCatalog(visitKey: string): Promise<readonly EssaySummary[]> {
@@ -86,34 +89,19 @@ export function getBrowserEssayCatalog(visitKey: string): Promise<readonly Essay
     : fetchJson(`${payloadRoot}catalog.json`).then((value) => {
         if (!Array.isArray(value)) throw new Error('Essay catalog payload is not an array');
         const summaries = value.map((entry, index) => assertSummary(entry, `Essay catalog entry ${index + 1}`));
-        const ids = new Set<string>();
-        const slugs = new Set<string>();
-        for (const summary of summaries) {
-          if (ids.has(summary.id)) throw new Error(`Duplicate browser essay id: ${summary.id}`);
-          if (slugs.has(summary.slug)) throw new Error(`Duplicate browser essay slug: ${summary.slug}`);
-          ids.add(summary.id);
-          slugs.add(summary.slug);
+        for (const key of ['id', 'slug'] as const) {
+          const seen = new Set<string>();
+          for (const summary of summaries) {
+            const value = summary[key];
+            if (seen.has(value)) throw new Error(`Duplicate browser essay ${key}: ${value}`);
+            seen.add(value);
+          }
         }
         return summaries;
       });
 
-  const entry: VisitScopedRequest<readonly EssaySummary[]> = {
-    promise: request,
-    visitKeys: new Set([visitKey]),
-    status: 'pending',
-  };
-  entry.promise = request.then(
-    (value) => {
-      if (catalogRequest === entry) entry.status = 'fulfilled';
-      return value;
-    },
-    (error: unknown) => {
-      if (catalogRequest === entry) entry.status = 'rejected';
-      throw error;
-    },
-  );
-  catalogRequest = entry;
-  return entry.promise;
+  catalogRequest = trackVisitRequest(request, visitKey);
+  return catalogRequest.promise;
 }
 
 export function getOptionalBrowserEssayCatalog(visitKey: string): Promise<readonly EssaySummary[]> {
@@ -135,9 +123,7 @@ export function getBrowserEssayBySlug(slug: string, visitKey: string): Promise<E
     ? getDevEssayBySlug(slug)
     : fetch(`${payloadRoot}${encodeURIComponent(slug)}.json`, requestOptions).then(async (response) => {
         if (response.status === 404) return undefined;
-        if (!response.ok) {
-          throw new Error(`Essay payload request failed (${response.status}) for ${slug}`);
-        }
+        assertResponseOk(response, slug);
 
         const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
         if (contentType.includes('text/html')) {
@@ -158,21 +144,7 @@ export function getBrowserEssayBySlug(slug: string, visitKey: string): Promise<E
         return value as Essay;
       });
 
-  const entry: VisitScopedRequest<Essay | undefined> = {
-    promise: request,
-    visitKeys: new Set([visitKey]),
-    status: 'pending',
-  };
-  entry.promise = request.then(
-    (value) => {
-      if (essayRequests.get(slug) === entry) entry.status = 'fulfilled';
-      return value;
-    },
-    (error: unknown) => {
-      if (essayRequests.get(slug) === entry) entry.status = 'rejected';
-      throw error;
-    },
-  );
+  const entry = trackVisitRequest(request, visitKey);
   essayRequests.set(slug, entry);
   return entry.promise;
 }
