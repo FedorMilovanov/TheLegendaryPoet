@@ -17,6 +17,7 @@ import { mayakovskyPartOne } from './mayakovskyPartOne';
 import { mayakovskyPartTwo } from './mayakovskyPartTwoVisual';
 import { brikCaseVisual } from './brikCaseVisual';
 import { lermontovRoadEssay } from './lermontovRoadEssay';
+import { borodinoOriginEssay } from './borodinoOriginEssay';
 import { prorokDraft } from './prorokDraft';
 import {
   brikDocumentSources,
@@ -559,6 +560,7 @@ const brikCasePublished = publishEssay(brikCaseVisual, {
 });
 
 export const essays: readonly Essay[] = publishEssayCatalog([
+  publishEssay(borodinoOriginEssay),
   publishEssay(fetNewYearEssay),
   simonovSonArtilleristaPublished,
   benislavskayaPublished,

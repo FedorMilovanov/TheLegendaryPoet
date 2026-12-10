@@ -47,6 +47,28 @@ export interface EssayCitationData {
   sourceIds?: string[];
 }
 
+/** A three-witness comparison, with the last column distinguished structurally. */
+export interface EssayComparisonColumn {
+  date: string;
+  title: string;
+  note: string;
+  shortTitle: string;
+}
+
+export interface EssayComparisonCell {
+  title: string;
+  text: string;
+}
+
+export interface EssayComparisonData {
+  heading: string;
+  intro: string;
+  columns: [EssayComparisonColumn, EssayComparisonColumn, EssayComparisonColumn];
+  rows: { label: string; cells: [EssayComparisonCell, EssayComparisonCell, EssayComparisonCell] }[];
+  takeaway: string;
+  note: string;
+}
+
 export type EssayBlock =
   /** Opening epigraph — a short line/quote that sets the tone. */
   | { type: 'epigraph'; text: string; cite?: string }
@@ -90,6 +112,8 @@ export type EssayBlock =
   /** A reverent, candle-lit reflection — the site's careful spiritual/biblical
    *  meditation. Distinct warm-gold styling. Supports **gold** emphasis. */
   | { type: 'reflection'; heading?: string; text: string }
+  /** A semantic comparison table with three textual witnesses and source references. */
+  | ({ type: 'comparison' } & EssayComparisonData & EssayCitationData)
   /** A decorative divider between movements of the essay. */
   | { type: 'divider' };
 

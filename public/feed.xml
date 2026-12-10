@@ -5,8 +5,25 @@
   <subtitle>Новые статьи, биографические исследования и музыкальные публикации проекта.</subtitle>
   <link href="https://thelegendarypoet.ru/" />
   <link rel="self" type="application/atom+xml" href="https://thelegendarypoet.ru/feed.xml" />
-  <updated>2026-11-27T00:00:00Z</updated>
+  <updated>2026-12-08T00:00:00Z</updated>
   <author><name>THE LEGENDARY POET</name><uri>https://thelegendarypoet.ru/about/</uri></author>
+  <entry>
+    <id>https://thelegendarypoet.ru/essays/borodino-lermontov-istoriya-sozdaniya/</id>
+    <title>Как Лермонтов написал «Бородино»: от юношеского замысла к голосу ветерана</title>
+    <link href="https://thelegendarypoet.ru/essays/borodino-lermontov-istoriya-sozdaniya/" />
+    <published>2026-12-08T00:00:00Z</published>
+    <updated>2026-12-08T00:00:00Z</updated>
+    <author><name>Редакция THE LEGENDARY POET</name></author>
+    <summary type="text">Как создавалось «Бородино» Лермонтова: раннее «Поле Бородина», две редакции, первая публикация 1837 года, прототипы, литературные источники и отзывы критиков.</summary>
+    <category term="Михаил Лермонтов" />
+    <category term="Бородино" />
+    <category term="история создания Бородино" />
+    <category term="Поле Бородина" />
+    <category term="русская поэзия XIX века" />
+    <category term="литературный анализ" />
+    <category term="Современник" />
+    <category term="1812 год" />
+  </entry>
   <entry>
     <id>https://thelegendarypoet.ru/essays/fet-perepletis-novyi-god/</id>
     <title>«Переплетись, Новый Год!»: Зимняя Поэзия Афанасия Фета</title>

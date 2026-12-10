@@ -600,3 +600,93 @@ assets:
     credit: "THE LEGENDARY POET — frame from owner's final clip"
     depiction_disclosure: "Imagined palace ball interior, not a historical photograph or identified building."
     notes: "Frame extracted from the owner-confirmed final MP4 for this site integration; separate artwork approval/visual acceptance is pending before promotion."
+
+  - path: public/images/essays/lermontov/borodino-origin-hero.webp
+    role: essay_hero_and_card
+    origin_class: local_cinematic_editorial_reconstruction
+    evidence: https://github.com/FedorMilovanov/TheLegendaryPoet/issues/677
+    source_use: not_primary_evidence
+    review_status: VERIFIED-LOCAL-EDITORIAL
+    owner_approved_at: 2026-12-08
+    source_sha256: 26f56ee59e8876f0c9da419bbc06b816a1e2987ab7923f20083e3961e77c2301
+    source_bytes: 164718
+    source_intrinsic: 2048x1143
+    production_recipe: "Pillow ImageOps.fit, centered Lanczos 1280x720; WebP quality 82 method 6; no generative edits"
+    intrinsic: 1280x720
+    bytes: 91482
+    sha256: be7c9b67eee7cbd6e79a3396d392695a5030a04e9ec69f049f30bccf0f4108e7
+    credit: "THE LEGENDARY POET · ИИ-реконструкция; воображаемая сцена, не историческое свидетельство"
+    depiction_disclosure: "Воображаемая сцена создания стихотворения; Лермонтов родился после сражения. Рукопись — художественный реквизит, не факсимиле."
+    notes: "Owner-supplied final selected WebP; earlier generation/reference chain not fully recovered. Only the optimized derivative enters Git."
+
+  - path: public/images/essays/lermontov/borodino-lermontov-1837.jpg
+    role: essay_figure
+    origin_class: archival_public_domain_scan
+    evidence: https://github.com/FedorMilovanov/TheLegendaryPoet/issues/677
+    source_url: "https://commons.wikimedia.org/wiki/File:Mikhail_lermontov.jpg"
+    source_file_url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Mikhail_lermontov.jpg/500px-Mikhail_lermontov.jpg"
+    rights: "PD-Art / PDM per Commons; faithful reproduction of public-domain painting; jurisdictional reuse caveat preserved."
+    credit: "П. Е. Заболотский · Государственная Третьяковская галерея · Wikimedia Commons"
+    accessed_at: 2026-12-09
+    intrinsic: 500x644
+    bytes: 82596
+    sha256: 8aa5a0a471ba07a9b4e2b5d5ec0a76199f2628878e4a2dc1449f4f2853b28e1c
+    git_blob_sha: b189483bca004c4327a25aa4267a2ec8564d4b57
+    production_recipe: "Exact downloaded JPEG bytes; no re-encoding, cropping, upscaling or generative changes"
+    review_status: VERIFIED-PUBLIC-DOMAIN
+    source_use: primary_evidence
+    notes: "Commons item metadata and rights statement checked; downloaded file visually inspected; primary evidence for the depicted portrait or printed passage only, not for battle events. Full route and owner acceptance pending."
+
+  - path: public/images/essays/lermontov/borodino-first-print-1837.jpg
+    role: essay_figure
+    origin_class: archival_public_domain_scan
+    evidence: https://github.com/FedorMilovanov/TheLegendaryPoet/issues/677
+    source_url: "https://commons.wikimedia.org/wiki/File:Lermontov-Borodino-Sovremennik1837.jpg"
+    source_file_url: "https://upload.wikimedia.org/wikipedia/commons/3/3d/Lermontov-Borodino-Sovremennik1837.jpg"
+    rights: "Public Domain Mark 1.0 per Commons; nineteenth-century printed text; digital crop, not full issue."
+    credit: "«Современник», 1837 · Google Books → Wikimedia Commons"
+    accessed_at: 2026-12-09
+    intrinsic: 573x784
+    bytes: 59705
+    sha256: e29681119ecb055a224346de6ebb32560c8a32af1eead8387d66e5d6ffd79403
+    git_blob_sha: 8b8bff285e4ba6972e56a276f267eb7abf42c903
+    production_recipe: "Exact downloaded JPEG bytes; no re-encoding, cropping, upscaling or generative changes"
+    review_status: VERIFIED-PUBLIC-DOMAIN
+    source_use: primary_evidence
+    notes: "Commons item metadata and rights statement checked; downloaded file visually inspected; primary evidence for the depicted portrait or printed passage only, not for battle events. Full route and owner acceptance pending."
+
+  - path: public/images/essays/lermontov/borodino-davydov-dawe.jpg
+    role: essay_figure
+    origin_class: archival_public_domain_scan
+    evidence: https://github.com/FedorMilovanov/TheLegendaryPoet/issues/677
+    source_url: "https://commons.wikimedia.org/wiki/File:Denisdavydov.jpg"
+    source_file_url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Denisdavydov.jpg/500px-Denisdavydov.jpg"
+    rights: "PD-Art / PDM per Commons; faithful reproduction of public-domain painting; jurisdictional reuse caveat preserved."
+    credit: "Джордж Доу · Государственный Эрмитаж, ГЭ-8130 · Wikimedia Commons"
+    accessed_at: 2026-12-09
+    intrinsic: 500x579
+    bytes: 82354
+    sha256: d46085f12e5c9847c2c39c0e1195eaef961f2ff37307dda2b6b868a33b476202
+    git_blob_sha: d124080e1c83f935b034d0e72c7c5085260b3756
+    production_recipe: "Exact downloaded JPEG bytes; no re-encoding, cropping, upscaling or generative changes"
+    review_status: VERIFIED-PUBLIC-DOMAIN
+    source_use: primary_evidence
+    notes: "Commons item metadata and rights statement checked; downloaded file visually inspected; primary evidence for the depicted portrait or printed passage only, not for battle events. Full route and owner acceptance pending."
+
+  - path: public/images/essays/lermontov/borodino-belinsky-1843.jpg
+    role: essay_figure
+    origin_class: archival_public_domain_scan
+    evidence: https://github.com/FedorMilovanov/TheLegendaryPoet/issues/677
+    source_url: "https://commons.wikimedia.org/wiki/File:Kirill_Gorbunov,_Vissarion_Belinsky,_1843,_Tretyakov_Gallery_3270.jpg"
+    source_file_url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Kirill_Gorbunov%2C_Vissarion_Belinsky%2C_1843%2C_Tretyakov_Gallery_3270.jpg/500px-Kirill_Gorbunov%2C_Vissarion_Belinsky%2C_1843%2C_Tretyakov_Gallery_3270.jpg"
+    rights: "PD-Art / PDM per Commons; faithful reproduction of public-domain drawing; jurisdictional reuse caveat preserved."
+    credit: "К. А. Горбунов · Государственная Третьяковская галерея, 3270 · Wikimedia Commons"
+    accessed_at: 2026-12-09
+    intrinsic: 500x623
+    bytes: 56719
+    sha256: d97413f9c47a6ec2b67e5fcbf191b8b28a1b59e5461426e18c6638077d898a98
+    git_blob_sha: 6e84b5ad767a5cd760eeb0c03027078060282e4f
+    production_recipe: "Exact downloaded JPEG bytes; no re-encoding, cropping, upscaling or generative changes"
+    review_status: VERIFIED-PUBLIC-DOMAIN
+    source_use: primary_evidence
+    notes: "Commons item metadata and rights statement checked; downloaded file visually inspected; primary evidence for the depicted portrait or printed passage only, not for battle events. Full route and owner acceptance pending."

@@ -73,7 +73,8 @@ Brand changes require source-integrity validation, materialization, static brand
 
 THE LEGENDARY POET is an explicitly evangelical Christian editorial project,
 not a religiously neutral literary encyclopedia. Read `PROJECT_CHARTER.md`,
-`docs/EDITORIAL_JUDGMENT_AND_SOURCE_POLICY.md` and
+`docs/EDITORIAL_JUDGMENT_AND_SOURCE_POLICY.md`,
+`docs/HISTORICAL_NARRATIVE_STANDARD.md` and
 `src/docs/THEOLOGICAL_GUIDELINES.md` before writing or revising articles.
 Biblical evaluation is part of the editorial task, not an optional disclaimer.
 Do not remove it in the name of neutrality, source caution or literary analysis.
@@ -85,6 +86,11 @@ or invent conversion, motives or divine punishment. The scope of the judgment
 must fit the genre: a poem comparison is not a complete spiritual biography.
 Preserve source hierarchy, uncertainty and conflicts of interest. A green
 content validator does not certify theological accuracy or editorial approval.
+Follow the existing source-boundary and prose acceptance rules; do not trade
+away verified facts or meaningful uncertainty for smoother language, use word
+counts or AI detectors as quality gates, or expand a series before the current
+selected article is editorially and visually accepted (unless the owner requests
+research planning). Review the actual reader-facing result, not only a draft.
 
 ## Hard stops
 

@@ -20,6 +20,7 @@ import { asset } from '../../utils/asset';
 import { useNativeImageState } from '../../hooks/useNativeImageState';
 import { useDialogExitLifetime, useDialogSurface } from '../../hooks/useDialogSurface';
 import TiltCard from '../TiltCard';
+import EssayComparisonBlock from './EssayComparisonBlock';
 
 /**
  * The essay rendering "engine": one styled component per block type, dispatched
@@ -89,9 +90,9 @@ function ParagraphBlock({ block, citations }: { block: Block<'paragraph'>; citat
 function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit' | 'sourceUrl' | 'kind'> }) {
   const kind = block.kind ?? 'archive';
   return (
-    <figcaption className="theme-functional-muted mt-3 flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-1 text-[11px] leading-relaxed">
-      <span className="min-w-0 flex-1">
-        <span className="theme-functional-muted mr-2 inline-flex rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em]">
+    <figcaption className="theme-functional-muted mt-3 flex flex-col items-start gap-1 px-1 text-[13px] sm:text-sm leading-relaxed">
+      <span className="w-full min-w-0">
+        <span className="theme-functional-muted mr-2 inline-flex rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em]">
           {imageKindLabels[kind]}
         </span>
         {block.caption}
@@ -102,7 +103,7 @@ function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit'
           href={block.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="theme-control-action inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md py-1 uppercase tracking-[0.14em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]"
+          className="theme-control-action inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md py-1 text-xs uppercase tracking-[0.1em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]"
         >
           Источник <ExternalLink size={11} aria-hidden="true" />
         </a>
@@ -119,11 +120,20 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
   const captionId = useId();
   const reduceMotion = useReducedMotion();
   const layout = block.layout ?? 'wide';
+  // Archival material is evidence, not cinematic cover art. Keep its original
+  // tonal values and avoid applying decorative filters or lighting to it.
+  const documentImage = block.kind === 'document';
+  const faithful = !block.kind || block.kind === 'archive' || documentImage;
   const imageSrc = asset(block.src);
   const { ref: imageRef, state: imageState, ready: imageReady } = useNativeImageState(imageSrc);
-  const frameClass =
-    layout === 'portrait'
-      ? 'mx-auto max-w-xl aspect-[4/5]'
+  // A facsimile is not a cover crop. Its own intrinsic ratio defines the
+  // document surface; the layout ratio only reserves space before metadata
+  // is available. The browser replaces the fallback with the native ratio.
+  const layoutRatio = layout === 'portrait' ? '4 / 5' : layout === 'cinematic' ? '16 / 9' : '3 / 2';
+  const frameClass = documentImage
+    ? (layout === 'portrait' ? 'max-w-xl' : 'max-w-3xl')
+    : layout === 'portrait'
+      ? 'max-w-xl aspect-[4/5]'
       : layout === 'cinematic'
         ? 'aspect-[16/9]'
         : 'aspect-[3/2]';
@@ -163,12 +173,14 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
       whileTap={reduceMotion ? undefined : { scale: 0.992 }}
       transition={{ type: 'spring', stiffness: 320, damping: 25, mass: 0.7 }}
       style={capped ? { maxWidth: `${sourceWidth}px` } : undefined}
-      className={`theme-dark-island group relative block w-full overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#080808] text-left tlp-media-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70 ${frameClass}`}
+      className={`theme-dark-island group relative mx-auto block w-full overflow-hidden border border-white/10 bg-[#080808] text-left tlp-media-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70 ${documentImage ? 'rounded-none' : 'rounded-[1.75rem]'} ${frameClass}`}
       aria-label={`Увеличить изображение: ${block.alt}${imageState === 'error' ? '. Изображение временно недоступно' : ''}`}
       aria-haspopup="dialog"
+      data-essay-image-presentation={faithful ? 'faithful' : 'cinematic'}
+      data-essay-image-fit={documentImage ? 'intrinsic' : 'editorial'}
     >
       <motion.span
-        className="absolute inset-0"
+        className={documentImage ? 'relative block' : 'absolute inset-0'}
       >
         {!imageReady && (
           <span className="absolute inset-0 flex items-center justify-center overflow-hidden bg-[#0d0d0d]">
@@ -189,13 +201,18 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
           decoding="async"
           sizes={sizes}
           data-image-state={imageState}
-          className={`h-full w-full object-cover grayscale-[0.08] transition-[opacity,transform,filter] duration-700 ease-out group-hover:scale-[1.022] group-hover:contrast-[1.045] ${imageReady ? 'opacity-100' : 'opacity-0'}`}
-          style={{ objectPosition: block.objectPosition || '50% 50%' }}
+          className={`w-full ${documentImage ? 'block h-auto object-contain' : faithful ? 'h-full object-cover' : 'h-full object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none ${imageReady ? 'opacity-100' : 'opacity-0'}`}
+          style={{
+            objectPosition: block.objectPosition || '50% 50%',
+            ...(documentImage ? { aspectRatio: `auto ${layoutRatio}` } : {}),
+          }}
         />
-        <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/38 via-transparent to-white/[0.035]" />
-        <span className="pointer-events-none absolute -inset-12 opacity-0 blur-3xl transition-opacity duration-700 group-hover:opacity-100 [background:radial-gradient(circle_at_72%_18%,rgba(212,175,55,0.12),transparent_38%)]" />
+        {!faithful && <>
+          <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/38 via-transparent to-white/[0.035]" />
+          <span className="pointer-events-none absolute -inset-12 opacity-0 blur-3xl transition-opacity duration-700 group-hover:opacity-100 [background:radial-gradient(circle_at_72%_18%,rgba(212,175,55,0.12),transparent_38%)]" />
+        </>}
       </motion.span>
-      <span className="pointer-events-none absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/65 opacity-0 backdrop-blur-md transition-all duration-300 group-hover:scale-105 group-hover:opacity-100 group-focus-visible:opacity-100">
+      <span className="pointer-events-none absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/75 text-white/90 opacity-0 transition-all duration-300 group-hover:scale-105 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
         <Maximize2 size={15} aria-hidden="true" />
       </span>
     </motion.button>
@@ -543,6 +560,8 @@ export function EssayBlockView({
       return <NoteBlock block={block} citations={citations} />;
     case 'reflection':
       return <ReflectionBlock block={block} />;
+    case 'comparison':
+      return <EssayComparisonBlock block={block} citations={citations} />;
     case 'divider':
       return <DividerBlock />;
     default: {

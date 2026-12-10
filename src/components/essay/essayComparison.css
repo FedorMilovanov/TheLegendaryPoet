@@ -1,0 +1,49 @@
+/* Native Essay comparison. Shared ink tokens, structural selectors. */
+.ec {
+  --rule:#45423d; --bronze:#92783d;
+  --blue:#193044; --outer:#23221e;
+  container:comparison/inline-size; margin:3rem 0;
+  color:var(--tlp-text); overflow-wrap:anywhere; hyphens:auto;
+}
+html.theme-light .ec {
+  --rule:#cec2af; --bronze:#a68a50;
+  --blue:#d4e5f2; --outer:#e9e3d8;
+}
+.ec h3 {margin-bottom:.75rem;font:600 clamp(2rem,5cqi,2.75rem)/1.12 var(--font-serif)}
+.ec p {color:var(--tlp-essay-prose);line-height:1.65}
+.ec h3+p {margin-bottom:1.5rem;line-height:1.75}
+.ec table {width:100%;table-layout:fixed;border-collapse:collapse;border-block:1px solid var(--bronze)}
+.ec :is(th,td) {padding:1.125rem .75rem;text-align:left;vertical-align:top;border-top:1px solid var(--rule);font-weight:400}
+.ec thead th {border-top:0;border-bottom:1px solid var(--bronze)}
+.ec :is(thead,tbody th) {background:color-mix(in srgb,currentColor 2%,transparent)}
+.ec tr>*+* {border-left:1px solid var(--rule)}
+.ec tr>:last-child {border-left:2px solid var(--bronze)}
+.ec thead th:first-child {width:23%;vertical-align:bottom}
+.ec :is(strong,th:first-child) {font:600 1.3rem/1.2 var(--font-serif)}
+.ec :is(strong,small) {display:block}
+.ec small,.ec>p:last-child {font-size:.8125rem;color:var(--tlp-text-muted)}
+.ec :is(thead small:first-child,thead th:last-child strong,tbody th small,table+p,td:last-child>small) {color:var(--tlp-poet-accent)}
+.ec thead strong {min-height:2.3em;margin:.5rem 0 .4rem;font-size:1.4rem}
+.ec tbody th {position:relative;padding-left:1.8rem}
+.ec tbody th small {position:absolute;left:.75rem;top:1.45rem;font:.6875rem var(--font-sans)}
+.ec td strong {margin-bottom:.45rem}
+.ec td p {font-size:.9375rem}
+.ec td>small {display:none}
+.ec table+p {margin:1.25rem 0 .5rem;font:500 1.5rem/1.35 var(--font-serif)}
+@media (hover:hover) and (pointer:fine) {
+  .ec td:hover {background:var(--blue)}
+  .ec tr:has(td:hover)>th,.ec:has(td:nth-child(2):hover) thead th:nth-child(2),.ec:has(td:nth-child(3):hover) thead th:nth-child(3),.ec:has(td:nth-child(4):hover) thead th:nth-child(4) {background:var(--outer);color:var(--tlp-poet-accent)}
+}
+@container comparison (max-width:650px) {
+  .ec :is(table,thead,tbody,tr,th) {display:block;width:100%}
+  .ec thead th:first-child {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;padding:0;border:0}
+  .ec :is(thead th:not(:first-child),td) {display:grid;grid-template-columns:29% minmax(0,1fr);gap:0 .75rem;padding:.75rem .5rem;border:0;border-top:1px solid var(--rule);border-left:2px solid transparent}
+  .ec :is(thead th,td):last-child {border-left-color:var(--bronze)}
+  .ec thead small:first-child {grid-row:span 2}
+  .ec thead strong {margin:0 0 .25rem;min-height:0;font-size:1.375rem}
+  .ec tbody tr {padding:1rem 0 .375rem;border-top:1px solid var(--bronze)}
+  .ec tbody th {padding:0 0 .75rem 1.8rem;border:0;background:transparent;font-size:1.5rem}
+  .ec tbody th small {top:.4rem}
+  .ec td>small {display:block;padding-top:.2rem}
+  .ec td p {font-size:.875rem}
+}

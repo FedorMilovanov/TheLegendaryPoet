@@ -31,6 +31,8 @@ export const BASELINE_PAINTED_ROUTES = [
 // Each minimumNodes is 90% of the smallest completed four-mode pixel census
 // on exact Product main 63492c2 (2026-11-04), never a guessed fallback.
 export const EXTENDED_PAINTED_ROUTES = [
+  // Borodino: provisional content floor until exact-head four-cell census is available.
+  { path: '/essays/borodino-lermontov-istoriya-sozdaniya', heading: 'Как Лермонтов Написал', minimumNodes: 100 },
   // Two-Prophets exact-head pixel census at 2f71771 (2026-11-05):
   // dark desktop 221, dark mobile 195, light desktop 228, light mobile 202.
   // 175 is floor(0.9 * 195), preserving the same measured render guard as all

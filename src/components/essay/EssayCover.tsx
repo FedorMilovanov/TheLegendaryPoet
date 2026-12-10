@@ -17,6 +17,8 @@ interface EssayCoverProps {
   alt: string;
   accent?: string;
   kicker?: string;
+  /** Hero may place its kicker outside the artwork on narrow screens. */
+  kickerDesktopOnly?: boolean;
   /** Vertical focus of the fallback radial wash. */
   focusY?: string;
   /** Base colour of the bottom-up legibility gradient (match the card body). */
@@ -44,6 +46,7 @@ export default function EssayCover({
   alt,
   accent = DEFAULT_ACCENT,
   kicker,
+  kickerDesktopOnly = false,
   focusY = '20%',
   overlayFrom = '#050505',
   ornamentClass = 'text-[9rem]',
@@ -91,7 +94,7 @@ export default function EssayCover({
 
       {kicker && (
         <span
-          className="absolute left-5 top-5 rounded-full border px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.24em] backdrop-blur-md"
+          className={`absolute left-5 top-5 rounded-full border px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.24em] backdrop-blur-md ${kickerDesktopOnly ? 'hidden sm:inline-block' : ''}`}
           style={{
             color: accent,
             borderColor: `${accent}55`,

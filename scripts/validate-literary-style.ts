@@ -1,3 +1,4 @@
+import { essayComparisonText } from '../src/utils/essayComparisonText';
 import { poets } from '../src/data/library/index';
 import { essays } from '../src/data/essays/index';
 import type { Poet } from '../src/types/poet';
@@ -369,6 +370,8 @@ function blockText(block: EssayBlock): string {
       return `${block.title ?? ''}\n${block.lines}\n${block.note ?? ''}`;
     case 'voice':
       return `${block.quote}\n${block.author}\n${block.role}\n${block.source}`;
+    case 'comparison':
+      return essayComparisonText(block);
     case 'divider':
       return '';
   }
