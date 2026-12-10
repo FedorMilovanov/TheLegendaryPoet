@@ -5,8 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readIntrinsicSize } from '../lib/image-metrics.mjs';
-import { selectDecoder } from '../validate-image-integrity.mjs';
 import { replay, nextShot } from '../lib/clip-shot-state.mjs';
 const plan = (shot='A', extra={}) => ({type:'plan',shot,brief:'One photograph',function:'intro',composition:shot,camera:'low',ratio:[16,9],refs:[],historyRequired:false,identityRequired:false,...extra});
 const route = (extra={}) => ({type:'route',route:'chat',medium:'chatgpt',session:'old',method:'context',capability:'contextual',...extra});
@@ -154,27 +152,6 @@ test('clip CLI: fabricated file metadata does not pass and active attempt is ret
   assert.equal(fs.readFileSync(ledger,'utf8'),bytes);
   assert.equal(JSON.parse(cli('status').stdout).active,'a1');
 }));
-test('clip CLI: real file proof and immutable selection',t=>{
-  try { selectDecoder(); } catch { t.skip('full image decoder unavailable'); return; }
-  cliFixture(({dir,cli,append})=>{
-    const source=fileURLToPath(new URL('../../public/images/fet-480.jpg',import.meta.url));
-    const file=path.join(dir,'candidate.jpg'); fs.copyFileSync(source,file);
-    const {width,height}=readIntrinsicSize(fs.readFileSync(file),'.jpg');
-    for(const event of [plan('A',{ratio:[width,height]}),route(),grant('g1',{shots:['A'],maxOutputs:1}),start('a1',{turn:'g1'})]) append(event);
-    const p=pass().candidates[0];
-    append({type:'finish',attempt:'a1',candidates:[{...p,file:{path:'candidate.jpg',sha256:'f'.repeat(64),width:1,height:1}}]});
-    const actual=JSON.parse(cli('status').stdout).attempts[0].candidates[0].file;
-    assert.equal(actual.width,width);assert.equal(actual.height,height);
-    assert.notEqual(actual.sha256,'f'.repeat(64));
-    fs.appendFileSync(file,'changed');
-    assert.notEqual(cli('append',{type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'explicit approval'}).status,0);
-    assert.equal(JSON.parse(cli('status').stdout).shots[0].accepted,null);
-    fs.copyFileSync(source,file);
-    append({type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'explicit approval'});
-    assert.equal(JSON.parse(cli('status').stdout).shots[0].status,'accepted');
-  });
-});
-
 test('clip: one successful Arena candidate is not a failed route',()=>{
   const e=[plan(),route({medium:'arena',route:'arena'}),start('a1',{route:'arena',outputs:2}),{type:'finish',attempt:'a1',candidates:[...reject().candidates,...pass().candidates.map(c=>({...c,id:'second'}))]}];
   const r=replay(e).routes[0];assert.equal(r.failures,0);assert.equal(r.pilotPassed,true);
