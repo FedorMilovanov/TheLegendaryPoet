@@ -16,7 +16,7 @@ test.describe('shell paint ownership', () => {
     const poetsLink = page.locator('a[href="/poets"]').first();
     await expect(poetsLink).toBeVisible();
     await poetsLink.click();
-    await expect(page).toHaveURL(/\\/poets$/);
+    await expect(page).toHaveURL(/\/poets$/);
     await page.locator('#main-content').waitFor({ state: 'visible', timeout: 20_000 });
     await expect(noise, 'SPA navigation must preserve the overlay-free shell').toHaveCount(0);
   });
