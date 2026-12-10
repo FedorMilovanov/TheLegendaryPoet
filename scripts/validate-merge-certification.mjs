@@ -9,7 +9,7 @@ import { readCertificationIdentity, latestMatchingRun, assertRequiredJobs } from
 const root = process.cwd();
 const failures = [];
 const expect = (condition, message) => { if (!condition) failures.push(message); };
-const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
+const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8').replace(/\r\n?/g, '\n');
 const contract = JSON.parse(read('docs/merge-certification.json'));
 
 expect(contract.version === 1, 'merge-certification contract version must remain 1');
