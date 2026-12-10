@@ -354,6 +354,50 @@ test('WebKit music transparent quadrant: hit stack and screenshot clip origin', 
   const paintStack = await inspectMusicPaintStack(page);
   const fullAlpha = await measureScreenshotAlphaPlane(page, full);
 
+  // R84: the large origin tile is gone, but a smaller alpha footprint may
+  // remain at the bottom-left while the mobile rail is not painted.
+  // Keep the original first capture and strict gate completely unchanged.
+  let residualDock = null;
+  if (fullAlpha.nonopaque > 0 && fullAlpha.bounds?.top >= (paintStack.viewport.height - 16) * paintStack.viewport.dpr) {
+    const readDock = () => page.evaluate(() => {
+      const inspect = selector => {
+        const node = document.querySelector(selector);
+        if (!node) return null;
+        const r = node.getBoundingClientRect(), c = getComputedStyle(node);
+        return {rect:{x:r.x,y:r.y,w:r.width,h:r.height},opacity:c.opacity,transform:c.transform,
+          display:c.display,visibility:c.visibility,filter:c.filter,backdropFilter:c.backdropFilter,
+          animations:node.getAnimations().map(a=>({playState:a.playState,currentTime:a.currentTime}))};
+      };
+      return {at:performance.now(),scrollY,dpr:devicePixelRatio,width:innerWidth,height:innerHeight,
+        chromeHidden:document.documentElement.classList.contains('chrome-hidden'),
+        dock:inspect('.mobile-dock'),rail:inspect('.dock-rail'),fab:inspect('.dock-fab'),
+        bottomLeft:document.elementsFromPoint(8,innerHeight-4).slice(0,6).map(n=>({tag:n.tagName,classes:n.getAttribute('class')}))};
+    });
+    const firstState=await readDock();
+    // Observe natural entrance completion at unchanged scroll position.
+    // No synthetic scroll, CSS override, forced repaint or timeout waiver.
+    let settled=false;
+    try {
+      await page.waitForFunction(()=>{
+        const rail=document.querySelector('.dock-rail');
+        if(!rail)return false;
+        const c=getComputedStyle(rail);
+        const matrix=c.transform==='none'?null:new DOMMatrixReadOnly(c.transform);
+        return scrollY===0&&Number(c.opacity)>=0.999&&(!matrix||Math.abs(matrix.m42)<0.25);
+      },null,{timeout:3000});
+      settled=true;
+    } catch { /* diagnostic must report rather than hide an unsettled rail */ }
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const settledState=await readDock();
+    const settledPng=await page.screenshot({path:path.join(ARTIFACT_DIR,'iphone-safari-music-residual-dock-settled.png'),fullPage:false});
+    const settledPaint=await measureHistoricalNoiseTile(page,settledPng);
+    const clip=await page.screenshot({path:path.join(ARTIFACT_DIR,'iphone-safari-music-residual-bottom-clip.png'),
+      clip:{x:0,y:paintStack.viewport.height-16,width:64,height:16}});
+    residualDock={firstState,settled,settledState,afterCaptureState:await readDock(),
+      settledPaint,clipAlpha:await measureScreenshotAlphaPlane(page,clip)};
+    console.log('MUSIC_RESIDUAL_DOCK',JSON.stringify(residualDock));
+  }
+
   // The observed hole occupies x=0..180,y=0..180 CSS px. A crop entirely to
   // its right distinguishes a viewport-fixed hole from a capture-origin tile.
   const rightClip = await page.screenshot({
@@ -398,6 +442,7 @@ test('WebKit music transparent quadrant: hit stack and screenshot clip origin', 
     returnedPixels,
     returnedStack,
     cssScalePixels,
+    residualDock,
     runtime,
   });
   console.log('MUSIC_ORIGIN_DIAGNOSTIC', JSON.stringify({
