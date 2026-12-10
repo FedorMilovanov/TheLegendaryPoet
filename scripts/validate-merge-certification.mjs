@@ -306,6 +306,29 @@ expect(!mergeWorkflow.includes('uses: ./.github/workflows/hall-web-runtime-proof
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/brand-deep-audit.yml'), 'aggregate certification must observe painted audit rather than start duplicate browser work');
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/manual-browser-qa.yml'), 'aggregate certification must observe existing Manual Browser QA rather than start duplicate browsers');
 
+// Follow the real npm command graph instead of trusting a static list of
+// yesterday's build entrypoints. A new directly invoked script fails this
+// validation until both canonical certification lanes cover it.
+const packageScripts = JSON.parse(read('package.json')).scripts;
+const buildScriptRoots = ["sitemap","prebuild","build","validate:build-output","validate:browser-runtime","validate:brand","prerender","validate:seo-output","validate:discovery-artifacts"];
+const visitedBuildScripts = new Set();
+const buildScriptInputs = new Set([".github/workflows/ci.yml","scripts/lib/image-metrics.mjs","scripts/validate-project-contracts.mjs","scripts/gen-music-waveforms.mjs","scripts/data/music-waveforms.json"]);
+function collectBuildScript(name) {
+  if (visitedBuildScripts.has(name)) return;
+  visitedBuildScripts.add(name);
+  const command = packageScripts[name];
+  expect(typeof command === 'string', 'canonical build script missing: ' + name);
+  if (typeof command !== 'string') return;
+  for (const [, dependency] of command.matchAll(/\bnpm run ([\w:-]+)/g)) collectBuildScript(dependency);
+  for (const [file] of command.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) buildScriptInputs.add(file);
+}
+for (const name of buildScriptRoots) collectBuildScript(name);
+for (const input of buildScriptInputs) {
+  const scope = classifyChangedFiles([input], contract);
+  expect(scope.lanes['site-browser-release'].required, input + ': canonical build/gate script must require browser evidence');
+  expect(scope.lanes['brand-painted-contrast'].required, input + ': canonical build/gate script must require painted evidence');
+}
+
 // Build/paint input coverage: exact production generators, root HTML and public assets.
 for (const input of [
   "index.html",
