@@ -163,7 +163,9 @@
         "scripts/lib/image-metrics.mjs",
         "scripts/validate-project-contracts.mjs",
         "scripts/gen-music-waveforms.mjs",
-        "scripts/data/music-waveforms.json"
+        "scripts/data/music-waveforms.json",
+        "scripts/gen-essay-search-index.ts",
+        "scripts/gen-feed.mjs"
       ],
       "waiterJob": "brand-painted-contrast",
       "waiterJobTimeoutMinutes": 180
@@ -223,7 +225,18 @@
         "scripts/lib/image-metrics.mjs",
         "scripts/validate-project-contracts.mjs",
         "scripts/gen-music-waveforms.mjs",
-        "scripts/data/music-waveforms.json"
+        "scripts/data/music-waveforms.json",
+        "scripts/gen-essay-search-index.ts",
+        "scripts/gen-feed.mjs",
+        "scripts/validate-app-shell.ts",
+        "scripts/validate-analytics-consent.ts",
+        "scripts/validate-interaction-runtime.ts",
+        "scripts/validate-scroll-runtime.ts",
+        "scripts/validate-essay-lightbox-runtime.ts",
+        "scripts/validate-hover-stability.ts",
+        "scripts/validate-site-route-audit.ts",
+        "scripts/validate-premium-reader-certification.mjs",
+        "scripts/validate-essay-search-index.ts"
       ],
       "waiterJob": "site-browser-qa",
       "waiterJobTimeoutMinutes": 150,

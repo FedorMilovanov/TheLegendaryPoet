@@ -310,7 +310,8 @@ expect(!mergeWorkflow.includes('uses: ./.github/workflows/manual-browser-qa.yml'
 // yesterday's build entrypoints. A new directly invoked script fails this
 // validation until both canonical certification lanes cover it.
 const packageScripts = JSON.parse(read('package.json')).scripts;
-const buildScriptRoots = ["sitemap","prebuild","build","validate:build-output","validate:browser-runtime","validate:brand","prerender","validate:seo-output","validate:discovery-artifacts"];
+const buildScriptRoots = ["sitemap","prebuild","build","validate:build-output","validate:browser-runtime","validate:brand","prerender","validate:seo-output","validate:discovery-artifacts","seo:generate"];
+const browserGateRoots = ["validate:app-shell","validate:interaction-runtime","validate:hover-stability","validate:route-audit","validate:reader-certification","validate:search-index"];
 const visitedBuildScripts = new Set();
 const buildScriptInputs = new Set([".github/workflows/ci.yml","scripts/lib/image-metrics.mjs","scripts/validate-project-contracts.mjs","scripts/gen-music-waveforms.mjs","scripts/data/music-waveforms.json"]);
 function collectBuildScript(name) {
@@ -327,6 +328,25 @@ for (const input of buildScriptInputs) {
   const scope = classifyChangedFiles([input], contract);
   expect(scope.lanes['site-browser-release'].required, input + ': canonical build/gate script must require browser evidence');
   expect(scope.lanes['brand-painted-contrast'].required, input + ': canonical build/gate script must require painted evidence');
+}
+
+// Runtime acceptance validators are browser-evidence owners, but do not by
+// themselves require a second painted-contrast matrix.
+const visitedBrowserGateScripts = new Set();
+const browserGateInputs = new Set();
+function collectBrowserGateScript(name) {
+  if (visitedBrowserGateScripts.has(name)) return;
+  visitedBrowserGateScripts.add(name);
+  const command = packageScripts[name];
+  expect(typeof command === 'string', 'canonical browser gate script missing: ' + name);
+  if (typeof command !== 'string') return;
+  for (const [, dependency] of command.matchAll(/\bnpm run ([\w:-]+)/g)) collectBrowserGateScript(dependency);
+  for (const [file] of command.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) browserGateInputs.add(file);
+}
+for (const name of browserGateRoots) collectBrowserGateScript(name);
+for (const input of browserGateInputs) {
+  expect(classifyChangedFiles([input], contract).lanes['site-browser-release'].required,
+    input + ': canonical browser acceptance script must require browser evidence');
 }
 
 // Build/paint input coverage: exact production generators, root HTML and public assets.
