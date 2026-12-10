@@ -10,7 +10,8 @@ const phase=process.env.TLP_WEBKIT_GEOMETRY_PHASE||'geometry';
 if(!['geometry','reduce','control'].includes(phase))throw Error('Unknown geometry source phase');
 const previous=path.join(out,'webkit-music-geometry-'+(phase!=='geometry'?'reduction':'geometry')+'-result.json');
 const tileSize=process.env.TLP_WEBKIT_REDUCTION_TILE_SIZE||null;
-const narrow=process.env.TLP_WEBKIT_REDUCTION_PHASE==='narrow'&&!tileSize;
+const interaction=process.env.TLP_WEBKIT_REDUCTION_PHASE==='interaction'&&!tileSize;
+const narrow=(process.env.TLP_WEBKIT_REDUCTION_PHASE==='narrow'||interaction)&&!tileSize;
 const blocks=['featured','collections','archive','note'];
 const families={
   transform:'transform:none!important; translate:none!important; rotate:none!important; scale:none!important; perspective:none!important;',
@@ -22,9 +23,9 @@ const families={
 const scoped=(keys,family='all')=>({scope:keys,family,id:'scope-'+keys.join('-')+'-'+family});
 const findClean=(r)=>r?.comparable&&r.disposition==='CLEAN'&&r.overrideEffective===true;
 if(tileSize&&!['256x256','320x192'].includes(tileSize))throw Error('Unsupported diagnostic tile size');
-const file=name=>path.join(out,'webkit-music-frozen-reduction-'+(tileSize?'tile-'+tileSize+'-':narrow?'narrow-':'')+name);
+const file=name=>path.join(out,'webkit-music-frozen-reduction-'+(tileSize?'tile-'+tileSize+'-':interaction?'interaction-':narrow?'narrow-':'')+name);
 const asData=buffer=>'data:image/png;base64,'+buffer.toString('base64');
-const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,requestedTileSize:tileSize,phase:narrow?'narrow':'broad',
+const report={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,requestedTileSize:tileSize,phase:interaction?'interaction':narrow?'narrow':'broad',
   inheritedTileSize:process.env.WEBKIT_LAYERS_TILE_SIZE??null,cases:[]};
 const save=()=>fs.writeFileSync(file('result.json'),JSON.stringify(report,null,2)+'\n');
 const prior=JSON.parse(fs.readFileSync(previous,'utf8'));
@@ -74,7 +75,16 @@ function tileInheritance(){
 report.browserVersion=browser.version();
 let inventory;
 try {
-  const cases=tileSize?[{id:'control'}]:narrow?[{id:'control'},scoped(blocks)]:[
+  // W77: archive-only changes the footprint but does not restore all paint.
+  // Keep the all-properties archive case as a partial-effect control.
+  // Factor its active property families independently; test cross-block
+  // interactions rather than assuming an individually clean scope exists.
+  const cases=tileSize?[{id:'control'}]:interaction?[
+    {id:'control'},scoped(['archive']),scoped(['archive'],'filter'),
+    scoped(['archive'],'transform'),scoped(['archive'],'animation'),
+    scoped(['archive','featured']),scoped(['archive','collections']),
+    scoped(['archive','featured','collections']),
+  ]:narrow?[{id:'control'},scoped(blocks)]:[
     {id:'control'},
     {id:'height-control',height:true},
     {id:'no-head-icons',height:true,icons:true},
@@ -311,7 +321,25 @@ try {
         report.cases.push({id:spec.id,comparable:false,error:String(error)});
         save();console.log('WEBKIT_FROZEN_CASE',JSON.stringify(report.cases.at(-1)));
       }finally{await context?.close();}
-      if(narrow){
+      if(interaction){
+        const result=report.cases.at(-1);
+        // Reproduce the earlier partial-effect control before attributing
+        // new property-family results. Exact counts can vary slightly.
+        if(spec.id==='scope-archive-all'&&!(result.comparable&&result.overrideEffective===true&&
+          result.paint.nonopaque>0&&result.paint.nonopaque<report.cases[0].paint.nonopaque&&
+          result.paint.prefix>0&&result.paint.suffix>0)){
+          report.interactionControl='INCONCLUSIVE_ARCHIVE_PARTIAL_CONTROL';
+          save();break;
+        }
+        if(spec.id==='scope-archive-all')report.interactionControl='ARCHIVE_PARTIAL_REPRODUCED';
+        if(spec.id==='scope-archive-featured-collections-all'&&!report.cases.some(findClean)){
+          // The two complementary triples complete the leave-one-out set;
+          // the earlier all-four clean result is not assumed on this HEAD.
+          cases.push(scoped(['archive','featured','note']),
+            scoped(['archive','collections','note']),scoped(blocks));
+        }
+      }
+      if(narrow&&!interaction){
         const result=report.cases.at(-1);
         if(spec.id==='scope-'+blocks.join('-')+'-all'){
           if(findClean(result))cases.push(...blocks.map(k=>scoped([k])));
@@ -339,7 +367,7 @@ try {
       if((spec.id==='control'||spec.id==='height-control')&&report.cases.at(-1).disposition!=='REPRODUCED')break;
     }
   }finally{await generatorContext.close();}
-  report.disposition=tileSize?'TILE_OVERRIDE_OBSERVATION':narrow?'TARGETED_REDUCTION_COMPLETE':
+  report.disposition=tileSize?'TILE_OVERRIDE_OBSERVATION':interaction?(report.interactionControl==='ARCHIVE_PARTIAL_REPRODUCED'?'INTERACTION_REDUCTION_COMPLETE':'INCONCLUSIVE_INTERACTION_CONTROL'):narrow?'TARGETED_REDUCTION_COMPLETE':
     report.cases[0]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_CONTROL':
     report.cases[1]?.disposition!=='REPRODUCED'?'INCONCLUSIVE_HEIGHT_CONTROL':'GROUP_REDUCTION_COMPLETE';
   save();console.log('WEBKIT_FROZEN_REDUCTION',JSON.stringify(report));

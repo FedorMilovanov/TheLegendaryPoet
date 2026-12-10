@@ -153,15 +153,15 @@ if (process.platform === 'linux' && process.env.CI) {
     record('[webkit-frozen-reduction START]');
     const reduction=spawnSync('xvfb-run',['-a','-s','-screen 0 1600x2200x24',
       process.execPath,'scripts/diagnose-webkit-music-frozen-reduction.mjs'],{
-      stdio:'inherit',env:{...process.env,TLP_WEBKIT_GEOMETRY_PHASE:'control',TLP_WEBKIT_REDUCTION_PHASE:'narrow'},timeout:420_000,
+      stdio:'inherit',env:{...process.env,TLP_WEBKIT_GEOMETRY_PHASE:'control',TLP_WEBKIT_REDUCTION_PHASE:'interaction'},timeout:420_000,
     });
     if(reduction.error||reduction.status!==0) {
       record('[webkit-frozen-reduction FAIL] '+(reduction.error?.message||reduction.status));
       failedContours.push('music-frozen-reduction-diagnostic');
     } else record('[webkit-frozen-reduction COMPLETE] diagnostic only; strict gate unchanged');
-    const structuralReport=readDiagnostic('webkit-music-frozen-reduction-narrow-result.json');
+    const structuralReport=readDiagnostic('webkit-music-frozen-reduction-interaction-result.json');
     if(structuralReport)record('[webkit-targeted-summary] '+JSON.stringify(structuralReport.cases.map(r=>({
-      id:r.id,disposition:r.disposition,comparable:r.comparable,overrideEffective:r.overrideEffective
+      id:r.id,disposition:r.disposition,comparable:r.comparable,overrideEffective:r.overrideEffective,nonopaque:r.paint?.nonopaque,prefix:r.paint?.prefix,suffix:r.paint?.suffix
     }))));
     // W74 already established a comparable clean broad CSS + DOM reduction.
     // Tile override remains available in the diagnostic script, but is not
