@@ -62,6 +62,7 @@
   осмысленные повторы, исправление текста и дальний blur.
 - [VISUALS.md](./VISUALS.md) — референсы, промты, редактирование и визуальный QA.
 - [ANIMATION.md](./ANIMATION.md) — I2V/T2V, motion-промты и video-to-video EDIT.
+- [PROMO.md](./PROMO.md) — рекламный монтаж, Shorts, тизеры, трейлеры, художественная типографика и приёмка.
 - [RECITATION.md](./RECITATION.md) — точный текст «Что это такое?» и настройки Suno Speech.
 - [STORAGE.md](./STORAGE.md) — MP3, изображения, видео, Git и рабочие файлы.
 - [AUDIT.md](./AUDIT.md) — ошибки прошлых серий и постоянные меры против них.
