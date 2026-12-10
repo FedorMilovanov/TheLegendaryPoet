@@ -205,6 +205,35 @@ test('TiltCard follows live pointer input without a transition backlog', async (
 });
 
 
+test('TiltCard uses live hit geometry after an in-place layout shift', async ({ page }) => {
+  await page.goto(`${BASE_URL}/articles`, { waitUntil: 'domcontentloaded' });
+  test.skip(!await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches), 'fine-pointer geometry only');
+  const wrapper = page.locator('.tilt-card-wrapper').first();
+  const card = wrapper.locator('.tilt-card-inner');
+  await wrapper.scrollIntoViewIfNeeded();
+  const before = await wrapper.boundingBox();
+  expect(before).not.toBeNull();
+  if (!before) return;
+  const point = { x: before.x + before.width * 0.45, y: before.y + before.height * 0.45 };
+  await page.mouse.move(point.x, point.y);
+  await expect(card).toHaveAttribute('data-tilt-tracking', 'true');
+  await expect.poll(() => card.evaluate(node => parseFloat(node.style.getPropertyValue('--tilt-sheen-y')))).toBeCloseTo(45, 0);
+
+  // Reflow the existing hit owner; do not remount it or synthesize pointer events.
+  await wrapper.evaluate(node => { node.style.position = 'relative'; node.style.top = '32px'; });
+  const shifted = await wrapper.boundingBox();
+  expect(shifted).not.toBeNull();
+  if (!shifted) return;
+  expect(shifted.y - before.y).toBeCloseTo(32, 0);
+  expect(point.y).toBeGreaterThan(shifted.y);
+  expect(point.y).toBeLessThan(shifted.y + shifted.height);
+  await page.mouse.move(point.x + 2, point.y);
+  const target = 100 * (point.y - shifted.y) / shifted.height;
+  await expect.poll(() => card.evaluate(node => parseFloat(node.style.getPropertyValue('--tilt-sheen-y')))).toBeCloseTo(target, 0);
+  await page.mouse.move(2, 2);
+  await expect(card).not.toHaveAttribute('data-tilt-tracking', 'true');
+});
+
 test('article title remains painted throughout live 3D pointer tracking', async ({ page }) => {
   await page.goto(`${BASE_URL}/articles`, { waitUntil: 'domcontentloaded' });
   const card = page.locator('.tilt-card-inner').first();
