@@ -349,6 +349,44 @@ for (const input of browserGateInputs) {
     input + ': canonical browser acceptance script must require browser evidence');
 }
 
+// Recursively follow literal repository script references from the canonical
+// Browser QA workflow, including child processes and reporter arguments.
+// Scope: literal scripts/... paths, not arbitrary dynamic JS expressions.
+// A future referenced script must acquire an explicit browser-evidence owner.
+function collectBrowserScriptReferences(entry, readSource, visited = new Set()) {
+  if (visited.has(entry)) return visited;
+  visited.add(entry);
+  for (const [file] of readSource(entry).matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) {
+    collectBrowserScriptReferences(file, readSource, visited);
+  }
+  return visited;
+}
+function uncoveredBrowserScriptReferences(entry, readSource, candidateContract) {
+  return [...collectBrowserScriptReferences(entry, readSource)]
+    .filter(input => !classifyChangedFiles([input], candidateContract).lanes['site-browser-release'].required);
+}
+const browserWorkflowEntry = '.github/workflows/manual-browser-qa.yml';
+for (const input of uncoveredBrowserScriptReferences(browserWorkflowEntry, read, contract)) {
+  expect(false, input + ': canonical browser subprocess or script reference lacks browser evidence ownership');
+}
+// Negative control: a newly nested script (and a cyclic reference) must be
+// discovered without silently accepting an unmapped path or looping.
+const scriptReferenceFixture = new Map([
+  [browserWorkflowEntry, 'node scripts/run-webkit-home-reveal-process-isolated.mjs'],
+  ['scripts/run-webkit-home-reveal-process-isolated.mjs', "spawnSync(process.execPath, ['scripts/future-browser-evidence.mjs'])"],
+  ['scripts/future-browser-evidence.mjs', "import 'scripts/run-webkit-home-reveal-process-isolated.mjs'"],
+]);
+const fixtureRead = input => {
+  if (!scriptReferenceFixture.has(input)) throw Error('Unexpected fixture script: ' + input);
+  return scriptReferenceFixture.get(input);
+};
+expect(JSON.stringify(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, contract)) ===
+  JSON.stringify(['scripts/future-browser-evidence.mjs']), 'browser reference mutation must expose a new unmapped subprocess');
+const mappedFixtureContract = structuredClone(contract);
+mappedFixtureContract.lanes['site-browser-release'].paths.push('scripts/future-browser-evidence.mjs');
+expect(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, mappedFixtureContract).length === 0,
+  'explicitly mapped nested browser subprocess must satisfy the mutation control');
+
 // Build/paint input coverage: exact production generators, root HTML and public assets.
 for (const input of [
   "index.html",

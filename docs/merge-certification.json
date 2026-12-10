@@ -236,7 +236,13 @@
         "scripts/validate-hover-stability.ts",
         "scripts/validate-site-route-audit.ts",
         "scripts/validate-premium-reader-certification.mjs",
-        "scripts/validate-essay-search-index.ts"
+        "scripts/validate-essay-search-index.ts",
+        "scripts/run-home-polish-process-isolated.mjs",
+        "scripts/run-home-polish-iphone-critical-process-isolated.mjs",
+        "scripts/validate-home-media-perf.mjs",
+        "scripts/diagnose-webkit-music-window-paint.mjs",
+        "scripts/diagnose-webkit-music-geometry.mjs",
+        "scripts/diagnose-webkit-music-frozen-reduction.mjs"
       ],
       "waiterJob": "site-browser-qa",
       "waiterJobTimeoutMinutes": 150,
