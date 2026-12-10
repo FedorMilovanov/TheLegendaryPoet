@@ -526,6 +526,86 @@ test('WebKit music cold and reloaded document has complete painted label and opa
   expectCleanRuntime(runtime);
 });
 
+ 
+// W85: diagnostic only. This contour runs only after the unchanged strict
+// gate reports the bottom-edge footprint; each case uses a fresh test page.
+// A clean intervention has causal value only if the sibling control fails
+// comparably. Never substitute these captures for the strict default gate.
+for (const variant of ['control','stationary','no-backdrop']) {
+  test('WebKit music residual dock cold intervention '+variant, async ({page},testInfo)=>{
+    onlySafari(testInfo,'bounded bottom-edge isolation after strict paint failure');
+    const runtime=attachRuntimeDiagnostics(page);
+    const rules={
+      control:'',
+      stationary:'.mobile-dock .dock-rail { transform:none!important; translate:none!important; opacity:1!important; }',
+      'no-backdrop':'.mobile-dock .dock-rail { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }',
+    };
+    await page.addInitScript(({css,variant})=>{
+      // Apply before the app creates the rail, not by forcing repaint after
+      // a failing frame. The control installs the same empty style element.
+      const install=()=>{
+        if(!document.head)return false;
+        const style=document.createElement('style');
+        style.setAttribute('data-qa-dock-intervention',variant);
+        style.textContent=css;document.head.append(style);
+        return true;
+      };
+      if(!install()){
+        const observer=new MutationObserver(()=>{if(install())observer.disconnect();});
+        observer.observe(document,{childList:true,subtree:true});
+      }
+    },{css:rules[variant],variant});
+    await gotoRoute(page,'/music');
+    await expect(page.locator('.noise-bg, [data-shell-noise]')).toHaveCount(0);
+    const cover=page.locator('.hero-cover');
+    await expect(cover).toBeVisible();
+    await expect.poll(()=>cover.evaluate(image=>image.complete&&image.naturalWidth>0),{timeout:12_000}).toBe(true);
+    await expectDockInsideViewport(page);
+    await cover.evaluate(image=>image.decode());
+    await page.evaluate(()=>document.fonts.ready);
+    await expect.poll(()=>page.evaluate(()=>Math.abs(scrollY)),{timeout:12_000}).toBeLessThanOrEqual(1);
+    const state=()=>page.evaluate(()=>{
+      const describe=selector=>{
+        const el=document.querySelector(selector);
+        if(!el)return null;
+        const c=getComputedStyle(el),r=el.getBoundingClientRect();
+        return {rect:{x:r.x,y:r.y,w:r.width,h:r.height},opacity:Number(c.opacity),
+          transform:c.transform,translate:c.translate,backdrop:c.backdropFilter||c.webkitBackdropFilter,
+          visibility:c.visibility,display:c.display};
+      };
+      const rail=describe('.dock-rail');
+      const matrix=rail&&rail.transform!=='none'?new DOMMatrixReadOnly(rail.transform):null;
+      return {at:performance.now(),width:innerWidth,height:innerHeight,dpr:devicePixelRatio,
+        docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight,
+        scrollX,scrollY,chromeHidden:document.documentElement.classList.contains('chrome-hidden'),
+        installed:document.querySelector('[data-qa-dock-intervention]')?.getAttribute('data-qa-dock-intervention')??null,
+        dock:describe('.mobile-dock'),rail,fab:describe('.dock-fab'),railY:matrix?.m42??0};
+    });
+    const before=await state();
+    const stem='iphone-safari-music-residual-intervention-'+variant+'-attempt-'+testInfo.retry;
+    const png=await page.screenshot({path:path.join(ARTIFACT_DIR,stem+'.png'),fullPage:false});
+    const after=await state();
+    const paint=await measureHistoricalNoiseTile(page,png);
+    const effective=before.installed===variant&&after.installed===variant&&!!before.rail&&!!after.rail&&(
+      variant==='control'||
+      (variant==='stationary'?[before,after].every(s=>s.rail.opacity>=0.999&&s.rail.transform==='none'&&(!s.rail.translate||s.rail.translate==='none')):
+        [before,after].every(s=>s.rail.backdrop==='none')));
+    const comparable=before.width===393&&before.height===659&&before.dpr===3&&
+      after.width===before.width&&after.height===before.height&&after.dpr===before.dpr&&
+      before.scrollX===0&&Math.abs(before.scrollY)<=1&&after.scrollX===0&&Math.abs(after.scrollY)<=1&&
+      before.docWidth===after.docWidth&&before.docHeight===after.docHeight&&
+      !before.chromeHidden&&!after.chromeHidden&&paint.labelPaint.prefix.matching>0&&paint.labelPaint.suffix.matching>0;
+    const result={diagnosticOnly:true,testedSha:process.env.TESTED_SHA,variant,retry:testInfo.retry,
+      before,after,paint,effective,comparable,runtime};
+    writeArtifact(stem+'.json',result);
+    console.log('MUSIC_RESIDUAL_INTERVENTION',JSON.stringify(result));
+    // Report the intervention's effectiveness, not an acceptance waiver.
+    expect(effective,'diagnostic CSS intervention must actually be active').toBe(true);
+    expect(comparable,'diagnostic viewport and glyph controls must be comparable').toBe(true);
+    expectCleanRuntime(runtime);
+  });
+}
+
 
 // A DOM-visible heading can still be absent from a WebKit capture.
 // Keep the original PNG and independently count opaque foreground ink in

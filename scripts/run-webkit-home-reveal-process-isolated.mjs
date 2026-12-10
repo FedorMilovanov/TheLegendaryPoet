@@ -110,6 +110,30 @@ for (const [index, suite] of suites.entries()) {
   record(`[webkit-home-process PASS] ${label} elapsed_ms=${elapsedMs}`);
 }
 
+// Only launch these bounded fresh-process diagnostics when the existing
+// mandatory gate has actually failed at the bottom edge (not old origin).
+// The strict failure remains in failedContours regardless of this outcome.
+if(failedContours.includes('music-cold-paint-gate')){
+  let witness=null;
+  try{witness=JSON.parse(fs.readFileSync(path.join(artifactDir,'iphone-safari-music-paint-gate.json'),'utf8'));}catch{}
+  const bottomOnly=r=>r?.pixels?.alphaPlane?.nonopaque>0&&
+    r.pixels.alphaPlane.bounds?.top>=r.pixels.screenshot.height-48&&
+    r.pixels.labelPaint.prefix.matching>0&&r.pixels.labelPaint.suffix.matching>0;
+  if(bottomOnly(witness?.first)||bottomOnly(witness?.second)){
+    for(const variant of ['control','stationary','no-backdrop']){
+      record('[webkit-residual-dock START] '+variant);
+      const result=spawnSync(npx,['playwright','test','qa/mobile-home-webkit.spec.mjs',...common,
+        '--project=iphone-safari','--grep','WebKit music residual dock cold intervention '+variant,'--retries=0'],{
+        stdio:'inherit',env:{...process.env,TLP_WEBKIT_PROCESS_ID:'music-residual-'+variant},timeout:90_000,
+      });
+      if(result.error||result.status!==0){
+        record('[webkit-residual-dock FAIL] '+variant+' '+(result.error?.message||result.status));
+        failedContours.push('music-residual-diagnostic-'+variant);
+      }else record('[webkit-residual-dock COMPLETE] '+variant+' diagnostic only; strict gate unchanged');
+    }
+  }else record('[webkit-residual-dock SKIP] no matching bottom-edge strict witness');
+}
+
 // Three separate native-window probes, even if the strict default paint
 // gate failed. The compositor switch is a diagnostic request, not a waiver
 // or a claim that the installed WebKit necessarily honors the setting.
