@@ -137,7 +137,18 @@ if (process.platform === 'linux' && process.env.CI) {
   if(geometry.error||geometry.status!==0) {
     record('[webkit-geometry FAIL] '+(geometry.error?.message||geometry.status));
     failedContours.push('music-geometry-diagnostic');
-  } else record('[webkit-geometry COMPLETE] diagnostic only; strict gate unchanged');
+  } else {
+    record('[webkit-geometry COMPLETE] diagnostic only; strict gate unchanged');
+    record('[webkit-frozen-reduction START]');
+    const reduction=spawnSync('xvfb-run',['-a','-s','-screen 0 1600x2200x24',
+      process.execPath,'scripts/diagnose-webkit-music-frozen-reduction.mjs'],{
+      stdio:'inherit',env:process.env,timeout:300_000,
+    });
+    if(reduction.error||reduction.status!==0) {
+      record('[webkit-frozen-reduction FAIL] '+(reduction.error?.message||reduction.status));
+      failedContours.push('music-frozen-reduction-diagnostic');
+    } else record('[webkit-frozen-reduction COMPLETE] diagnostic only; strict gate unchanged');
+  }
 }
 
 if (failedContours.length) {
