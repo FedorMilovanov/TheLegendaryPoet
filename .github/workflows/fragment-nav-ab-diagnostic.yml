@@ -10,46 +10,34 @@ permissions:
 
 jobs:
   compare:
-    name: ${{ matrix.label }} · iPhone Safari fragment A/B/A
+    name: Same-runner iPhone Safari fragment A/B/A
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: base-main
-            ref: 5897b4884e84fc409f3595183584dfbf6a3d3b33
-          - label: reveal-candidate
-            ref: 383166b6c0ad78edf18288df61f9c58d7e22662e
+    timeout-minutes: 60
     steps:
-      - name: Checkout exact comparison head
+      - name: Checkout exact baseline revision
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ matrix.ref }}
+          ref: 5897b4884e84fc409f3595183584dfbf6a3d3b33
+          fetch-depth: 0
+
       - name: Set up exact Node dependencies
         uses: ./.github/actions/setup-node-deps
-      - name: Validate locked browser runtime
+
+      - name: Validate baseline browser runtime
         run: npm run validate:browser-runtime
+
       - name: Install deterministic build tools
         uses: ./.github/actions/install-build-tools
-      - name: Build exact production site
-        env:
-          VITE_BASE: /
-        run: |
-          npm run sitemap
-          npm run build
-          npm run validate:build-output
+
       - name: Install locked WebKit browser
         uses: ./.github/actions/install-playwright
         with:
           browsers: webkit
-      - name: Start exact production preview
-        uses: ./.github/actions/start-preview
-        with:
-          log-file: preview.log
-      - name: Instrument both observation clocks without changing production
+
+      - name: Prepare passive clock instrument
+        shell: bash
         run: |
-          node --input-type=module <<'NODE'
+          cat > "$RUNNER_TEMP/instrument-fragment-clock.mjs" <<'NODE'
           import fs from 'node:fs';
           const path = 'qa/fragment-navigation.spec.mjs';
           let source = fs.readFileSync(path, 'utf8');
@@ -104,40 +92,100 @@ jobs:
             }), differentFrom);
             console.log('FRAGMENT_CLOCK_DIAGNOSTIC ' + JSON.stringify(evidence));
             if (evidence.eventAt === null) throw new Error('Diagnostic event geometry did not settle');
-            // Diagnostic only: continue into real back/forward assertions to
-            // determine whether history itself works when strict RAF did not.
-            // Neither this helper nor its verdict may become a merge gate.
             return evidence;
           }
-          
           `;
           source = source.slice(0, start) + replacement + source.slice(end);
-          const testAnchor = "test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {";
-          if (!source.includes(testAnchor)) throw new Error('Target test anchor missing');
-          source = source.replace(testAnchor, testAnchor + '\n    test.setTimeout(90_000); // diagnostic-only aggregate observation budget');
+          const anchor = "test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {";
+          if (!source.includes(anchor)) throw new Error('Target test anchor missing');
+          source = source.replace(anchor, anchor + '\\n    test.setTimeout(90_000); // diagnostic-only aggregate observation budget');
           fs.writeFileSync(path, source);
           NODE
-          node --check qa/fragment-navigation.spec.mjs
-      - name: Run diagnostic continuation into original history assertions
-        run: >-
-          npx playwright test
-          qa/fragment-navigation.spec.mjs
-          --grep "native A/B/A fragment entries restore every entry independently"
-          --config=playwright.config.mjs
-          --project=iphone-safari
-          --workers=1
-          --retries=0
-          --trace=on
-          --reporter=line
-      - name: Upload exact-head comparison evidence
+
+      - name: Run both exact revisions sequentially on this same runner
+        shell: bash
+        env:
+          BASE_SHA: 5897b4884e84fc409f3595183584dfbf6a3d3b33
+          CANDIDATE_SHA: 383166b6c0ad78edf18288df61f9c58d7e22662e
+        run: |
+          set -euo pipefail
+          base_package="$(git rev-parse "$BASE_SHA:package.json")"
+          base_lock="$(git rev-parse "$BASE_SHA:package-lock.json")"
+          run_revision() {
+            local label="$1"
+            local sha="$2"
+            if [ "$label" = "candidate" ]; then
+              git fetch --no-tags origin "$sha"
+              git reset --hard "$sha"
+              git clean -fd
+              local next_package next_lock
+              next_package="$(git rev-parse "$sha:package.json")"
+              next_lock="$(git rev-parse "$sha:package-lock.json")"
+              if [ "$next_package" != "$base_package" ] || [ "$next_lock" != "$base_lock" ]; then
+                npm ci --include=dev
+                npx playwright install --with-deps webkit
+              fi
+            fi
+            echo "::group::Build $label $sha"
+            rm -rf dist
+            npm run validate:browser-runtime
+            npm run sitemap
+            npm run build
+            npm run validate:build-output
+            node "$RUNNER_TEMP/instrument-fragment-clock.mjs"
+            echo "::endgroup::"
+
+            local preview_log="$RUNNER_TEMP/preview-$label.log"
+            ./node_modules/.bin/vite preview --host 127.0.0.1 > "$preview_log" 2>&1 &
+            local preview_pid=$!
+            local ready=false
+            for attempt in $(seq 1 60); do
+              if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then ready=true; break; fi
+              sleep 1
+            done
+            if [ "$ready" != true ]; then
+              cat "$preview_log"
+              kill "$preview_pid" 2>/dev/null || true
+              wait "$preview_pid" 2>/dev/null || true
+              return 1
+            fi
+
+            local output="$RUNNER_TEMP/fragment-nav-$label"
+            mkdir -p "$output"
+            local status=0
+            set +e
+            TESTED_SHA="$sha" QA_BASE_URL=http://127.0.0.1:4173 npx playwright test \
+              qa/fragment-navigation.spec.mjs \
+              --grep "native A/B/A fragment entries restore every entry independently" \
+              --config=playwright.config.mjs \
+              --project=iphone-safari \
+              --workers=1 \
+              --retries=0 \
+              --trace=on \
+              --reporter=line \
+              --output="$output/test-results" 2>&1 | tee "$output/test.log"
+            status="${PIPESTATUS[0]}"
+            set -e
+            kill "$preview_pid" 2>/dev/null || true
+            wait "$preview_pid" 2>/dev/null || true
+            cp "$preview_log" "$output/preview.log"
+            echo "::notice title=Fragment A/B diagnostic::$label status=$status sha=$sha"
+            return "$status"
+          }
+
+          base_status=0
+          candidate_status=0
+          run_revision base "$BASE_SHA" || base_status=$?
+          run_revision candidate "$CANDIDATE_SHA" || candidate_status=$?
+          echo "BASE_STATUS=$base_status"
+          echo "CANDIDATE_STATUS=$candidate_status"
+          if [ "$base_status" -ne 0 ] || [ "$candidate_status" -ne 0 ]; then exit 1; fi
+
+      - name: Upload same-runner comparison evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: fragment-nav-clock-${{ matrix.label }}-${{ matrix.ref }}
-          path: |
-            test-results
-            playwright-report
-            preview.log
-            dist/build-budget-report.json
+          name: fragment-nav-clock-same-runner-5897-vs-383166b6
+          path: ${{ runner.temp }}/fragment-nav-*
           if-no-files-found: warn
           retention-days: 7
