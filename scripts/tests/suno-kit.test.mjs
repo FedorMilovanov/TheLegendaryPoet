@@ -118,6 +118,18 @@ test('Arena expansion and reconstruction examples respect the owner prompt budge
   }
   for (const block of blocks) assert.ok(block.text.trim() && block.text.length <= 2400);
 });
+test('Arena expansion adapts to the actual source and requires real development', () => {
+  const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
+  const block = readFences(source).blocks.find(block => block.language === 'arena-motion expansion');
+  assert.ok(block);
+  for (const phrase of [
+    'First identify what the source actually contains',
+    'For an active subject, choose a natural next beat or alternate moment',
+    'Also use a substantially different shot composition or viewpoint',
+    'For a static subject, reveal a genuinely new aspect',
+    'If people or speech are absent, do not invent dialogue, lip-sync or human performance'
+  ]) assert.ok(block.text.includes(phrase), 'missing adaptive development rule: ' + phrase);
+});
 test('Arena stochastic pairing caveat is explicit and bounded', () => {
   const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
   assert.ok(source.includes('Arena random pairing / stochasticity'));
