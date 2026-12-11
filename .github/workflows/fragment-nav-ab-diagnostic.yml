@@ -119,16 +119,16 @@ jobs:
               git reset --hard "$sha" || return $?
               git clean -fd || return $?
               local next_package next_lock
-              next_package="$(git rev-parse "$sha:package.json")"
-              next_lock="$(git rev-parse "$sha:package-lock.json")"
+              next_package="$(git rev-parse "$sha:package.json")" || return $?
+              next_lock="$(git rev-parse "$sha:package-lock.json")" || return $?
               if [ "$next_package" != "$base_package" ] || [ "$next_lock" != "$base_lock" ]; then
                 npm ci --include=dev || return $?
                 npx playwright install --with-deps webkit || return $?
               fi
             fi
             echo "::group::Build $label $sha"
-            rm -rf dist
-            npm run validate:browser-runtime
+            rm -rf dist || return $?
+            npm run validate:browser-runtime || return $?
             npm run sitemap || return $?
             npm run build || return $?
             npm run validate:build-output || return $?
