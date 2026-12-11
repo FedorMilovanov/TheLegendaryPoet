@@ -6,6 +6,7 @@ const read = (file: string) => fs.readFileSync(path.resolve(file), 'utf8');
 const reveal = read('src/components/Reveal.tsx');
 const home = read('src/pages/HomePage.tsx');
 const heroWindowCss = read('src/components/home/hero-poet-window.css');
+const sharedCss = read('src/index.css').replace(/\r\n?/g, '\n');
 const safariSpec = read('qa/mobile-webkit-isolated.spec.mjs');
 const helpers = read('qa/mobile-webkit-isolated.helpers.mjs');
 const packageJson = read('package.json');
@@ -39,13 +40,22 @@ assert.match(reveal, /document\.removeEventListener\('scroll', scheduleGeometryC
 assert.match(reveal, /observer\.disconnect\(\)/);
 assert.match(reveal, /resizeObserver\?\.disconnect\(\)/);
 
-assert.match(reveal, /REVEAL_EASING = 'cubic-bezier\(0\.16, 1, 0\.3, 1\)'/);
-assert.match(reveal, /const style: CSSProperties = \{/);
-assert.match(reveal, /opacity: revealed \? 1 : 0/);
-assert.match(reveal, /transform: revealed \? 'translate3d\(0, 0, 0\)' : hiddenTransform\(direction, distance\)/);
-assert.match(reveal, /filter: !revealed && blur && !prefersReduced \? 'blur\(6px\)' : 'blur\(0px\)'/);
-assert.match(reveal, /transition,/);
-assert.match(reveal, /willChange: revealed \? 'auto' : 'opacity, transform, filter'/);
+assert.match(reveal, /'--reveal-offset': hiddenTransform\(direction, distance\)/);
+assert.match(reveal, /'--reveal-blur': blur \? 'blur\(6px\)' : 'blur\(0px\)'/);
+assert.match(reveal, /'--reveal-duration': duration \+ 's'/);
+assert.match(reveal, /'--reveal-delay': delay \+ 's'/);
+assert.doesNotMatch(reveal, /opacity: revealed|filter: !revealed|transform: revealed|willChange:/);
+const staticOwner = sharedCss.match(/\[data-reveal-state\] \{([^}]+)\}/);
+assert.ok(staticOwner, 'one shared readable baseline');
+for (const declaration of ['opacity: 1', 'transform: none', 'filter: none', 'transition: none', 'will-change: auto']) {
+  assert.ok(staticOwner[1].includes(declaration), declaration);
+}
+const animatedOwner = sharedCss.match(/@media \(hover: hover\) and \(pointer: fine\) and \(min-width: 1025px\) and \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/);
+assert.ok(animatedOwner, 'only eligible desktop motion');
+assert.match(animatedOwner[1], /transition: opacity var\(--reveal-duration\) cubic-bezier\(0\.16, 1, 0\.3, 1\) var\(--reveal-delay\)/);
+assert.match(animatedOwner[1], /\[data-reveal-state='hidden'\] \{[\s\S]*opacity: 0; transform: var\(--reveal-offset\); filter: var\(--reveal-blur\);[\s\S]*will-change: opacity, transform, filter/);
+assert.doesNotMatch(staticOwner[1] + animatedOwner[1], /!important|display: none|visibility: hidden|pointer-events: none/);
+assert.match(safariSpec, /staticPresentation, section.label \+ ': readable before entrance'/);
 assert.match(reveal, /data-reveal-state=\{revealed \? 'visible' : 'hidden'\}/);
 assert.match(reveal, /<div[\s\S]*ref=\{ref\}[\s\S]*style=\{style\}/);
 assert.doesNotMatch(reveal, /<motion\.div|initial=|animate=|variants=|makeVariants/);
@@ -86,4 +96,4 @@ assert.match(packageJson, /"validate:reliable-reveal": "tsx scripts\/validate-re
 assert.match(packageJson, /brand:materialize && npm run validate:reliable-reveal && npm run validate:brand-browser-workflow/);
 assert.doesNotMatch(packageJson, /validate:brand-v20/);
 
-console.log('reliable reveal validation: below-fold geometry races requestAnimationFrame against one bounded timeout fallback, touch/compact first viewport remains readable without animation clocks, and desktop fine-pointer choreography plus strict Safari opacity/blur verdicts stay intact');
+console.log('reliable reveal validation: below-fold geometry races requestAnimationFrame against one bounded timeout fallback, touch/compact shared content remains readable without animation clocks, and desktop fine-pointer choreography plus strict Safari opacity/blur verdicts stay intact');

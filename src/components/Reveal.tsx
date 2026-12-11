@@ -27,7 +27,6 @@ interface ReliableInViewResult<T extends HTMLElement> {
 
 const BOOTSTRAP_CHECK_DELAYS_MS = [0, 80, 240, 600, 1_200, 2_200] as const;
 const GEOMETRY_FALLBACK_DELAY_MS = 96;
-const REVEAL_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 function hiddenTransform(direction: Direction, distance: number) {
   const offsets: Record<Direction, { x: number; y: number }> = {
@@ -179,20 +178,14 @@ export default function Reveal({
   const { ref, inView } = useReliableInView<HTMLDivElement>({ threshold, once });
   const prefersReduced = useReducedMotion();
   const revealed = Boolean(prefersReduced || inView);
-  const transition = prefersReduced
-    ? 'none'
-    : [
-        `opacity ${duration}s ${REVEAL_EASING} ${delay}s`,
-        `transform ${duration}s ${REVEAL_EASING} ${delay}s`,
-        `filter ${duration}s ${REVEAL_EASING} ${delay}s`,
-      ].join(', ');
-  const style: CSSProperties = {
-    opacity: revealed ? 1 : 0,
-    transform: revealed ? 'translate3d(0, 0, 0)' : hiddenTransform(direction, distance),
-    filter: !revealed && blur && !prefersReduced ? 'blur(6px)' : 'blur(0px)',
-    transition,
-    willChange: revealed ? 'auto' : 'opacity, transform, filter',
-  };
+  // The stylesheet owns visual eligibility and presentation. Content is
+  // readable by default; only the fine-pointer desktop policy may animate it.
+  const style = {
+    '--reveal-offset': hiddenTransform(direction, distance),
+    '--reveal-blur': blur ? 'blur(6px)' : 'blur(0px)',
+    '--reveal-duration': duration + 's',
+    '--reveal-delay': delay + 's',
+  } as CSSProperties;
 
   return (
     <div

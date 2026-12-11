@@ -1,6 +1,28 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "./";
+@source "../index.html";
+@source "../public";
 @import "./fonts.css";
 @import "./styles/poet-reading-index.css";
+
+/* Shared Reveal: text and controls do not depend on a compositor clock on
+   compact/touch/reduced-motion surfaces. Desktop keeps the authored reveal. */
+[data-reveal-state] {
+  opacity: 1; transform: none; filter: none; transition: none; will-change: auto;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1025px) and (prefers-reduced-motion: no-preference) {
+  [data-reveal-state] {
+    transform: translate3d(0, 0, 0); filter: blur(0px);
+    transition: opacity var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay),
+      transform var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay),
+      filter var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay);
+  }
+  [data-reveal-state='hidden'] {
+    opacity: 0; transform: var(--reveal-offset); filter: var(--reveal-blur);
+    will-change: opacity, transform, filter;
+  }
+}
+
 
 html { scroll-behavior: auto; height: -webkit-fill-available; }
 
