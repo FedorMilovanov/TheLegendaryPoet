@@ -9,7 +9,7 @@ import { readCertificationIdentity, latestMatchingRun, assertRequiredJobs } from
 const root = process.cwd();
 const failures = [];
 const expect = (condition, message) => { if (!condition) failures.push(message); };
-const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
+const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8').replace(/\r\n?/g, '\n');
 const contract = JSON.parse(read('docs/merge-certification.json'));
 
 expect(contract.version === 1, 'merge-certification contract version must remain 1');
@@ -259,6 +259,29 @@ expect(musicScope.lanes['site-browser-release']?.required === true, 'visual app 
 const discoveryScope = classifyChangedFiles(['public/discovery-manifest.json'], contract);
 expect(discoveryScope.lanes['site-browser-release']?.required === true, 'canonical route discovery changes must require full exact-head browser workflow');
 
+// Transitive evidence owners: direct classifier controls for real workflow inputs
+// that are not discoverable from the npm command text alone.
+const homePolishConfigScope = classifyChangedFiles(['playwright.home-polish.config.mjs'], contract);
+expect(homePolishConfigScope.lanes['site-browser-release']?.required === true,
+  'premium homepage Playwright config must require exact-head browser QA');
+expect(homePolishConfigScope.lanes['brand-painted-contrast']?.required === false,
+  'homepage-only Playwright config must not require unrelated painted contrast');
+
+for (const input of ['qa/brand-emblem.spec.mjs', 'qa/brand-reference-comparison.spec.mjs']) {
+  const scope = classifyChangedFiles([input], contract);
+  expect(scope.lanes['site-browser-release']?.required === true,
+    input + ': browser test changes must require full exact-head browser QA');
+  expect(scope.lanes['brand-painted-contrast']?.required === true,
+    input + ': tests executed by Brand Deep Audit must require exact-head painted evidence');
+}
+
+const nestedMediaScope = classifyChangedFiles(['scripts/tests/qa-media-contract.test.mjs'], contract);
+expect(nestedMediaScope.lanes['site-browser-release']?.required === true,
+  'nested reduced-motion/media browser contract must require Browser QA');
+expect(nestedMediaScope.lanes['brand-painted-contrast']?.required === true,
+  'nested reduced-motion/media browser contract must require Brand Deep Audit');
+
+
 const mergeWorkflow = read('.github/workflows/merge-certification.yml');
 for (const token of [
   'name: Merge certification',
@@ -305,6 +328,87 @@ expect(!mergeWorkflow.includes('uses: ./.github/workflows/hall-pushkin-visual-re
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/hall-web-runtime-proof.yml'), 'aggregate certification must observe web runtime proof rather than start duplicate browser work');
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/brand-deep-audit.yml'), 'aggregate certification must observe painted audit rather than start duplicate browser work');
 expect(!mergeWorkflow.includes('uses: ./.github/workflows/manual-browser-qa.yml'), 'aggregate certification must observe existing Manual Browser QA rather than start duplicate browsers');
+
+// Follow the real npm command graph instead of trusting a static list of
+// yesterday's build entrypoints. A new directly invoked script fails this
+// validation until both canonical certification lanes cover it.
+const packageScripts = JSON.parse(read('package.json')).scripts;
+const buildScriptRoots = ["sitemap","prebuild","build","validate:build-output","validate:browser-runtime","validate:brand","prerender","validate:seo-output","validate:discovery-artifacts","seo:generate"];
+const browserGateRoots = ["validate:app-shell","validate:interaction-runtime","validate:hover-stability","validate:route-audit","validate:reader-certification","validate:search-index"];
+const visitedBuildScripts = new Set();
+const buildScriptInputs = new Set([".github/workflows/ci.yml","scripts/lib/image-metrics.mjs","scripts/validate-project-contracts.mjs","scripts/gen-music-waveforms.mjs","scripts/data/music-waveforms.json"]);
+function collectBuildScript(name) {
+  if (visitedBuildScripts.has(name)) return;
+  visitedBuildScripts.add(name);
+  const command = packageScripts[name];
+  expect(typeof command === 'string', 'canonical build script missing: ' + name);
+  if (typeof command !== 'string') return;
+  for (const [, dependency] of command.matchAll(/\bnpm run ([\w:-]+)/g)) collectBuildScript(dependency);
+  for (const [file] of command.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) buildScriptInputs.add(file);
+}
+for (const name of buildScriptRoots) collectBuildScript(name);
+for (const input of buildScriptInputs) {
+  const scope = classifyChangedFiles([input], contract);
+  expect(scope.lanes['site-browser-release'].required, input + ': canonical build/gate script must require browser evidence');
+  expect(scope.lanes['brand-painted-contrast'].required, input + ': canonical build/gate script must require painted evidence');
+}
+
+// Runtime acceptance validators are browser-evidence owners, but do not by
+// themselves require a second painted-contrast matrix.
+const visitedBrowserGateScripts = new Set();
+const browserGateInputs = new Set();
+function collectBrowserGateScript(name) {
+  if (visitedBrowserGateScripts.has(name)) return;
+  visitedBrowserGateScripts.add(name);
+  const command = packageScripts[name];
+  expect(typeof command === 'string', 'canonical browser gate script missing: ' + name);
+  if (typeof command !== 'string') return;
+  for (const [, dependency] of command.matchAll(/\bnpm run ([\w:-]+)/g)) collectBrowserGateScript(dependency);
+  for (const [file] of command.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) browserGateInputs.add(file);
+}
+for (const name of browserGateRoots) collectBrowserGateScript(name);
+for (const input of browserGateInputs) {
+  expect(classifyChangedFiles([input], contract).lanes['site-browser-release'].required,
+    input + ': canonical browser acceptance script must require browser evidence');
+}
+
+// Recursively follow literal repository script references from the canonical
+// Browser QA workflow, including child processes and reporter arguments.
+// Scope: literal scripts/... paths, not arbitrary dynamic JS expressions.
+// A future referenced script must acquire an explicit browser-evidence owner.
+function collectBrowserScriptReferences(entry, readSource, visited = new Set()) {
+  if (visited.has(entry)) return visited;
+  visited.add(entry);
+  for (const [file] of readSource(entry).matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) {
+    collectBrowserScriptReferences(file, readSource, visited);
+  }
+  return visited;
+}
+function uncoveredBrowserScriptReferences(entry, readSource, candidateContract) {
+  return [...collectBrowserScriptReferences(entry, readSource)]
+    .filter(input => !classifyChangedFiles([input], candidateContract).lanes['site-browser-release'].required);
+}
+const browserWorkflowEntry = '.github/workflows/manual-browser-qa.yml';
+for (const input of uncoveredBrowserScriptReferences(browserWorkflowEntry, read, contract)) {
+  expect(false, input + ': canonical browser subprocess or script reference lacks browser evidence ownership');
+}
+// Negative control: a newly nested script (and a cyclic reference) must be
+// discovered without silently accepting an unmapped path or looping.
+const scriptReferenceFixture = new Map([
+  [browserWorkflowEntry, 'node scripts/run-webkit-home-reveal-process-isolated.mjs'],
+  ['scripts/run-webkit-home-reveal-process-isolated.mjs', "spawnSync(process.execPath, ['scripts/future-browser-evidence.mjs'])"],
+  ['scripts/future-browser-evidence.mjs', "import 'scripts/run-webkit-home-reveal-process-isolated.mjs'"],
+]);
+const fixtureRead = input => {
+  if (!scriptReferenceFixture.has(input)) throw Error('Unexpected fixture script: ' + input);
+  return scriptReferenceFixture.get(input);
+};
+expect(JSON.stringify(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, contract)) ===
+  JSON.stringify(['scripts/future-browser-evidence.mjs']), 'browser reference mutation must expose a new unmapped subprocess');
+const mappedFixtureContract = structuredClone(contract);
+mappedFixtureContract.lanes['site-browser-release'].paths.push('scripts/future-browser-evidence.mjs');
+expect(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, mappedFixtureContract).length === 0,
+  'explicitly mapped nested browser subprocess must satisfy the mutation control');
 
 // Build/paint input coverage: exact production generators, root HTML and public assets.
 for (const input of [
