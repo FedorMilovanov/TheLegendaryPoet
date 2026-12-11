@@ -168,7 +168,9 @@
         "scripts/gen-feed.mjs",
         "qa/brand-emblem.spec.mjs",
         "qa/brand-reference-comparison.spec.mjs",
-        "scripts/tests/qa-media-contract.test.mjs"
+        "scripts/tests/qa-media-contract.test.mjs",
+        "docs/project-contract.json",
+        "scripts/lib/runtime-documentation.mjs"
       ],
       "waiterJob": "brand-painted-contrast",
       "waiterJobTimeoutMinutes": 180
@@ -247,7 +249,11 @@
         "scripts/diagnose-webkit-music-geometry.mjs",
         "scripts/diagnose-webkit-music-frozen-reduction.mjs",
         "playwright.home-polish.config.mjs",
-        "scripts/tests/qa-media-contract.test.mjs"
+        "scripts/tests/qa-media-contract.test.mjs",
+        "docs/project-contract.json",
+        "scripts/lib/source-contract-ast.ts",
+        "scripts/validate-theme-contract.ts",
+        "scripts/lib/runtime-documentation.mjs"
       ],
       "waiterJob": "site-browser-qa",
       "waiterJobTimeoutMinutes": 150,
