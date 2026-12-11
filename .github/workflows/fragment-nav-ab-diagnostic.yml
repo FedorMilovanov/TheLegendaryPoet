@@ -65,7 +65,7 @@ jobs:
               let strictAt = null, eventAt = null;
               const events = [], frameGaps = [];
               const markScroll = () => {
-                eventQuietSince = performance.now(); eventSamples = 0;
+                eventQuietSince = performance.now(); eventSamples = 0; eventAt = null;
                 events.push({ at: eventQuietSince - started, y: scrollY });
               };
               const finish = () => {
@@ -112,6 +112,9 @@ jobs:
           
           `;
           source = source.slice(0, start) + replacement + source.slice(end);
+          const testAnchor = "test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {";
+          if (!source.includes(testAnchor)) throw new Error('Target test anchor missing');
+          source = source.replace(testAnchor, testAnchor + '\n    test.setTimeout(90_000); // diagnostic-only aggregate observation budget');
           fs.writeFileSync(path, source);
           NODE
           node --check qa/fragment-navigation.spec.mjs
