@@ -144,7 +144,7 @@ The source establishes who and what belong in the scene, but does not require co
 
 Use believable physical action, natural expressions and coherent camera movement. Keep the principal subject(s) clear and important; do not let background spectacle overwhelm them. Preserve the source's artistic style, realism, lighting logic and aspect ratio. Introduce new scenery or props only when they fit naturally.
 
-Carry over the source audio only if the selected model supports it. Otherwise focus on the visuals; do not invent dialogue, lip-sync or a soundtrack. Avoid identity drift, duplicate subjects or props, unrelated scene changes, distorted anatomy, random text, filters or effects absent from the source.
+Carry over the source audio only if the selected model supports it. Otherwise focus on the visuals; do not invent dialogue, lip-sync or a soundtrack. Avoid identity drift, unintended duplicate subjects or props, unrelated scene changes, distorted anatomy, random text, filters or effects absent from the source.
 ```
 
 Используй этот один промпт для разных исходников и доступных в Arena моделей.
