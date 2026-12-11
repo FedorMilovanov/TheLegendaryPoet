@@ -13,8 +13,8 @@ const expect = (condition, message) => { if (!condition) failures.push(message);
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8').replace(/\r\n?/g, '\n');
 const contract = JSON.parse(read('docs/merge-certification.json'));
 
-const SCRIPT_SOURCE_EXTENSIONS = new Set(['.mjs', '.cjs', '.js', '.ts', '.tsx', '.jsx']);
-const RELATIVE_IMPORT_EXTENSIONS = [...SCRIPT_SOURCE_EXTENSIONS, '.json', '.css'];
+const SCRIPT_SOURCE_EXTENSIONS = new Set(['.mjs', '.cjs', '.js', '.ts', '.tsx', '.jsx', '.mts', '.cts']);
+const RELATIVE_IMPORT_EXTENSIONS = [...SCRIPT_SOURCE_EXTENSIONS, '.d.ts', '.json', '.css'];
 const isScriptSource = (file) => SCRIPT_SOURCE_EXTENSIONS.has(path.posix.extname(file));
 const repositoryPathExists = (file) => fs.existsSync(path.join(root, file));
 
@@ -48,12 +48,22 @@ function resolveRelativeImport(importer, specifier, exists) {
   const cleanSpecifier = specifier.split(/[?#]/, 1)[0];
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(importer), cleanSpecifier));
   if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return null;
-  const candidates = path.posix.extname(base)
-    ? [base]
+  const extension = path.posix.extname(base);
+  const importerExtension = path.posix.extname(importer);
+  const typeScriptImporter = ['.ts', '.tsx', '.mts', '.cts'].includes(importerExtension);
+  const substitutions = typeScriptImporter ? {
+    '.js': ['.js', '.ts', '.tsx', '.d.ts'],
+    '.jsx': ['.jsx', '.tsx'],
+    '.mjs': ['.mjs', '.mts'],
+    '.cjs': ['.cjs', '.cts'],
+  } : {};
+  const candidates = extension
+    ? (substitutions[extension] ?? [extension]).map((candidateExtension) =>
+        base.slice(0, -extension.length) + candidateExtension)
     : [
         base,
-        ...RELATIVE_IMPORT_EXTENSIONS.map((extension) => base + extension),
-        ...RELATIVE_IMPORT_EXTENSIONS.map((extension) => path.posix.join(base, 'index' + extension)),
+        ...RELATIVE_IMPORT_EXTENSIONS.map((candidateExtension) => base + candidateExtension),
+        ...RELATIVE_IMPORT_EXTENSIONS.map((candidateExtension) => path.posix.join(base, 'index' + candidateExtension)),
       ];
   return candidates.find(exists) ?? null;
 }
@@ -478,6 +488,17 @@ function uncoveredBrowserScriptReferences(entry, readSource, candidateContract, 
   const unresolved = graph.unresolved.map(({ file, specifier }) => 'unresolved relative import: ' + file + ' -> ' + specifier);
   return [...uncovered, ...unresolved].sort();
 }
+// TypeScript's NodeNext-style .js specifiers can resolve to .ts source files.
+const tsImportFixture = new Map([
+  ['scripts/entry.ts', "import { value } from './typed-helper.js';"],
+  ['scripts/typed-helper.ts', 'export const value = true;'],
+]);
+const tsFixtureExists = (input) => tsImportFixture.has(input);
+const tsFixtureRead = (input) => tsImportFixture.get(input);
+const tsImportGraph = collectRelativeScriptImports(['scripts/entry.ts'], tsFixtureRead, tsFixtureExists);
+expect(tsImportGraph.files.has('scripts/typed-helper.ts') && tsImportGraph.unresolved.length === 0,
+  'TypeScript .js import specifier must resolve to its .ts source dependency');
+
 const browserWorkflowEntry = '.github/workflows/manual-browser-qa.yml';
 for (const input of uncoveredBrowserScriptReferences(browserWorkflowEntry, read, contract)) {
   expect(false, input + ': canonical browser subprocess or relative import lacks browser evidence ownership');
