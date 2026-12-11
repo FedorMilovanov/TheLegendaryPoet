@@ -125,53 +125,60 @@ exact project aspect ratio without letterboxing.
 Когда пользователь хочет добавить новые ракурсы, сцены или монтажные планы к
 существующему видео, по умолчанию выбирай EXPANSION. Это тип режиссёрского брифа,
 а не обещание отдельной кнопки Arena. Исходник — главный референс фактического
-содержания, главного объекта/субъектов, их признаков, отношений, атмосферы и
-художественного мира, но не шаблон для копирования камеры и последовательности
-кадров. Цель — новый материал, который можно смонтировать рядом с оригиналом.
-Для точного продолжения строго после последнего кадра используй CONTINUATION/Extend.
+содержания, субъектов, их признаков, отношений, атмосферы и художественного мира,
+но не шаблон для копирования текущего действия и последовательности кадров.
+Цель — новый материал, который можно смонтировать рядом с оригиналом. Для точного
+продолжения строго после последнего кадра используй CONTINUATION/Extend.
 
-**Один канонический универсальный промпт 6.2** (2042 символа из лимита 2400).
-Он сам адаптируется к содержанию исходника: люди, группа, животное, предмет,
-транспорт, архитектура, пейзаж, природное явление или абстрактная сцена.
-Не создавать отдельные варианты для «с человеком» и «без человека».
+**Один канонический универсальный промпт 6.3** (2311 символов из лимита 2400).
+Он адаптируется к людям, группам, животным, предметам, транспорту, архитектуре,
+пейзажам, природным явлениям и абстрактным сценам. Отдельные промпты «с человеком»
+и «без человека» не нужны.
 
 ```arena-motion expansion
-Create additional footage that feels like another shot from the same production as the supplied video.
+Create a genuinely new additional shot or connected scene for the same production. Use the source to understand what belongs in this world, not as a template for repeating the same moment.
 
-First identify what the source actually contains and its main visual subject(s). Do not assume that people, faces, characters, dialogue or a conventional story are present.
+Identify the actual main subject(s) and situation. Do not assume people, faces, dialogue or a conventional story are present.
 
-Preserve the actual subject(s) and their defining visible features. If people are present, retain their recognizable appearance, clothing, number, roles and relationships. If animals are present, retain their species, appearance, anatomy and behavior. If the subject is an object, vehicle, building, landscape, natural phenomenon or abstract visual, preserve its design, materials, scale, spatial relationships, patterns and visual character. Preserve the source's environment, atmosphere and visual world. Do not add people, animals, props or story elements unsupported by the source or the user's direction.
+PRESERVE recognizable identity or design, defining features, clothing or materials, important objects, relationships, environment, visual style and atmosphere. Preserve WHAT is shown, not the exact pose, action, gesture, composition or camera movement.
 
-Create genuinely new footage that could be edited alongside the source: choose a different angle, framing, camera movement, moment, action or naturally connected scene. Continue the existing activity or reveal another perspective. Keep clear continuity while giving the scene fresh visual development.
+MAKE SOMETHING NEW HAPPEN. Show a visible new development, not merely a camera move around an unchanged subject. For an active subject, choose a natural next beat or alternate moment that changes its action, pose, state, interaction or position. Also use a substantially different shot composition or viewpoint. Do not repeat the same gesture, movement, action or performance beat. For a static subject, reveal a genuinely new aspect, spatial relationship or meaningful environmental development.
 
-The source establishes what belongs in the scene, but does not require copying its exact shots, motion or composition. Do not replay, upscale, restore or cosmetically alter the original.
+Adapt to the source:
+- People: same identities and roles, but a visibly new gesture, movement, interaction, orientation or stage of action; natural evolving expressions, not a frozen pose.
+- Groups: preserve meaningful participants and relationships.
+- Animals: same appearance and anatomy, with plausible new behavior.
+- Objects, vehicles, machines or processes: reveal a different operation, state, detail or stage.
+- Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective or meaningful visual development; do not invent people or an unrelated story.
 
-Use believable motion and coherent camera movement appropriate to the subject. Keep the main subject(s) clear; do not let background spectacle overwhelm them. Preserve the source's artistic style, realism, lighting logic and aspect ratio. Introduce new scenery or props only when they fit naturally.
+Use a new camera position, framing or motivated cut. Continue the event, reveal an unseen aspect or move to a naturally connected moment in the same world. Keep the result coherent and useful beside the original, but do not imitate its shot sequence.
 
-Carry over source audio only if supported by the selected model. If people or speech are absent, do not invent dialogue, lip-sync or human performance. Do not invent a soundtrack if unsupported. Avoid identity or design drift, unintended duplicates, unrelated scene changes, distorted anatomy or geometry, random text, filters or effects absent from the source.
+Do not replace the established subject or arbitrarily redesign the world. Avoid unrelated spectacle, static repetition, cosmetic re-rendering, identity/design drift, implausible motion, distorted anatomy or geometry, unintended duplicates, random text and unrequested effects. Carry over audio or exact lip-sync only when supported and appropriate. Preserve the source aspect ratio and artistic quality.
 ```
 
 **Как применять без лишней работы:**
 - Если пользователь просто прислал ролик и попросил дополнительные кадры —
-  вставить промпт 6.2 без изменений. Не просить его вручную переписывать мастер.
-- Если пользователь добавил конкретное пожелание («другой ракурс», «оставь
-  человека крупно», «покажи только механизм», «добавь следующий момент») —
-  сохранить мастер и добавить одну короткую режиссёрскую фразу под этот ролик.
-- Если пользователь сам прислал изменённый или полностью свой EDIT-промпт —
-  считать его конкретным творческим брифом и не заменять молча мастер-текстом.
-  Сохранить только те общие требования continuity, которые не противоречат
-  явному заказу.
-- Не навязывать лицевые, актёрские, диалоговые или lip-sync требования сценам,
-  где людей/речи нет. Не добавлять людей в безлюдную сцену без прямого указания.
-- Не навязывать безлюдность сцене с людьми; сохранять фактический состав и
-  отношения. Для толпы, ансамбля и множества предметов не применять запрет
-  дубликатов к намеренно присутствующим экземплярам.
-- Не создавать отдельные версии под каждого провайдера и не требовать прогонов
-  по всем моделям. Польза результата определяется владельцем по самому ролику.
+  вставить промпт 6.3 без изменений. Не просить его вручную переписывать мастер.
+- Если пользователь добавил конкретное пожелание — сохранить мастер и добавить
+  одну короткую режиссёрскую фразу под этот ролик.
+- Если пользователь сам прислал свой EDIT-промпт или редакцию — считать его
+  приоритетным творческим брифом, не заменять молча мастер-текстом.
+- Сохранять личность/дизайн и мир, но не фиксировать исходную позу, жест,
+  действие, композицию или траекторию камеры. Для активного главного субъекта
+  обязательны видимое развитие действия и новая композиция/ракурс: одной смены
+  камеры вокруг неизменного исполнения недостаточно. Для статичных сцен вместо
+  выдуманного действия раскрывать новый аспект, пространственное отношение или
+  естественное изменение среды.
+- Условно адаптировать к фактическому содержанию: лица/жесты только если есть
+  люди; поведение/анатомия — если животные; состояние/операция — если предметы
+  или механизмы; перспектива/среда — если пейзаж, архитектура или абстракция.
+  Не добавлять людей, диалог или lip-sync в безлюдную сцену без просьбы.
+- Не создавать версии под каждого провайдера и не требовать прогонов по всем
+  моделям. Пользу результата определяет владелец по самому ролику.
 
-Практический ориентир: узнаваемая связь с исходным видео + действительно новый
-полезный план. Одна мастер-версия и короткая адаптация под конкретный ролик,
-когда она действительно нужна. Без формальной сертификации и лишних генераций.
+Практический ориентир: сохранить, КТО/ЧТО изображено, но показать НОВОЕ
+действие, состояние или аспект другим выразительным способом. Одна мастер-версия,
+лёгкая адаптация под ролик и постепенное улучшение по реальным наблюдениям.
 
 ### RECONSTRUCTION 3.0 — радикальный режиссёрский режим
 
@@ -306,6 +313,18 @@ clear, distinct image. Preserve the visual world and requested output format.»
     версия для обычного использования, а не обещание одинакового результата
     на всех моделях.
 
+- **Слишком мягкий общий EXPANSION-бриф (дополнительное наблюдение владельца,
+  11.12.2026):** для предыдущего общего текста «Use the supplied video as the
+  foundation...» владелец сообщил, что на материале с Маяковским генерация снова
+  почти не меняла действие/перформанс. Сам ролик этого запуска здесь не приложен,
+  поэтому это пользовательское наблюдение, не независимый покадровый аудит.
+  Рабочая гипотеза: «same production / continue the action / seamlessly intercut»
+  вместе с необязательным «new angles/actions» позволяло модели выбрать только
+  безопасную смену или повтор исходного исполнения. Исправление в 6.3: явно
+  отделить сохранение идентичности от сохранения позы/действия; потребовать для
+  активного субъекта новое действие/состояние И новую композицию, а не только
+  движение камеры. Для статичных объектов и пейзажей — новое раскрытие/аспект,
+  без принудительного выдумывания движения или людей.
 - **Адаптивность к содержанию исходника:** владелец уточнил, что один мастер
   должен одинаково подходить для видео с человеком, группой, животным, объектом
   или вообще без людей. Поэтому EXPANSION 6.2 заменяет 6.1: сначала определить
