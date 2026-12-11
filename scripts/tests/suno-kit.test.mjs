@@ -131,7 +131,9 @@ test('Arena expansion adapts to the actual source and requires real development'
     'Animals: same appearance and anatomy, with plausible new behavior.',
     'Objects, vehicles, machines or processes: reveal a different operation, state, detail or stage.',
     'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective',
-    'If people or speech are absent, do not invent dialogue, lip-sync or human performance'
+    'Do not assume people, faces, dialogue or a conventional story are present.',
+    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective or meaningful visual development; do not invent people or an unrelated story.',
+    'Carry over audio or exact lip-sync only when supported and appropriate.'
   ]) assert.ok(block.text.includes(phrase), 'missing adaptive development rule: ' + phrase);
 });
 test('Arena stochastic pairing caveat is explicit and bounded', () => {
