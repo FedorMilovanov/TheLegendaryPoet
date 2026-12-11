@@ -32,21 +32,28 @@ for (const policy of [
       const read = () => owner.evaluate(node => {
         const style = getComputedStyle(node);
         return { opacity: style.opacity, filter: style.filter, transform: style.transform,
-          transition: style.transitionProperty, willChange: style.willChange,
+          translate: style.translate, animationName: style.animationName, willChange: style.willChange,
           belowViewport: node.getBoundingClientRect().top >= innerHeight };
       });
       if (!policy.reduced) await expect(owner).toHaveAttribute('data-reveal-state', 'hidden');
       if (policy.animated) {
         await expect.poll(read).toMatchObject({ opacity: '0', filter: 'blur(6px)',
-          transition: 'opacity, transform, filter', willChange: 'opacity, transform, filter', belowViewport: true });
+          translate: '0px 30px', animationName: 'none',
+          willChange: 'opacity, filter, translate', belowViewport: true });
       } else {
-        await expect.poll(read).toEqual({ opacity: '1', filter: 'none', transform: 'none',
-          transition: 'none', willChange: 'auto', belowViewport: true });
+        await expect.poll(read).toMatchObject({ opacity: '1', filter: 'none',
+          animationName: 'none', willChange: 'auto', belowViewport: true });
       }
       await owner.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await expect(owner).toHaveAttribute('data-reveal-state', 'visible');
+      if (policy.animated) {
+        await expect.poll(() => owner.evaluate(node => node.getAnimations().filter(animation => animation.playState !== 'finished').length)).toBe(0);
+      }
       await expect.poll(read).toMatchObject({ opacity: '1',
-        filter: policy.animated ? 'blur(0px)' : 'none', willChange: 'auto', belowViewport: false });
+        filter: policy.animated ? 'blur(0px)' : 'none',
+        translate: policy.animated ? '0px 0px' : 'none',
+        animationName: policy.animated ? 'tlp-reveal-enter' : 'none',
+        willChange: 'auto', belowViewport: false });
       await page.screenshot({ path: path.join(ARTIFACT_DIR, 'shared-reveal-' + policy.name.replaceAll(' ', '-') + '.png') });
     } finally {
       await context.close();

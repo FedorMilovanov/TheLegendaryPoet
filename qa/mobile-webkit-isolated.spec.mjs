@@ -142,12 +142,20 @@ for (const section of HOME_SECTIONS) {
     const staticPresentation = await surface.evaluate(node => {
       const style = getComputedStyle(node);
       return { owner: node.hasAttribute('data-reveal-state'), opacity: style.opacity,
-        transform: style.transform, filter: style.filter, transition: style.transitionProperty,
-        willChange: style.willChange };
+        transform: style.transform, filter: style.filter, translate: style.translate,
+        transition: style.transitionProperty, willChange: style.willChange, animationName: style.animationName,
+        inlineOpacity: node.style.opacity, inlineTransform: node.style.transform,
+        inlineFilter: node.style.filter, inlineTranslate: node.style.translate };
     });
-    if (sharedOwner) expect(staticPresentation, section.label + ': readable before entrance').toEqual({
-      owner: true, opacity: '1', transform: 'none', filter: 'none', transition: 'none', willChange: 'auto',
-    });
+    if (sharedOwner) {
+      expect(staticPresentation, section.label + ': readable before entrance').toMatchObject({
+        owner: true, opacity: '1', filter: 'none', animationName: 'none',
+        inlineOpacity: '', inlineTransform: '', inlineFilter: '', inlineTranslate: '',
+      });
+      if (section.slug === 'poet-count') {
+        expect(staticPresentation.transition, 'the stat card keeps its authored hover transition').toContain('transform');
+      }
+    }
 
     // A locator action waits for Framer Motion's transformed surface to become
     // stable and can terminate Linux WebKit. The shared helper performs at most

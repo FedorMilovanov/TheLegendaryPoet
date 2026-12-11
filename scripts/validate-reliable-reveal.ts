@@ -45,17 +45,22 @@ assert.match(reveal, /'--reveal-blur': blur \? 'blur\(6px\)' : 'blur\(0px\)'/);
 assert.match(reveal, /'--reveal-duration': duration \+ 's'/);
 assert.match(reveal, /'--reveal-delay': delay \+ 's'/);
 assert.doesNotMatch(reveal, /opacity: revealed|filter: !revealed|transform: revealed|willChange:/);
-const staticOwner = sharedCss.match(/\[data-reveal-state\] \{([^}]+)\}/);
-assert.ok(staticOwner, 'one shared readable baseline');
-for (const declaration of ['opacity: 1', 'transform: none', 'filter: none', 'transition: none', 'will-change: auto']) {
-  assert.ok(staticOwner[1].includes(declaration), declaration);
+assert.ok(!sharedCss.includes('[data-reveal-state] {'), 'no blanket rule may erase component-owned transforms or transitions');
+assert.ok(reveal.includes("return x + 'px ' + y + 'px';"), 'Reveal uses the independent translate property');
+const keyframesStart = sharedCss.indexOf('@keyframes tlp-reveal-enter {');
+const revealMediaStart = sharedCss.indexOf('@media (hover: hover) and (pointer: fine) and (min-width: 1025px) and (prefers-reduced-motion: no-preference) {');
+assert.ok(keyframesStart >= 0 && revealMediaStart > keyframesStart, 'keyframes precede the eligible desktop policy');
+const keyframes = sharedCss.slice(keyframesStart, revealMediaStart);
+for (const declaration of ['opacity: 0;', 'filter: var(--reveal-blur);', 'translate: var(--reveal-offset);', 'opacity: 1;', 'filter: blur(0px);', 'translate: 0px 0px;']) {
+  assert.ok(keyframes.includes(declaration), declaration);
 }
-const animatedOwner = sharedCss.match(/@media \(hover: hover\) and \(pointer: fine\) and \(min-width: 1025px\) and \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/);
-assert.ok(animatedOwner, 'only eligible desktop motion');
-assert.match(animatedOwner[1], /transition: opacity var\(--reveal-duration\) cubic-bezier\(0\.16, 1, 0\.3, 1\) var\(--reveal-delay\)/);
-assert.match(animatedOwner[1], /\[data-reveal-state='hidden'\] \{[\s\S]*opacity: 0; transform: var\(--reveal-offset\); filter: var\(--reveal-blur\);[\s\S]*will-change: opacity, transform, filter/);
-assert.doesNotMatch(staticOwner[1] + animatedOwner[1], /!important|display: none|visibility: hidden|pointer-events: none/);
-assert.match(safariSpec, /staticPresentation, section.label \+ ': readable before entrance'/);
+const animatedOwner = sharedCss.slice(revealMediaStart);
+for (const declaration of ["[data-reveal-state='hidden'] {", 'will-change: opacity, filter, translate;', "[data-reveal-state='visible'] {", 'animation: tlp-reveal-enter var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay) both;']) {
+  assert.ok(animatedOwner.includes(declaration), declaration);
+}
+assert.doesNotMatch(animatedOwner, /transition:|transform: none|!important|display: none|visibility: hidden|pointer-events: none/);
+assert.ok(safariSpec.includes("staticPresentation, section.label + ': readable before entrance'"));
+assert.ok(safariSpec.includes("authored hover transition"));
 assert.match(reveal, /data-reveal-state=\{revealed \? 'visible' : 'hidden'\}/);
 assert.match(reveal, /<div[\s\S]*ref=\{ref\}[\s\S]*style=\{style\}/);
 assert.doesNotMatch(reveal, /<motion\.div|initial=|animate=|variants=|makeVariants/);

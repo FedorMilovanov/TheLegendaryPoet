@@ -37,7 +37,7 @@ function hiddenTransform(direction: Direction, distance: number) {
     none: { x: 0, y: 0 },
   };
   const { x, y } = offsets[direction];
-  return `translate3d(${x}px, ${y}px, 0)`;
+  return x + 'px ' + y + 'px';
 }
 
 export function useReliableInView<T extends HTMLElement>({
