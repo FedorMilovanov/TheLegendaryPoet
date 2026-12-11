@@ -152,7 +152,7 @@ exact project aspect ratio without letterboxing.
 Рабочий универсальный промт 6.0 (экспериментальный кандидат; 1169 UTF-16
 символов, не сертифицирован на всех моделях; вставляется без подстановок):
 
-```arena-motion
+```arena-motion expansion
 Create additional cinematic footage that expands the supplied video, as if filming the next shot or another scene for the same movie.
 
 Use the actual characters, faces, costumes, objects, environment and artistic world from the source. Preserve their recognizable identity, visual quality and emotional energy.
@@ -194,7 +194,7 @@ Make the result cinematic, expressive, visually coherent and suitable for editin
 Готовый мастер-шаблон (замени NEW CONCEPT конкретной постановкой, убери неприменимые
 ограничения и заново измерь весь промт; не выдавай незаполненные placeholders):
 
-```arena-motion
+```arena-motion reconstruction
 Reimagine the supplied video as a genuinely new directorial version of the same subject, event or idea. Use the source as reference, not as a template for its shots or motion.
 
 RESET: Replace the original shot structure except for any explicitly chosen visual anchor. Do not merely continue, polish, upscale or recolor the source. Build a distinct development and ending; preserve the opening only if it is the chosen anchor.
