@@ -25,10 +25,13 @@ const suites = [
   { id: 'pixel7-premium', project: 'home-pixel7', files },
   { id: 'iphone-ambient', project: 'home-iphone-safari', files: ['qa/home-ambient.spec.mjs'] },
   { id: 'iphone-labels', project: 'home-iphone-safari', files: ['qa/home-labels.spec.mjs'] },
+  { id: 'iphone-stat-counts', project: 'home-iphone-safari', files: ['qa/home-polish.spec.mjs'], grep: 'home stat counts report authoritative values' },
 ];
 
 for (const [index, suite] of suites.entries()) {
   const args = ['playwright', 'test', ...suite.files, ...common, `--project=${suite.project}`];
+
+  if (suite.grep) args.push('--grep', suite.grep);
 
   console.log(`\n[home-process ${index + 1}/${suites.length}] ${suite.id}`);
   const result = spawnSync(npx, args, {
