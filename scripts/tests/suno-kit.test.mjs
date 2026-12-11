@@ -123,7 +123,7 @@ test('Arena expansion adapts to the actual source and requires real development'
   const block = readFences(source).blocks.find(block => block.language === 'arena-motion expansion');
   assert.ok(block);
   for (const phrase of [
-    'First identify what the source actually contains',
+    'Identify the actual main subject(s) and situation.',
     'For an active subject, choose a natural next beat or alternate moment',
     'Also use a substantially different shot composition or viewpoint',
     'For a static subject, reveal a genuinely new aspect',
