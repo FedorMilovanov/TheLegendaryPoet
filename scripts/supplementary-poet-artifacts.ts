@@ -14,7 +14,7 @@ import { poets as canonicalPoets } from '../src/data/library/index';
  * Materialize/check canonical poet data projections without mutating build
  * artifacts on validation. Used by Vite and the existing authoring validator.
  */
-export function materializeSupplementaryPoets(check: boolean): void {
+export function materializeSupplementaryPoets(check: boolean): Poet[] {
 const ids = [
   'marina-tsvetaeva',
   'osip-mandelstam',
@@ -81,17 +81,24 @@ const stubBios = stubs.map((poet) => poet.shortBio);
 if (!stubs.every((poet) => poet.fullBio === poet.shortBio)) {
   throw new Error('Supplementary stub biography invariant changed');
 }
-const stubSource = '[\n' + stubs.map((poet, index) => {
-  const fields = Object.entries(poet).flatMap(([key, value]) => {
-    const encoded = key === 'shortBio' || key === 'fullBio'
-      ? 'stubBios[' + index + ']'
-      : JSON.stringify(value, null, 2);
-    return encoded === undefined ? [] : [
-      '    ' + JSON.stringify(key) + ': ' + encoded.replace(/\n/g, '\n    '),
-    ];
+// Deduplicate record key layouts in this generated delivery projection only.
+// Keep the canonical field order, optional-field presence and all values.
+const recordShapes: string[] = [];
+const encodeRecord = (value: object, encodeField: (key: string, value: unknown) => string | undefined = (_, value) => JSON.stringify(value)): string => {
+  const fields = Object.entries(value).flatMap(([key, field]) => {
+    const encoded = encodeField(key, field);
+    return encoded === undefined ? [] : [{ key, encoded }];
   });
-  return '  {\n' + fields.join(',\n') + '\n  }';
-}).join(',\n') + '\n]';
+  const layout = fields.map(({ key }) => key).join(' ');
+  let shape = recordShapes.indexOf(layout);
+  if (shape === -1) { shape = recordShapes.length; recordShapes.push(layout); }
+  return 'decodeRecord(' + shape + ', [' + fields.map(({ encoded }) => encoded).join(', ') + '])';
+};
+const stubSource = '[\n' + stubs.map((poet, index) => '  ' + encodeRecord(poet, (key, value) => {
+  if (key === 'shortBio' || key === 'fullBio') return 'stubBios[' + index + ']';
+  if (key === 'poems') return '[\n    ' + poet.poems.map(poem => encodeRecord(poem)).join(',\n    ') + '\n  ]';
+  return JSON.stringify(value, null, 2);
+})).join(',\n') + '\n]';
 // Group repeated author identity once per author; keep the public search row
 // shape and canonical ordering unchanged when decoding in the app shell.
 const supplementarySearchGroups = selected.flatMap((poet, index) => {
@@ -132,6 +139,10 @@ const ts = [
   'export const supplementaryCatalogRevision = ' + JSON.stringify(revision) + ';',
   'export const supplementaryPoetIds: readonly string[] = ' + JSON.stringify([...ids]) + ';',
   'const stubBios: readonly string[] = ' + JSON.stringify(stubBios, null, 2) + ';',
+  'const recordShapes = ' + JSON.stringify(recordShapes) + ';',
+  'function decodeRecord<T>(shape: number, values: readonly unknown[]): T {',
+  "  return Object.fromEntries(recordShapes[shape].split(' ').map((key, index) => [key, values[index]])) as T;",
+  '}',
   'export const supplementaryPoets: Poet[] = ' + stubSource + ';',
   'export async function loadSupplementaryPoet(id: string, signal: AbortSignal): Promise<Poet> {',
   '  if (!supplementaryPoetIds.includes(id)) throw new Error("Unknown supplemental author");',
@@ -195,4 +206,5 @@ const runtimeTs = [
 assertOrWrite('src/data/runtime/poetRuntimeIndex.generated.ts', runtimeTs);
 
 console.log('Supplementary poet data ' + (check ? 'verified' : 'materialized') + ': ' + selected.length + ' poets; revision=' + revision);
+return stubs;
 }

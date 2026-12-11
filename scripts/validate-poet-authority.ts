@@ -1,9 +1,11 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Poet } from '../src/types/poet';
 import { poets } from '../src/data/library/index';
 import { materializeSupplementaryPoets } from './supplementary-poet-artifacts';
+import { supplementaryPoets } from '../src/data/runtime/supplementaryPoets.generated';
 import {
   runPoetAuthoringAdversarialFixtures,
   validatePoetRegistrySource,
@@ -12,7 +14,12 @@ import {
 
 // A canonical poet edit must never ship stale cards or a mismatched biography
 // without an explicit, reproducible materialization step.
-materializeSupplementaryPoets(true);
+const expectedStubs = materializeSupplementaryPoets(true);
+// Exercise the emitted decoder, not only generator freshness.
+assert.deepStrictEqual(supplementaryPoets, JSON.parse(JSON.stringify(expectedStubs)),
+  'Supplementary runtime record projection differs from canonical offline stubs');
+assert.equal(JSON.stringify(supplementaryPoets), JSON.stringify(expectedStubs),
+  'Supplementary runtime projection must preserve canonical serialized field order');
 
 const failures: string[] = [];
 const fail = (message: string) => failures.push(message);
