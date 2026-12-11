@@ -166,7 +166,7 @@ export default function PoetDetailPage() {
               <h2 className="poet-detail-kicker">
                 Полная Биография
               </h2>
-              <div className="poetry-text space-y-6 text-xl font-light leading-[1.8] text-luxury-gray-light">
+              <div className="poetry-text space-y-6 text-xl font-light leading-[1.8] theme-text">
                 {poet.fullBio.split('\n\n').map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
                 ))}

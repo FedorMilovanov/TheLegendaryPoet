@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-18",
+  "generatedAt": "2026-12-01",
   "tracks": [
     {
       "id": "yesenin-ya-ustalym-takim-eshche-ne-byl",
@@ -62,7 +62,7 @@
       "path": "/audio/blok-kulikovo-part-1.tlp-2026.mp3",
       "sha256": "ecef6d8922de26f1dc66b439083b66fd3758ef73ff2ca94980d07e2c5184215b",
       "bytes": 6882092,
-      "durationSeconds": 284.0,
+      "durationSeconds": 284,
       "codec": "MP3, 48 kHz stereo",
       "cover": "/images/music/blok-kulikovo-part-1-cover.webp",
       "rightsHolder": "The Legendary Poet",
@@ -122,6 +122,55 @@
       "cover": "/images/music/lermontov-niva-cover.webp",
       "rightsHolder": "The Legendary Poet",
       "copyright": "© 2026 The Legendary Poet. Музыкальная версия и мастер. Все права защищены."
+    },
+    {
+      "id": "fet-siyala-noch",
+      "path": "/audio/fet-siyala-noch.tlp-2026.mp3",
+      "sha256": "2ccd62340d348818c0a886ad640870bfac9e0c408c175156cbe0b0412884b1ca",
+      "bytes": 4882822,
+      "durationSeconds": 197.64,
+      "codec": "MP3, 48 kHz stereo; ID3v2.4; original audio packets unchanged",
+      "cover": "/images/music/fet-siyala-noch-cover.webp",
+      "rightsHolder": "The Legendary Poet",
+      "copyright": "The 1877 poem text is public domain. Modern text adaptation and release presentation: The Legendary Poet. Suno Pro paid-plan commercial-use terms apply to this official download; copyright status of AI-generated elements remains jurisdiction-dependent.",
+      "releaseEvidence": {
+        "source": {
+          "provider": "Suno",
+          "generationId": "cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9",
+          "officialSourceSha256": "e413aee734741858805d3ab163f2085c87d48dc545a7ada3445c8ef78e5c2c46",
+          "officialDownloadVerified": true,
+          "audioPacketsIdentical": true,
+          "officialSourceC2paValidation": "valid",
+          "officialSourceC2paSignerTrust": "not-in-local-trust-store"
+        },
+        "rights": {
+          "plan": "Pro",
+          "activeAtGeneration": true,
+          "downloadedWhilePaid": true,
+          "commercialUseGranted": true,
+          "termsUrl": "https://help.suno.com/en/articles/9601665"
+        },
+        "waveformPath": "/data/music/fet-siyala-noch-waveform.json",
+        "ownerInstruction": {
+          "instructionAt": "2026-12-01",
+          "authorization": "explicit-owner-publication-instruction",
+          "artworkSelection": "owner-selected-square-and-wide-covers"
+        },
+        "humanReview": {
+          "required": true,
+          "status": "completed",
+          "scope": "full track, including first and last 30 seconds",
+          "reviewedAt": "2026-12-01",
+          "reviewer": "project owner",
+          "waiver": "none"
+        },
+        "derivative": {
+          "operation": "ID3v2.4 metadata-only lyric correction and removal of the invalid relocated C2PA manifest; no audio re-encoding",
+          "audioPacketsIdentical": true,
+          "embeddedCoverPreserved": true,
+          "c2paManifest": "removed-after-binding-failure"
+        }
+      }
     }
   ]
 }

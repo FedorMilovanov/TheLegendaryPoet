@@ -113,7 +113,12 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
           event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#source-"]');
-      if (link?.hash === window.location.hash) {
+      // Compare the authored fragment, not the URL-resolved .hash property.
+      // WebKit can resolve a fragment-only link against a stale <base> URL
+      // containing a malformed current fragment and mistake a new citation
+      // for a repeat activation, preventing native hash navigation.
+      const href = link?.getAttribute('href');
+      if (href && href === window.location.hash) {
         event.preventDefault();
         revealLinkedSource(true);
       }

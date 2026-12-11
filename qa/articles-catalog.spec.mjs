@@ -6,6 +6,7 @@ const BASE_URL = process.env.QA_BASE_URL || 'http://127.0.0.1:4173';
 const ARTIFACT_DIR = path.resolve('qa-artifacts');
 const EXPECTED_PUBLISHED_ESSAY_HREFS = [
   '/essays/fet-perepletis-novyi-god',
+  '/essays/fet-siyala-noch',
   '/essays/simonov-syn-artillerista-realnaya-istoriya',
   '/essays/galina-benislavskaya-yesenin-manuscripts-publishing-archive',
   '/essays/vykhozhu-odin-ya-na-dorogu-lermontov',
