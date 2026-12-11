@@ -146,7 +146,7 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
           </div>
           <h2 className="font-serif text-3xl theme-text">Документы, тексты и исследования</h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed theme-functional-muted">
-            Сначала показаны первичные тексты и архивы; интерпретации отделены от документов.
+            Номера источников соответствуют ссылкам в тексте статьи. Фильтры позволяют отдельно просматривать документы, архивы и исследования.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.14em] theme-functional-muted">

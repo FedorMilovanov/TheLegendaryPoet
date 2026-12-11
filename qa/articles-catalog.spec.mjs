@@ -429,3 +429,134 @@ test('Fet collection links the album, source map, reader and poet across respons
   await expect(page.getByRole('link', { name: 'Новогодняя Симфония Русской Поэзии' })).toHaveAttribute('href', '/music#new-year-symphony');
   expect(errors).toEqual([]);
 });
+
+// A decoded raster can still be invisible under a reveal/opacity transition.
+// Capture only when the image and all its ancestors are fully painted.
+async function waitForPaintedImage(img) {
+  await img.scrollIntoViewIfNeeded();
+  await img.evaluate(node => node.decode());
+  await expect(img).toBeInViewport({ ratio: 0.6 });
+  await expect.poll(() => img.evaluate(node => {
+    if (!node.complete || node.naturalWidth <= 0) return false;
+    for (let el = node; el; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (Number(style.opacity) < 0.99 || style.visibility !== 'visible' || style.display === 'none') return false;
+    }
+    return true;
+  }), { timeout: 15_000 }).toBe(true);
+}
+
+// Test the actual image and its frame, not just object-fit: contain. A
+// contained scan inside an unrelated fixed rectangle can still letterbox.
+async function expectIntrinsicDocument(img) {
+  await img.scrollIntoViewIfNeeded();
+  await expect.poll(() => img.evaluate(node => node.complete && node.naturalWidth > 0), { timeout: 20_000 }).toBe(true);
+  await img.evaluate(node => node.decode());
+  await expect(img).toHaveAttribute('data-image-state', 'ready');
+  const frame = img.locator('xpath=ancestor::button[1]');
+  await expect(frame).toHaveAttribute('data-essay-image-fit', 'intrinsic');
+  await expect(frame).toHaveCSS('border-radius', '0px');
+  await expect(img).toHaveCSS('object-fit', 'contain');
+  const measured = await img.evaluate(node => {
+    const frame = node.closest('button');
+    const naturalRatio = node.naturalWidth / node.naturalHeight;
+    return {
+      relativeRatioError: Math.abs(node.clientWidth / node.clientHeight / naturalRatio - 1),
+      widthGap: Math.abs(frame.clientWidth - node.clientWidth),
+      heightGap: Math.abs(frame.clientHeight - node.clientHeight),
+    };
+  });
+  expect(measured.relativeRatioError, 'document retains its intrinsic aspect ratio').toBeLessThan(0.01);
+  expect(measured.widthGap, 'no horizontal mount inside document frame').toBeLessThanOrEqual(1);
+  expect(measured.heightGap, 'no vertical mount inside document frame').toBeLessThanOrEqual(1);
+}
+
+// A shared Essay renderer change must survive the entire published corpus, not
+// only the editorial pilot. Keep this bounded to one narrow Chromium context;
+// the existing focused browser matrix still covers both themes and engines.
+test('shared essay renderer: narrow-width corpus geometry', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-core', 'bounded corpus sweep in Chromium');
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const href of EXPECTED_PUBLISHED_ESSAY_HREFS) {
+    await test.step(href, async () => {
+      await page.goto(`${BASE_URL}${href}`, { waitUntil: 'domcontentloaded' });
+      await waitForSettledRoute(page);
+      await expect(page.locator('.essay-body')).toBeVisible();
+      await expect(page.locator('.site-header')).toHaveCSS('backdrop-filter', 'none');
+      await expect(page.locator('.dock-rail')).toHaveCSS('backdrop-filter', 'none');
+      // Preserve the shared semantic breadcrumb on narrow screens. Compactness
+      // means correct geometry, not hiding navigation from users or tests.
+      const breadcrumb = page.getByRole('navigation', { name: 'Хлебные крошки' });
+      await expect(breadcrumb).toHaveCount(1);
+      await expect(breadcrumb).toBeVisible();
+      const links = breadcrumb.getByRole('link');
+      await expect(links).toHaveCount(2);
+      await expect(links.nth(0)).toHaveAttribute('href', '/');
+      await expect(links.nth(1)).toHaveAttribute('href', /^\/articles\/?$/);
+      const current = breadcrumb.locator('[aria-current="page"]');
+      await expect(current).toHaveCount(1);
+      await expect(current).toBeVisible();
+      await expect(current).not.toBeEmpty();
+      const navGeometry = await breadcrumb.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        const header = document.querySelector('.site-header').getBoundingClientRect();
+        const next = node.nextElementSibling.getBoundingClientRect();
+        const viewport = document.documentElement.clientWidth;
+        const items = [...node.querySelectorAll('a, [aria-current="page"]')].map(item => {
+          const r = item.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.left >= rect.left - 1
+            && r.right <= rect.right + 1 && r.top >= rect.top - 1 && r.bottom <= rect.bottom + 1;
+        });
+        return { belowHeader: rect.top >= header.bottom - 1,
+          insideViewport: rect.left >= 0 && rect.right <= viewport + 1,
+          beforeBackLink: rect.bottom <= next.top + 1,
+          itemsContained: items.every(Boolean), noOverflow: node.scrollWidth <= node.clientWidth + 1 };
+      });
+      expect(navGeometry, href + ': compact accessible breadcrumb geometry').toEqual({
+        belowHeader: true, insideViewport: true, beforeBackLink: true, itemsContained: true, noOverflow: true,
+      });
+      await expect(page.getByRole('link', { name: 'Все статьи', exact: true })).toBeVisible();
+      const cover = page.locator('.essay-cover-frame');
+      // Record the settled image or a genuine fallback, never a loading frame.
+      await expect(cover).toHaveAttribute('data-cover-state', /^(loaded|fallback|failed)$/);
+      const poemFrame = page.locator('.essay-body [data-essay-block="poem"]').first();
+      if (await poemFrame.count()) await expect(poemFrame).toHaveCSS('padding-left', '20px');
+      // Record another real rendering for every article, not only the pilot.
+      await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-320-corpus-${href.split('/').pop()}.png`), animations: 'disabled'});
+      await page.getByRole('heading', { level: 1 }).evaluate(node => node.scrollIntoView({block: 'center', behavior: 'instant'}));
+      await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+      await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-320-corpus-${href.split('/').pop()}-title.png`), animations: 'disabled'});
+      // Exercise every document in the published corpus, including the
+      // Mayakovsky registration card, instead of assuming Borodino is unique.
+      const documents = page.locator('.essay-body figure img.object-contain');
+      for (let index = 0; index < await documents.count(); index++) {
+        const documentImage = documents.nth(index);
+        await expectIntrinsicDocument(documentImage);
+        await waitForPaintedImage(documentImage);
+        await page.screenshot({path: path.join(ARTIFACT_DIR, `chromium-320-corpus-${href.split('/').pop()}-document-${index + 1}.png`), animations: 'disabled'});
+      }
+      const geometry = await page.evaluate(() => {
+        const viewport = document.documentElement.clientWidth;
+        const overflow = Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) - viewport;
+        const captions = [...document.querySelectorAll('.essay-body figure')]
+          .filter(figure => figure.querySelector('img'))
+          .flatMap(figure => {
+            const caption = figure.querySelector('figcaption');
+            const text = caption?.firstElementChild;
+            if (!caption || !text) return [];
+            const link = caption.querySelector('a');
+            const rect = text.getBoundingClientRect();
+            return [{ widthRatio: rect.width / Math.max(1, caption.clientWidth), linkBelow: !link || link.getBoundingClientRect().top >= rect.bottom - 1 }];
+          });
+        return { overflow, captions };
+      });
+      expect.soft(geometry.overflow, `${href}: horizontal overflow`).toBeLessThanOrEqual(2);
+      for (const [index, caption] of geometry.captions.entries()) {
+        expect.soft(caption.widthRatio, `${href}: figure ${index + 1} caption width`).toBeGreaterThanOrEqual(0.9);
+        expect.soft(caption.linkBelow, `${href}: figure ${index + 1} source placement`).toBe(true);
+      }
+    });
+  }
+});

@@ -46,12 +46,14 @@ test.describe('reader outcome journeys', () => {
     await page.goto(`${BASE_URL}/poets/sergei-yesenin`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
 
-    const addButton = page.getByRole('button', { name: /^Добавить «.+» в архив$/ }).first();
+    // yesenin-4 is intentionally absent from the bundled three-poem fallback.
+    const addButton = page.locator('#poem-yesenin-4').getByRole('button', { name: /^Добавить «.+» в архив$/ });
+    await expect(addButton).toBeAttached({ timeout: 20_000 });
     await addButton.scrollIntoViewIfNeeded();
     const discoveredPoemCard = addButton.locator('xpath=ancestor::*[starts-with(@id,"poem-")][1]');
     const poemCardId = await discoveredPoemCard.getAttribute('id');
     const title = (await discoveredPoemCard.locator('h3').first().innerText()).replace(/[«»]/g, '').trim();
-    expect(poemCardId).toMatch(/^poem-/);
+    expect(poemCardId).toBe('poem-yesenin-4');
     expect(title.length).toBeGreaterThan(1);
 
     // Freeze the card identity before clicking. A locator chained from the
@@ -65,6 +67,17 @@ test.describe('reader outcome journeys', () => {
     await expect(savedButton).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('status').filter({ hasText: 'Добавлено в архив' })).toBeVisible();
 
+    // A favorite from a newer catalog survives viewing an older release.
+    // Unknown metadata is not evidence that the reader requested deletion.
+    const beforeArchive = await page.evaluate(key => {
+      const snapshot = JSON.parse(localStorage.getItem(key) || '{}');
+      snapshot.operations.push({ id: 'future-catalog-poem', favorite: true,
+        addedAt: Date.now(), generation: '1', writerId: 'fixture:future-catalog' });
+      const raw = JSON.stringify(snapshot);
+      localStorage.setItem(key, raw);
+      return raw;
+    }, ARCHIVE_STORAGE_KEY);
+
     await page.goto(`${BASE_URL}/archive`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
     await expect(page.getByRole('heading', { level: 1, name: /Мой Архив/i })).toBeVisible();
@@ -72,6 +85,11 @@ test.describe('reader outcome journeys', () => {
     const exactHref = `/poets/sergei-yesenin#${poemCardId}`;
     const archivedLink = page.locator(`a[href="${exactHref}"]`);
     await expect(archivedLink).toBeVisible();
+    const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), ARCHIVE_STORAGE_KEY);
+    expect(persisted.operations?.find(operation => operation.id === 'yesenin-4')?.favorite).toBe(true);
+    expect(persisted.operations?.find(operation => operation.id === 'future-catalog-poem')?.favorite).toBe(true);
+    expect(await page.evaluate(key => localStorage.getItem(key), ARCHIVE_STORAGE_KEY)).toBe(beforeArchive);
+    await expect(page.locator('[data-archive-remove-id="future-catalog-poem"]')).toHaveCount(0);
 
     const search = page.getByRole('searchbox', { name: 'Поиск по сохранённым стихам' });
     await search.fill(title);
@@ -881,6 +899,62 @@ test.describe('animated modal exit lifetime', () => {
   }
 });
 
+// Keep the controlled interruption in the page task that creates the real
+// exit animation. A protocol round trip can exceed the product's independent
+// liveness deadline; do not extend that deadline to accommodate the test.
+async function armInterruptedNativeExit(dialog, interruption) {
+  await dialog.evaluate((node, kind) => {
+    const animate = node.animate.bind(node);
+    window.__qaInterruptedExitProof = null;
+    node.animate = (...args) => {
+      const animation = animate(...args);
+      const frames = args[0];
+      if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
+        animation.pause();
+        window.__qaInterruptedExit = animation;
+        // Native exit installs its finish/cancel/visibility handlers before
+        // returning to this microtask. Record the actual pre-stimulus lease.
+        queueMicrotask(() => {
+          const root = document.getElementById('root');
+          const overlay = window.__TLP_OVERLAY_DEBUG;
+          const proof = {
+            at: performance.now(),
+            connected: node.isConnected,
+            depth: overlay?.depth,
+            topLabel: overlay?.topLabel,
+            inert: root?.inert,
+            ariaHidden: root?.getAttribute('aria-hidden'),
+            position: document.body.style.position,
+            stimulus: null,
+            error: null,
+          };
+          window.__qaInterruptedExitProof = proof;
+          if (!proof.connected || proof.depth !== 1 || proof.topLabel !== 'immersive-player' ||
+              proof.inert !== true || proof.ariaHidden !== 'true' || proof.position !== 'fixed') return;
+          try {
+            if (kind === 'cancel') animation.cancel();
+            else {
+              // The visibility transition is injected; the animation and portal are real.
+              Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+              document.dispatchEvent(new Event('visibilitychange'));
+            }
+            proof.stimulus = kind;
+          } catch (error) { proof.error = String(error); }
+        });
+      }
+      return animation;
+    };
+  }, interruption);
+}
+
+async function expectInterruptedNativeExit(page, interruption) {
+  await expect.poll(() => page.evaluate(() => window.__qaInterruptedExitProof ?? null))
+    .toMatchObject({
+      connected: true, depth: 1, topLabel: 'immersive-player',
+      inert: true, ariaHidden: 'true', position: 'fixed', stimulus: interruption, error: null,
+    });
+}
+
 for (const interruption of ['cancel', 'hidden']) {
   test(`immersive native exit interruption releases the actual dialog and overlay lease: ${interruption}`, async ({ page }) => {
     const runtime = attachRuntimeDiagnostics(page);
@@ -896,46 +970,10 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect(dialog).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
 
-    // Capture the retained dialog and inject interruption within the browser,
-    // after production registers completion listeners in the same JS task.
-    // A WebKit driver round trip can exceed the intentional 1800ms watchdog.
-    await dialog.evaluate((node, kind) => {
-      const animate = node.animate.bind(node);
-      window.__qaInterruptedExitWitness = null;
-      node.animate = (...args) => {
-        const animation = animate(...args);
-        const frames = args[0];
-        if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
-          animation.pause();
-          window.__qaInterruptedExit = animation;
-          queueMicrotask(() => {
-            const witness = {
-              attached: node.isConnected,
-              topLabel: window.__TLP_OVERLAY_DEBUG?.topLabel ?? null,
-              rootInert: document.getElementById('root')?.inert ?? null,
-              stimulus: null,
-              error: null,
-            };
-            window.__qaInterruptedExitWitness = witness;
-            if (!witness.attached || witness.topLabel !== 'immersive-player' || !witness.rootInert) return;
-            try {
-              if (kind === 'cancel') animation.cancel();
-              else {
-                Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-                document.dispatchEvent(new Event('visibilitychange'));
-              }
-              witness.stimulus = kind;
-            } catch (error) { witness.error = String(error); }
-          });
-        }
-        return animation;
-      };
-    }, interruption);
+    await armInterruptedNativeExit(dialog, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
     await close.press('Enter');
-    await expect.poll(() => page.evaluate(() => window.__qaInterruptedExitWitness)).toMatchObject({
-      attached: true, topLabel: 'immersive-player', rootInert: true, stimulus: interruption, error: null,
-    });
+    await expectInterruptedNativeExit(page, interruption);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
@@ -968,46 +1006,10 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect(dialog).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
 
-    // Capture the retained dialog and inject interruption within the browser,
-    // after production registers completion listeners in the same JS task.
-    // A WebKit driver round trip can exceed the intentional 1800ms watchdog.
-    await dialog.evaluate((node, kind) => {
-      const animate = node.animate.bind(node);
-      window.__qaInterruptedExitWitness = null;
-      node.animate = (...args) => {
-        const animation = animate(...args);
-        const frames = args[0];
-        if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
-          animation.pause();
-          window.__qaInterruptedExit = animation;
-          queueMicrotask(() => {
-            const witness = {
-              attached: node.isConnected,
-              topLabel: window.__TLP_OVERLAY_DEBUG?.topLabel ?? null,
-              rootInert: document.getElementById('root')?.inert ?? null,
-              stimulus: null,
-              error: null,
-            };
-            window.__qaInterruptedExitWitness = witness;
-            if (!witness.attached || witness.topLabel !== 'immersive-player' || !witness.rootInert) return;
-            try {
-              if (kind === 'cancel') animation.cancel();
-              else {
-                Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-                document.dispatchEvent(new Event('visibilitychange'));
-              }
-              witness.stimulus = kind;
-            } catch (error) { witness.error = String(error); }
-          });
-        }
-        return animation;
-      };
-    }, interruption);
+    await armInterruptedNativeExit(dialog, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
     await close.tap();
-    await expect.poll(() => page.evaluate(() => window.__qaInterruptedExitWitness)).toMatchObject({
-      attached: true, topLabel: 'immersive-player', rootInert: true, stimulus: interruption, error: null,
-    });
+    await expectInterruptedNativeExit(page, interruption);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     const releaseState = await page.evaluate(() => {
@@ -1043,13 +1045,29 @@ test('mini player restores the explicit immersive invoker after native exit', as
   await expect(dialog).toHaveCount(0);
   const mini = page.locator('.global-audio-mini').getByRole('button', { name: 'Открыть режим погружения' });
   await expect(mini).toBeVisible();
-  if (hasTouch) await mini.tap(); else await mini.click();
-  await expect(dialog).toBeVisible();
-  await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
-  await expect(mini).toBeFocused();
+  const original = await mini.elementHandle();
+  expect(original).not.toBeNull();
+  const track = await mini.getAttribute('data-mini-immersive-track');
+  expect(track).toBeTruthy();
+  try {
+    if (hasTouch) await mini.tap(); else {
+      await mini.focus();
+      await mini.press('Enter');
+    }
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+    // Force the actual Framer exit to complete before closing the dialog.
+    // Otherwise this can pass by restoring the still-connected original node.
+    await expect.poll(() => original.evaluate(node => node.isConnected)).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
+    await expect(mini).toHaveAttribute('data-mini-immersive-track', track);
+    await expect(mini).toBeFocused();
+    expect(await original.evaluate(node => node.isConnected)).toBe(false);
+  } finally {
+    await original.dispose();
+  }
 });
 test('new reader focus survives dialog cleanup', async ({ page }) => {
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
@@ -1143,6 +1161,8 @@ test('immersive exit survives lost native completion without early overlay relea
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   await expect(dialog).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
+  // Escape must originate inside the active dialog, not the now-inert invoker.
+  await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
   await dialog.evaluate(node => {
     const nativeAnimate = node.animate.bind(node);
     node.animate = (...args) => {

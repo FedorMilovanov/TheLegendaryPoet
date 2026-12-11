@@ -237,6 +237,121 @@ test.describe('W5 premium reader certification', () => {
     assertDiagnostics(diagnostics);
   });
 
+  test('late essay search preserves the chosen release and appends articles until the next edit', async ({ page }, testInfo) => {
+    const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
+    await page.setViewportSize({ width: mobile ? 390 : 1200, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    let requests = 0, release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.context().route('**/data/essay-search-index.json*', async route => {
+      requests++;
+      await gate;
+      await route.continue();
+    });
+    try {
+      await page.goto(BASE_URL + '/privacy');
+      await expect(page.locator('main h1').first()).toBeVisible();
+      const opener = page.getByRole('button', { name: mobile ? 'Открыть поиск и все разделы' : 'Открыть поиск — Ctrl K' });
+      await opener.click();
+      const input = page.getByRole('combobox');
+      const rows = page.getByRole('listbox').locator('[role="option"][id]');
+      const ids = () => rows.evaluateAll(nodes => nodes.map(n => n.id));
+      const track = 'command-option-track-yesenin-ya-ustalym-takim-eshche-ne-byl';
+      await expect.poll(() => requests).toBeGreaterThan(0);
+      await input.fill('ещё');
+      await expect(page.locator('#' + track)).toBeAttached();
+      const before = await ids();
+      for (let i = 0; i < before.indexOf(track); i++) await input.press('ArrowDown');
+      await expect(input).toHaveAttribute('aria-activedescendant', track);
+      release();
+      await expect(page.getByText('Загрузка поиска по статьям…')).toBeHidden();
+      await expect.poll(async () => (await ids()).length).toBeGreaterThan(before.length);
+      const after = await ids();
+      expect(after.slice(0, before.length)).toEqual(before);
+      expect(new Set(after).size).toBe(after.length);
+      await expect(input).toHaveAttribute('aria-activedescendant', track);
+      await expect(page.getByRole('option', { selected: true })).toHaveAttribute('id', track);
+      await input.press('Enter');
+      await expect(page).toHaveURL(/\/music\/yesenin-ya-ustalym-takim-eshche-ne-byl\/?$/);
+      await expect(page.locator('main h1')).toBeVisible();
+      await opener.click();
+      await input.fill('ещё');
+      const fresh = await ids();
+      const article = after.find(id => id.startsWith('command-option-essay-'));
+      expect(article).toBeTruthy();
+      expect(fresh).toContain(article);
+      expect(fresh.indexOf(article)).toBeLessThan(fresh.indexOf(track));
+    } finally { release(); }
+  });
+
+  test('keyboard shortcut closes the search session and reopens its default results', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(BASE_URL + '/privacy');
+    await waitForMain(page);
+    await page.keyboard.press('Control+K');
+    const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
+    const rows = page.getByRole('listbox').locator('[role="option"][id]');
+    await expect(input).toBeFocused();
+    await input.fill('а');
+    await expect(rows.nth(1)).toBeAttached();
+    await input.press('ArrowDown');
+    await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Control+K');
+    await expect(input).toBeHidden();
+    await page.keyboard.press('Control+K');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+    await expect(rows).toHaveCount(8);
+    await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(input).toHaveAttribute('aria-activedescendant', await rows.first().getAttribute('id'));
+    await input.press('Escape');
+    await expect(input).toBeHidden();
+  });
+
+  test('keyboard search keeps the active option inside its own short scrollport', async ({ page }, testInfo) => {
+    const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
+    await page.setViewportSize({ width: mobile ? 390 : 1024, height: 600 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+    await waitForMain(page);
+    await page.keyboard.press('Control+K');
+    const query = page.getByRole('combobox', { name: 'Поисковый запрос' });
+    const list = page.getByRole('listbox', { name: 'Результаты поиска' });
+    const options = list.getByRole('option');
+    await expect(query).toBeFocused();
+    await expect(options).toHaveCount(8);
+    await expect.poll(() => list.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+    const readerY = await page.evaluate(() => scrollY);
+    const assertActive = async (index) => {
+      const row = options.nth(index);
+      await expect(row).toHaveAttribute('aria-selected', 'true');
+      await expect(query).toHaveAttribute('aria-activedescendant', await row.getAttribute('id'));
+      await expect(query).toBeFocused();
+      await expect.poll(() => row.evaluate(node => {
+        const port = node.closest('[role="listbox"]');
+        const rect = node.getBoundingClientRect();
+        const top = port.getBoundingClientRect().top + port.clientTop;
+        return rect.top >= top - 1 && rect.bottom <= top + port.clientHeight + 1;
+      })).toBe(true);
+      expect(await page.evaluate(() => scrollY)).toBe(readerY);
+    };
+    await assertActive(0);
+    for (let index = 1; index < 8; index++) {
+      await query.press('ArrowDown');
+      await assertActive(index);
+    }
+    expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    for (let index = 6; index >= 0; index--) {
+      await query.press('ArrowUp');
+      await assertActive(index);
+    }
+    await query.fill('музыка');
+    await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(query).toBeFocused();
+    await query.press('Escape');
+    await expect(list).toHaveCount(0);
+  });
+
   test('blocked browser storage leaves the shell honest and usable', async ({ page }) => {
     const diagnostics = attachDiagnostics(page);
     await page.addInitScript(() => {
