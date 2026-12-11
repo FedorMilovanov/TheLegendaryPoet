@@ -391,7 +391,8 @@ for (const theme of ['dark', 'light']) {
           const r = node.getBoundingClientRect();
           return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === node;
         })).toBe(true);
-        await page.keyboard.press('Escape');
+        await page.evaluate(() => { if (window.__qaFocusReturn) window.__qaFocusReturn.capture = true; });
+  await page.keyboard.press('Escape');
         await expect(search).toBeHidden();
         await expect(dialog.getByRole('button', { name: 'Закрыть изображение' })).toBeFocused();
         // A true viewport backdrop must also receive clicks/taps outside the
@@ -961,6 +962,7 @@ for (const interruption of ['cancel', 'hidden']) {
     await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
     const opener = page.getByRole('button', { name: 'Погружение' }).first();
+  await opener.evaluate(node => { window.__qaOriginalImmersiveOpener = node; });
     await opener.scrollIntoViewIfNeeded();
     await opener.focus();
     // This test certifies keyboard focus restoration; touch opening is covered separately.
@@ -1156,6 +1158,57 @@ test('immersive exit survives lost native completion without early overlay relea
         });
       }, true);
     }
+  });
+  await page.evaluate(() => {
+    window.__qaFocusReturn = { capture: false, calls: [], events: [], frames: [], lastFrameAt: null };
+    const nativeFocus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (...args) {
+      const trace = window.__qaFocusReturn;
+      if (trace?.capture && trace.calls.length < 60) {
+        trace.calls.push({
+          at: performance.now(),
+          target: {
+            tagName: this.tagName, id: this.id,
+            ariaLabel: this.getAttribute('aria-label'),
+            text: (this.textContent ?? '').trim().slice(0, 80),
+            connected: this.isConnected,
+            disabled: this instanceof HTMLButtonElement ? this.disabled : false,
+            tabIndex: this.tabIndex,
+          },
+          activeBefore: document.activeElement instanceof HTMLElement ? {
+            tagName: document.activeElement.tagName, id: document.activeElement.id,
+            ariaLabel: document.activeElement.getAttribute('aria-label'),
+          } : null,
+        });
+      }
+      return nativeFocus.apply(this, args);
+    };
+    for (const type of ['focusin', 'focusout']) {
+      document.addEventListener(type, event => {
+        const trace = window.__qaFocusReturn;
+        if (!trace?.capture || trace.events.length >= 60) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        trace.events.push({
+          type, at: performance.now(),
+          target: target ? {
+            tagName: target.tagName, id: target.id,
+            ariaLabel: target.getAttribute('aria-label'),
+            text: (target.textContent ?? '').trim().slice(0, 80),
+            connected: target.isConnected,
+          } : null,
+        });
+      }, true);
+    }
+    const nativeRequestAnimationFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = callback => nativeRequestAnimationFrame(timestamp => {
+      const trace = window.__qaFocusReturn;
+      if (trace?.capture && trace.frames.length < 120) {
+        const at = performance.now();
+        trace.frames.push({ at, timestamp, gap: trace.lastFrameAt === null ? null : at - trace.lastFrameAt });
+        trace.lastFrameAt = at;
+      }
+      callback(timestamp);
+    });
   });
   await opener.press('Enter');
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
@@ -1414,5 +1467,48 @@ test('immersive root reverses one native entrance without competing opacity writ
   expect(proof.from).toBeCloseTo(opacity, 3);
   expect(proof).toMatchObject({ oldState: 'idle', active: 1, duration: 450 });
   await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
-  await expect(opener).toBeFocused();
+  try {
+    await expect(opener).toBeFocused();
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const describe = element => element instanceof HTMLElement ? {
+        tagName: element.tagName, id: element.id,
+        ariaLabel: element.getAttribute('aria-label'),
+        text: (element.textContent ?? '').trim().slice(0, 100),
+        connected: element.isConnected, disabled: element instanceof HTMLButtonElement ? element.disabled : false,
+        tabIndex: element.tabIndex, hidden: element.hidden,
+        ariaHidden: element.getAttribute('aria-hidden'),
+        inert: element.inert,
+        rect: (() => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })(),
+      } : null;
+      const original = window.__qaOriginalImmersiveOpener;
+      const current = Array.from(document.querySelectorAll('button'))
+        .find(node => (node.textContent ?? '').trim().includes('Погружение'));
+      const ancestors = [];
+      for (let node = current; node instanceof HTMLElement; node = node.parentElement) {
+        if (node.inert || node.hidden || node.getAttribute('aria-hidden') === 'true') {
+          ancestors.push({ tagName: node.tagName, id: node.id, className: typeof node.className === 'string' ? node.className : '',
+            inert: node.inert, hidden: node.hidden, ariaHidden: node.getAttribute('aria-hidden') });
+        }
+      }
+      return {
+        at: performance.now(), visibility: document.visibilityState, focused: document.hasFocus(),
+        route: location.href, historyKey: history.state?.key ?? null,
+        originalOpener: describe(original), currentOpener: describe(current), sameNode: original === current,
+        activeElement: describe(document.activeElement), inertAncestors: ancestors,
+        root: { inert: document.getElementById('root')?.inert,
+          ariaHidden: document.getElementById('root')?.getAttribute('aria-hidden') },
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+        focusTrace: window.__qaFocusReturn ?? null,
+      };
+    }).catch(captureError => ({ captureError: String(captureError) }));
+    const body = JSON.stringify(diagnostic, null, 2);
+    console.error('IMMERSIVE_FOCUS_RETURN_FAILURE', body);
+    try {
+      await testInfo.attach('immersive-focus-return-failure.json', { body, contentType: 'application/json' });
+    } catch (attachError) {
+      console.error('IMMERSIVE_FOCUS_RETURN_ATTACH_FAILED', String(attachError));
+    }
+    throw error;
+  }
 });
