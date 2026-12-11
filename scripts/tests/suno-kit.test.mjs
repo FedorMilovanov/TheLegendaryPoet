@@ -127,6 +127,34 @@ test('Arena expansion and reconstruction examples respect the owner prompt budge
   }
   for (const block of blocks) assert.ok(block.text.trim() && block.text.length <= 2400);
 });
+test('Arena expansion adapts to the actual source and requires real development', () => {
+  const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
+  const block = readFences(source).blocks.find(block => block.language === 'arena-motion expansion');
+  assert.ok(block);
+  for (const phrase of [
+    'Identify the actual main subject(s) and situation.',
+    'For an active subject, choose a natural next beat or alternate moment',
+    'Also use a substantially different shot composition or viewpoint',
+    'For a static subject, reveal a genuinely new aspect',
+    'Groups: preserve meaningful participants and relationships.',
+    'Animals: same appearance and anatomy, with plausible new behavior.',
+    'Objects, vehicles, machines or processes: reveal a different operation, state, detail or stage.',
+    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective',
+    'Do not assume people, faces, dialogue or a conventional story are present.',
+    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective or meaningful visual development; do not invent people or an unrelated story.',
+    'Carry over audio or exact lip-sync only when supported and appropriate.'
+  ]) assert.ok(block.text.includes(phrase), 'missing adaptive development rule: ' + phrase);
+});
+test('Arena stochastic pairing caveat is explicit and bounded', () => {
+  const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
+  assert.ok(source.includes('Arena random pairing / stochasticity'));
+  assert.ok(source.includes('Один и тот же промпт способен дать разные результаты.'));
+  assert.ok(source.includes('Единичная неудача не требует переписывать промпт; единичный успех не доказывает'));
+  assert.ok(source.includes('Учитывай естественно встречающиеся результаты и повторяющиеся'));
+  assert.ok(source.includes('Не запускай специальные серии, A/B-тесты, массовые повторы или проверки всех'));
+  assert.ok(source.includes('Не расходуй генерации ради статистики без отдельного запроса.'));
+  assert.ok(source.includes('Недоступность конкретного провайдера для конкретного исходника — ограничение'));
+});
 test('Arena motion budget accepts 2400 UTF-16 units and rejects 2402', () => fixture(directory => {
   const file = path.join(directory, 'suno/clips/ANIMATION.md');
   const original = fs.readFileSync(file, 'utf8');
