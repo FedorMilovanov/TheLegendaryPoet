@@ -167,7 +167,7 @@ html.theme-light {
   --epoch-acmeism: #0a6d80;
   --epoch-futurism: #b3102c;
   --epoch-post-symbolism: #0a5f8f;
-  --conn-influence: #0a6a86;
+  --conn-influence: #075670;
   --conn-personal: #6b4e0a;
   --conn-epoch: #3f4a57;
   --conn-thematic: #5b3fa8;
@@ -530,4 +530,41 @@ html.theme-light .theme-essay-emphasis:not(:where(.theme-dark-island, .theme-dar
 .poet-detail-kicker--history {
   margin-bottom: 1.5rem;
   border-color: color-mix(in srgb, var(--tlp-poet-accent) 12%, transparent);
+}
+
+/* Music decorative glows: sampled radial Gaussian falloffs of the original
+   208/160px discs (sigma 64px at 16px root size). Keep the original centre,
+   hue and soft edge, without creating an offscreen filtered surface.
+   The 192px padding on each side retains the original blur's tail. */
+.music-archive-glow {
+  width: calc(13rem + 384px);
+  height: calc(13rem + 384px);
+  right: calc(-5rem - 192px);
+  top: calc(-6rem - 192px);
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--color-cyan-300) 3.3%, transparent) 0px,
+    color-mix(in srgb, var(--color-cyan-300) 2.87%, transparent) 48px,
+    color-mix(in srgb, var(--color-cyan-300) 1.85%, transparent) 96px,
+    color-mix(in srgb, var(--color-cyan-300) 0.83%, transparent) 144px,
+    color-mix(in srgb, var(--color-cyan-300) 0.24%, transparent) 192px,
+    color-mix(in srgb, var(--color-cyan-300) 0.04%, transparent) 240px,
+    transparent 296px);
+}
+.music-release-glow {
+  width: calc(10rem + 384px);
+  height: calc(10rem + 384px);
+  right: calc(-3rem - 192px);
+  top: calc(-4rem - 192px);
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--track-secondary) 4.34%, transparent) 0px,
+    color-mix(in srgb, var(--track-secondary) 3.6%, transparent) 48px,
+    color-mix(in srgb, var(--track-secondary) 2.03%, transparent) 96px,
+    color-mix(in srgb, var(--track-secondary) 0.75%, transparent) 144px,
+    color-mix(in srgb, var(--track-secondary) 0.18%, transparent) 192px,
+    color-mix(in srgb, var(--track-secondary) 0.03%, transparent) 240px,
+    transparent 272px);
+}
+/* Text ink gets its own shadow, not a filter on the heading's entire box. */
+.music-featured-title {
+  text-shadow: 0 8px 60px rgba(0, 0, 0, 0.4);
 }

@@ -1,69 +1,44 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { useDialogSurface } from '../../hooks/useDialogSurface';
+import { useReaderImageZoom } from '../../hooks/useReaderImageZoom';
 import { ArrowLeft, ArrowRight, Expand, ExternalLink, Minus, Plus, X } from 'lucide-react';
 import type { PoemFacsimile as FacsimileData } from '../../data/poemFacsimiles';
 
 export default function PoemFacsimile({ document }: { document: FacsimileData }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const openButtonRef = useRef<HTMLButtonElement>(null);
-  const previousOverflow = useRef('');
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const titleId = useId();
   const [pageIndex, setPageIndex] = useState(0);
-  const [zoomed, setZoomed] = useState(false);
   const page = document.pages[pageIndex];
+  const { stageRef, zoomed, setZoomed, panHandlers } = useReaderImageZoom(page.src, open, false);
   const firstPage = document.pages[0];
   const publicationLabel = document.imprintYear === undefined
     ? `Первопечатный лист · ${document.publicationYear}`
     : `Альманах на ${document.imprintYear} год · издан в ${document.publicationYear}`;
 
-  useEffect(() => () => {
-    if (dialogRef.current?.open) {
-      dialogRef.current.close();
-      documentBodyRestore();
-    }
-  }, []);
-
-  function documentBodyRestore() {
-    if (typeof window !== 'undefined') window.document.body.style.overflow = previousOverflow.current;
-  }
+  const closeViewer = useCallback(() => setOpen(false), []);
+  const { isTopmost } = useDialogSurface({
+    open,
+    dialogRef,
+    initialFocusRef: closeRef,
+    returnFocusRef: openButtonRef,
+    onClose: closeViewer,
+    label: 'poem-facsimile',
+  });
 
   function openViewer() {
-    if (!dialogRef.current || dialogRef.current.open) return;
-    previousOverflow.current = window.document.body.style.overflow;
-    dialogRef.current.showModal();
-    window.document.body.style.overflow = 'hidden';
     setPageIndex(0);
     setZoomed(false);
+    setOpen(true);
   }
 
-  function closeViewer() {
-    dialogRef.current?.close();
-  }
-
-  function onClosed() {
-    documentBodyRestore();
+  function step(direction: number) {
+    setPageIndex(index => Math.max(0, Math.min(document.pages.length - 1, index + direction)));
     setZoomed(false);
-    openButtonRef.current?.focus();
   }
-
-  // Native <dialog> may restore focus to the viewport after controls rerender.
-  // Listen while the modal is open instead of relying on one focused child.
-  useEffect(() => {
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (!dialogRef.current?.open) return;
-      if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        setPageIndex((index) => Math.min(document.pages.length - 1, index + 1));
-        setZoomed(false);
-      } else if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        setPageIndex((index) => Math.max(0, index - 1));
-        setZoomed(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [document.pages.length]);
-
 
   return (
     <section data-poem-facsimile data-rights-status={document.rights} aria-label="Первопечатное издание" className="relative mt-8 min-w-0">
@@ -115,11 +90,28 @@ export default function PoemFacsimile({ document }: { document: FacsimileData })
         </p>
       </div>
 
-      <dialog
+      {open && typeof window !== 'undefined' && createPortal(
+        <div className="theme-dark-island fixed inset-0 z-[110] flex items-center justify-center bg-black/90"
+          onPointerDown={(event) => {
+            if (event.currentTarget === event.target) {
+              event.preventDefault();
+              closeViewer();
+            }
+          }}>
+      <div
         ref={dialogRef}
-        onClose={onClosed}
+        role="dialog"
+        aria-modal="true"
         aria-labelledby={titleId}
-        className="fixed inset-0 m-auto h-[min(96dvh,970px)] max-h-[96dvh] w-[min(96vw,1150px)] max-w-[96vw] overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] border-0 bg-[#080b10] p-0 text-white shadow-[0_24px_100px_rgba(0,0,0,.75)] backdrop:bg-black/90"
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if (!isTopmost() || event.defaultPrevented || (zoomed && event.target === stageRef.current)) return;
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            step(event.key === 'ArrowLeft' ? -1 : 1);
+          }
+        }}
+        className="theme-dark-island relative h-[min(96dvh,970px)] max-h-[96dvh] w-[min(96vw,1150px)] max-w-[96vw] overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] border-0 bg-[#080b10] p-0 text-white shadow-[0_24px_100px_rgba(0,0,0,.75)] outline-none"
       >
         <div className="flex h-full min-h-0 flex-col">
           <header className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-4 py-3 sm:px-6">
@@ -127,29 +119,20 @@ export default function PoemFacsimile({ document }: { document: FacsimileData })
               <p className="text-[10px] uppercase tracking-[0.2em] text-luxury-gold-light/75">{publicationLabel}</p>
               <h3 id={titleId} className="truncate font-serif text-lg text-white sm:text-xl">{document.publication}</h3>
             </div>
-            <button type="button" onClick={closeViewer} aria-label="Закрыть оригинал" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"><X size={21} /></button>
+            <button ref={closeRef} type="button" onClick={closeViewer} aria-label="Закрыть оригинал" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"><X size={21} /></button>
           </header>
-          <div data-facsimile-stage className="min-h-0 flex-1 overflow-auto overscroll-contain bg-[#0b0d10]">
-            <div className={zoomed
-                ? 'flex min-h-full w-max min-w-full items-center justify-center p-3 sm:p-5'
-                : 'flex min-h-full w-full min-w-0 items-center justify-center p-3 sm:p-5'}>
-              <img
-                key={page.src}
-                src={page.src}
-                alt={page.alt}
-                width={page.width}
-                height={page.height}
-                decoding="async"
-                className="block h-auto shrink-0 shadow-[0_12px_35px_rgba(0,0,0,.38)]"
-                style={{ width: zoomed ? page.width * 1.6 : `min(100%, ${page.width}px)`, maxWidth: zoomed ? 'none' : '100%' }}
-              />
-            </div>
+          <div ref={stageRef} {...panHandlers} data-facsimile-stage data-fit="width" data-zoom={zoomed}
+            role="region" aria-label="Область оригинала" tabIndex={0}
+            className="reader-image-stage flex-1 bg-[#0b0d10] p-3 sm:p-5"
+            style={{ '--reader-image-ratio': page.width / page.height, '--reader-image-native': page.width + 'px' } as CSSProperties}>
+            <img key={page.src} src={page.src} alt={page.alt} width={page.width} height={page.height}
+              decoding="async" draggable={false} className="shadow-[0_12px_35px_rgba(0,0,0,.38)]" />
           </div>
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-1">
-              <button type="button" onClick={() => { setPageIndex((i) => Math.max(0, i - 1)); setZoomed(false); }} disabled={pageIndex === 0} aria-label="Предыдущая страница" className="flex h-11 w-11 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 disabled:opacity-25"><ArrowLeft size={19} /></button>
+              <button type="button" onClick={() => step(-1)} disabled={pageIndex === 0} aria-label="Предыдущая страница" className="flex h-11 w-11 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 disabled:opacity-25"><ArrowLeft size={19} /></button>
               <span className="min-w-16 text-center text-xs text-white/65" aria-live="polite">{pageIndex + 1} / {document.pages.length}</span>
-              <button type="button" onClick={() => { setPageIndex((i) => Math.min(document.pages.length - 1, i + 1)); setZoomed(false); }} disabled={pageIndex === document.pages.length - 1} aria-label="Следующая страница" className="flex h-11 w-11 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 disabled:opacity-25"><ArrowRight size={19} /></button>
+              <button type="button" onClick={() => step(1)} disabled={pageIndex === document.pages.length - 1} aria-label="Следующая страница" className="flex h-11 w-11 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 disabled:opacity-25"><ArrowRight size={19} /></button>
               <span className="hidden text-xs text-white/45 sm:inline">с. {page.printPage}</span>
             </div>
             <div className="flex items-center gap-3">
@@ -163,7 +146,9 @@ export default function PoemFacsimile({ document }: { document: FacsimileData })
             <p className="w-full text-[10px] text-white/45">{document.credit} · Факсимиле без ретуши</p>
           </footer>
         </div>
-      </dialog>
+      </div>
+        </div>, window.document.body,
+      )}
     </section>
   );
 }

@@ -196,9 +196,9 @@ export default function HeroPoetWindow({ poet, index }: HeroPoetWindowProps) {
 
             <div
               data-hero-poet-window-label
-              className="hero-poet-window-label pointer-events-none absolute inset-x-0 bottom-0 translate-y-2 px-2 pb-2 opacity-0"
+              className="hero-poet-window-label pointer-events-none absolute inset-x-0 bottom-0 translate-y-2 px-1 pb-2 opacity-0"
             >
-              <div className="hero-poet-window-label-panel theme-dark-island rounded-xl border border-cyan-200/15 px-2 py-1.5 text-center">
+              <div className="hero-poet-window-label-panel theme-dark-island rounded-xl border border-cyan-200/15 px-1 py-1.5 text-center">
                 <div
                   data-hero-poet-window-name
                   className="hero-poet-window-name font-serif font-semibold tracking-[0.04em] theme-dark-island-text"

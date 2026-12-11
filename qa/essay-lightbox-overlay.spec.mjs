@@ -64,6 +64,42 @@ test.describe('essay image lightbox overlay ownership', () => {
   });
 });
 
+// Exercise a real mouse gesture on a known portrait with a constrained
+// desktop-height viewport. Native touch scrolling is deliberately not intercepted.
+test('essay zoom uses one scrollport for bounded pointer panning', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-core', 'desktop pointer witness');
+  await page.setViewportSize({ width: 700, height: 500 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(BASE_URL + '/essays/brik-case', { waitUntil: 'domcontentloaded' });
+  const image = page.locator('main img[src$="lilya-brik-1914.webp"]').first();
+  await image.scrollIntoViewIfNeeded();
+  await image.locator('xpath=ancestor::button[1]').click();
+  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Закрыть изображение' }) });
+  const stage = dialog.getByRole('region', { name: 'Область изображения' });
+  const raster = stage.locator('img');
+  await expect(raster).toHaveAttribute('data-image-state', 'ready');
+  await dialog.getByRole('button', { name: 'Увеличить изображение', exact: true }).click();
+  await expect.poll(() => stage.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(24);
+  await expect.poll(() => stage.evaluate(el => Math.abs(el.scrollTop - (el.scrollHeight - el.clientHeight) / 2))).toBeLessThanOrEqual(1);
+  const start = await stage.evaluate(el => el.scrollTop);
+  const box = await stage.boundingBox(), img = await raster.boundingBox();
+  const x = (Math.max(box.x, img.x) + Math.min(box.x + box.width, img.x + img.width)) / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 30, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => stage.evaluate(el => el.scrollTop)).toBeGreaterThan(start);
+  const after = await stage.evaluate(el => el.scrollTop);
+  await page.mouse.move(x, y + 30);
+  expect(await stage.evaluate(el => el.scrollTop)).toBe(after);
+  await expect(stage).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('essay-zoom-pointer-pan.png') });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(image.locator('xpath=ancestor::button[1]')).toBeFocused();
+});
+
 // Permanent regression coverage for the exact-source archive recovery (#519).
 const portraits = [
   { name: 'Лиля', file: 'lilya-brik-1914.webp', width: 300, height: 423 },
@@ -100,6 +136,8 @@ for (const mobile of [false, true]) {
           const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Закрыть изображение' }) });
           await expect(dialog).toBeVisible();
           expect(await dialog.locator('img').evaluate(decode)).toEqual({ width: portrait.width, height: portrait.height });
+          await expect(dialog.locator('img')).toHaveAttribute('data-image-state', 'ready');
+          await expect(dialog.locator('img')).toBeVisible();
           await expect.poll(() => dialog.locator('img').evaluate(img => {
             let opacity = 1;
             for (let node = img; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
@@ -107,6 +145,28 @@ for (const mobile of [false, true]) {
           })).toBeGreaterThanOrEqual(0.99);
           await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
           await page.screenshot({ path: testInfo.outputPath(`${portrait.file}-${theme}.png`) });
+          const stage = dialog.getByRole('region', { name: 'Область изображения' });
+          const raster = stage.locator('img');
+          const fit = await raster.evaluate(img => ({ width: img.clientWidth, height: img.clientHeight }));
+          expect(fit.width).toBeGreaterThan(0);
+          expect(fit.height).toBeGreaterThan(0);
+          await dialog.getByRole('button', { name: 'Увеличить изображение', exact: true }).click();
+          await expect(stage).toHaveAttribute('data-zoom', 'true');
+          await expect.poll(() => raster.evaluate((img, width) => img.clientWidth / width, fit.width)).toBeGreaterThanOrEqual(1.63);
+          expect(await raster.evaluate((img, width) => img.clientWidth / width, fit.width)).toBeLessThanOrEqual(1.67);
+          if (mobile) {
+            await expect.poll(() => stage.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+            await expect.poll(() => stage.evaluate(el => Math.abs(el.scrollLeft - (el.scrollWidth - el.clientWidth) / 2))).toBeLessThanOrEqual(1);
+            const centeredLeft = await stage.evaluate(el => el.scrollLeft);
+            expect(centeredLeft).toBeGreaterThan(0);
+            await stage.focus();
+            await stage.press('ArrowLeft');
+            await expect.poll(() => stage.evaluate(el => el.scrollLeft)).toBeLessThan(centeredLeft);
+          }
+          await page.screenshot({ path: testInfo.outputPath(`${portrait.file}-${theme}-zoom.png`) });
+          await dialog.getByRole('button', { name: 'Уменьшить изображение', exact: true }).click();
+          await expect(stage).toHaveAttribute('data-zoom', 'false');
+          await expect.poll(() => raster.evaluate(img => img.clientWidth)).toBe(fit.width);
           await page.keyboard.press('Escape');
           await expect(dialog).toBeHidden();
           await expect(opener).toBeFocused();
@@ -128,10 +188,15 @@ for (const mobile of [false, true]) {
             for (let node = img; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
             return opacity;
           })).toBeGreaterThanOrEqual(0.99);
-          if (mobile && route !== 'articles') {
-            const imageBox = await image.boundingBox();
-            const creditsBox = await page.locator('[data-cover-credits]').boundingBox();
-            expect(creditsBox.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height);
+          if (route !== 'articles') {
+            const credits = page.locator('[data-cover-credits]');
+            await expect(credits).toHaveCount(1);
+            await expect(credits).toBeVisible();
+            if (mobile) {
+              const imageBox = await image.boundingBox();
+              const creditsBox = await credits.boundingBox();
+              expect(creditsBox.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height);
+            }
           }
           await page.screenshot({ path: testInfo.outputPath(`yesenin-${route === 'articles' ? 'card' : 'hero'}.png`) });
         }

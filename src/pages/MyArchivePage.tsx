@@ -1,15 +1,15 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { Link } from '../components/ui/Link';
-import { musicTracks, poets } from '../data/poets';
-import type { Poem } from '../types/poet';
+import { musicTracks } from '../data/poets';
+import { archivePoemIndex as poemIndex } from '../data/runtime/archivePoemIndex';
 import Reveal from '../components/Reveal';
 import ListeningArchiveItem from '../components/music/ListeningArchiveItem';
 import { useAudioPlayer } from '../components/music/AudioPlayerProvider';
 import { Star, Heart, BookOpen, ArrowRight, AudioWaveform } from '../components/PremiumIcons';
 import { useFavoritePoems } from '../hooks/useFavoritePoems';
 import { useSeo } from '../hooks/useSeo';
-import { reconcileFavoritePoems, removeFavoritePoem } from '../utils/myArchiveStore';
+import { removeFavoritePoem } from '../utils/myArchiveStore';
 import { titleCase } from '../utils/titleCase';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
 
@@ -19,12 +19,6 @@ const addedDateFormatter = new Intl.DateTimeFormat('ru-RU', {
   month: 'short',
   year: 'numeric',
 });
-
-const poemIndex = new Map<string, { poem: Poem; poetName: string; poetId: string }>();
-for (const poet of poets) {
-  for (const poem of poet.poems) poemIndex.set(poem.id, { poem, poetName: poet.name, poetId: poet.id });
-}
-const validPoemIds = [...poemIndex.keys()];
 
 function normalizeSearch(value: string) {
   return value
@@ -57,20 +51,18 @@ export default function MyArchivePage() {
   });
 
   useEffect(() => {
-    reconcileFavoritePoems(validPoemIds);
-  }, []);
-
-  useEffect(() => {
     setVisibleLimit(PAGE_SIZE);
   }, [deferredQuery, sortBy]);
 
   const archivedPoems = useMemo(() => {
+    // The local catalog is a display projection, not deletion authority.
+    // Older builds and rollbacks must not tombstone unrecognized favorites.
     const resolved = favorites
       .map((favorite) => {
         const entry = poemIndex.get(favorite.id);
         return entry ? { ...entry, addedAt: favorite.addedAt } : null;
       })
-      .filter((entry): entry is { poem: Poem; poetName: string; poetId: string; addedAt: number } => Boolean(entry));
+      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
 
     return resolved.sort((left, right) => {
       if (sortBy === 'date') return right.addedAt - left.addedAt || left.poem.id.localeCompare(right.poem.id);

@@ -36,6 +36,7 @@ test('premium poet labels preserve every full name without ellipsis or clipping'
 
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
   await page.locator('#main-content').waitFor({ state: 'visible', timeout: 20_000 });
+  await expect(page.locator('.page-wipe')).toBeHidden({ timeout: 20_000 });
 
   const windows = page.locator('[data-hero-poet-window]');
   const names = page.locator('[data-hero-poet-window-name]');

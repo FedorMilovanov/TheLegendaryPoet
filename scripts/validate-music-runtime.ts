@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import * as waveformExports from '../src/data/musicWaveforms';
 import type { MusicTrack, MusicTrackAvailability } from '../src/types/poet';
 import {
   filterMusicTracks,
@@ -14,6 +17,17 @@ const errors: string[] = [];
 const expect = (condition: unknown, message: string) => {
   if (!condition) errors.push(message);
 };
+
+// Canonical numeric source is not shipped in the app bundle. Check the
+// generated representation and each decoded value using the actual runtime.
+execFileSync(process.execPath, ['scripts/gen-music-waveforms.mjs'], { stdio: 'inherit' });
+const waveformSource = JSON.parse(readFileSync(new URL('./data/music-waveforms.json', import.meta.url), 'utf8')) as Record<string, number[]>;
+const decodedWaveforms = waveformExports as Record<string, readonly number[]>;
+expect(Object.keys(decodedWaveforms).sort().join('|') === Object.keys(waveformSource).sort().join('|'), 'waveform export inventory must match canonical source');
+for (const [name, values] of Object.entries(waveformSource)) {
+  const decoded = decodedWaveforms[name];
+  expect(decoded?.length === values.length && values.every((peak, i) => Object.is(peak, decoded[i])), name + ': lossless waveform round trip');
+}
 
 function fixture(
   id: string,

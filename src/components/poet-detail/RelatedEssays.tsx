@@ -65,7 +65,7 @@ export default function RelatedEssays({ poetId }: { poetId: string }) {
                 <h3 className="theme-text font-serif text-2xl font-bold leading-tight transition group-hover:text-luxury-gold">
                   {titleCase(essay.title)}
                 </h3>
-                <p className="theme-functional-muted mt-3 line-clamp-3 text-sm leading-relaxed">
+                <p className="theme-text mt-3 line-clamp-3 text-sm leading-relaxed">
                   {essay.excerpt}
                 </p>
                 <div className="theme-functional-subtle mt-5 flex items-center justify-between gap-3 border-t border-luxury-gold/10 pt-4 text-[10px] uppercase tracking-[0.14em]">

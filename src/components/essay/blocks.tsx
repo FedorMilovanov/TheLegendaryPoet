@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -20,6 +20,7 @@ import { asset } from '../../utils/asset';
 import { useNativeImageState } from '../../hooks/useNativeImageState';
 import { useDialogExitLifetime, useDialogSurface } from '../../hooks/useDialogSurface';
 import TiltCard from '../TiltCard';
+import { useReaderImageZoom } from '../../hooks/useReaderImageZoom';
 
 /**
  * The essay rendering "engine": one styled component per block type, dispatched
@@ -89,9 +90,9 @@ function ParagraphBlock({ block, citations }: { block: Block<'paragraph'>; citat
 function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit' | 'sourceUrl' | 'kind'> }) {
   const kind = block.kind ?? 'archive';
   return (
-    <figcaption className="theme-functional-muted mt-3 flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-1 text-[11px] leading-relaxed">
-      <span className="min-w-0 flex-1">
-        <span className="theme-functional-muted mr-2 inline-flex rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em]">
+    <figcaption className="theme-functional-muted mt-3 flex flex-col items-start gap-1 px-1 text-[13px] sm:text-sm leading-relaxed">
+      <span className="w-full min-w-0">
+        <span className="theme-functional-muted mr-2 inline-flex rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em]">
           {imageKindLabels[kind]}
         </span>
         {block.caption}
@@ -102,7 +103,7 @@ function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit'
           href={block.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="theme-control-action inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md py-1 uppercase tracking-[0.14em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]"
+          className="theme-control-action inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md py-1 text-xs uppercase tracking-[0.1em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-focus-ring)]"
         >
           Источник <ExternalLink size={11} aria-hidden="true" />
         </a>
@@ -113,17 +114,25 @@ function ImageMeta({ block }: { block: Pick<Block<'image'>, 'caption' | 'credit'
 
 function ImageBlock({ block }: { block: Block<'image'> }) {
   const [open, setOpen] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const captionId = useId();
   const reduceMotion = useReducedMotion();
   const layout = block.layout ?? 'wide';
+  // Archival material is evidence, not cinematic cover art. Keep its original
+  // tonal values and avoid applying decorative filters or lighting to it.
+  const documentImage = block.kind === 'document';
+  const faithful = !block.kind || block.kind === 'archive' || documentImage;
   const imageSrc = asset(block.src);
   const { ref: imageRef, state: imageState, ready: imageReady } = useNativeImageState(imageSrc);
-  const frameClass =
-    layout === 'portrait'
-      ? 'mx-auto max-w-xl aspect-[4/5]'
+  // A facsimile is not a cover crop. Its own intrinsic ratio defines the
+  // document surface; the layout ratio only reserves space before metadata
+  // is available. The browser replaces the fallback with the native ratio.
+  const layoutRatio = layout === 'portrait' ? '4 / 5' : layout === 'cinematic' ? '16 / 9' : '3 / 2';
+  const frameClass = documentImage
+    ? (layout === 'portrait' ? 'max-w-xl' : 'max-w-3xl')
+    : layout === 'portrait'
+      ? 'max-w-xl aspect-[4/5]'
       : layout === 'cinematic'
         ? 'aspect-[16/9]'
         : 'aspect-[3/2]';
@@ -141,7 +150,6 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
     : `(max-width: 1024px) min(92vw, ${sourceWidth}px), ${sourceWidth}px`;
 
   const closeLightbox = useCallback(() => {
-    setZoomed(false);
     setOpen(false);
   }, []);
 
@@ -159,16 +167,18 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
     <motion.button
       type="button"
       onClick={() => setOpen(true)}
-      whileHover={reduceMotion ? undefined : { y: -3, scale: 1.006 }}
+      whileHover={reduceMotion || faithful ? undefined : { y: -3, scale: 1.006 }}
       whileTap={reduceMotion ? undefined : { scale: 0.992 }}
       transition={{ type: 'spring', stiffness: 320, damping: 25, mass: 0.7 }}
       style={capped ? { maxWidth: `${sourceWidth}px` } : undefined}
-      className={`theme-dark-island group relative block w-full overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#080808] text-left tlp-media-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70 ${frameClass}`}
+      className={`theme-dark-island group relative mx-auto block w-full overflow-hidden border border-white/10 bg-[#080808] text-left tlp-media-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70 ${documentImage ? 'rounded-none' : 'rounded-[1.75rem]'} ${frameClass}`}
       aria-label={`Увеличить изображение: ${block.alt}${imageState === 'error' ? '. Изображение временно недоступно' : ''}`}
       aria-haspopup="dialog"
+      data-essay-image-presentation={faithful ? 'faithful' : 'cinematic'}
+      data-essay-image-fit={documentImage ? 'intrinsic' : 'editorial'}
     >
       <motion.span
-        className="absolute inset-0"
+        className={documentImage ? 'relative block' : 'absolute inset-0'}
       >
         {!imageReady && (
           <span className="absolute inset-0 flex items-center justify-center overflow-hidden bg-[#0d0d0d]">
@@ -189,13 +199,18 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
           decoding="async"
           sizes={sizes}
           data-image-state={imageState}
-          className={`h-full w-full object-cover grayscale-[0.08] transition-[opacity,transform,filter] duration-700 ease-out group-hover:scale-[1.022] group-hover:contrast-[1.045] ${imageReady ? 'opacity-100' : 'opacity-0'}`}
-          style={{ objectPosition: block.objectPosition || '50% 50%' }}
+          className={`w-full ${documentImage ? 'block h-auto object-contain' : faithful ? 'h-full object-cover' : 'h-full object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none ${imageReady ? 'opacity-100' : 'opacity-0'}`}
+          style={{
+            objectPosition: block.objectPosition || '50% 50%',
+            ...(documentImage ? { aspectRatio: `auto ${layoutRatio}` } : {}),
+          }}
         />
-        <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/38 via-transparent to-white/[0.035]" />
-        <span className="pointer-events-none absolute -inset-12 opacity-0 blur-3xl transition-opacity duration-700 group-hover:opacity-100 [background:radial-gradient(circle_at_72%_18%,rgba(212,175,55,0.12),transparent_38%)]" />
+        {!faithful && <>
+          <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/38 via-transparent to-white/[0.035]" />
+          <span className="pointer-events-none absolute -inset-12 opacity-0 blur-3xl transition-opacity duration-700 group-hover:opacity-100 [background:radial-gradient(circle_at_72%_18%,rgba(212,175,55,0.12),transparent_38%)]" />
+        </>}
       </motion.span>
-      <span className="pointer-events-none absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/65 opacity-0 backdrop-blur-md transition-all duration-300 group-hover:scale-105 group-hover:opacity-100 group-focus-visible:opacity-100">
+      <span className="pointer-events-none absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/75 text-white/90 opacity-0 transition-all duration-300 group-hover:scale-105 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
         <Maximize2 size={15} aria-hidden="true" />
       </span>
     </motion.button>
@@ -204,7 +219,7 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
   return (
     <>
       <motion.figure layout className="my-12">
-        {block.tilt === false ? image : <TiltCard intensity={4}>{image}</TiltCard>}
+        {faithful || block.tilt === false ? image : <TiltCard intensity={4}>{image}</TiltCard>}
         <ImageMeta block={block} />
       </motion.figure>
 
@@ -227,7 +242,7 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
               exit={{ opacity: 0 }}
               transition={{ duration: reduceMotion ? 0.12 : 0.28 }}
               style={reduceMotion ? undefined : { backdropFilter: 'blur(12px)' }}
-              className="theme-dark-island theme-dark-island-text fixed inset-0 z-[110] flex items-center justify-center bg-black/90 p-3 outline-none sm:p-5"
+              className="theme-dark-island theme-dark-island-text fixed inset-0 z-[110] flex items-center justify-center bg-black/90 p-3 pt-16 outline-none sm:p-5 sm:pt-20"
               onPointerDown={(event) => {
                 if (event.currentTarget === event.target) {
                   // Do not let the backdrop's compatibility mouse event steal
@@ -238,58 +253,15 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
               }}
             >
               <motion.div
-                // Transform-only zoom avoids a cross-portal shared-layout
-                // spring keeping the exit animation alive indefinitely in WebKit.
+                // This transform belongs only to modal entrance/exit; image
+                // magnification and panning use the native scrollport below.
                 initial={reduceMotion ? false : { scale: 0.985 }}
                 animate={{ scale: 1 }}
                 exit={reduceMotion ? undefined : { scale: 0.985 }}
                 transition={{ duration: reduceMotion ? 0.12 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="relative flex max-h-[94vh] max-w-[96vw] flex-col items-center"
+                className="relative flex h-full w-full min-h-0 max-w-[94vw] flex-col items-center"
               >
-                <div className="relative flex max-h-[86vh] max-w-[94vw] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/60 shadow-[0_35px_120px_rgba(0,0,0,0.75)]">
-                  <motion.img
-                    src={imageSrc}
-                    alt={block.alt}
-                    decoding="async"
-                    drag={zoomed}
-                    dragMomentum={false}
-                    dragElastic={0.08}
-                    animate={{ scale: zoomed ? 1.65 : 1 }}
-                    transition={{ type: 'spring', stiffness: 260, damping: 30 }}
-                    onDoubleClick={() => setZoomed((value) => !value)}
-                    className={`max-h-[84vh] max-w-[94vw] select-none object-contain ${zoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
-                  />
-                  <span className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/[0.035]" />
-                </div>
-
-                <div className="mt-3 flex w-full max-w-4xl flex-wrap items-center justify-between gap-3 px-1">
-                  <p id={captionId} className="theme-dark-island-muted min-w-0 flex-1 text-xs leading-relaxed">
-                    {block.caption}
-                    {block.credit ? <span className="theme-dark-island-subtle"> · {block.credit}</span> : null}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    {block.sourceUrl && (
-                      <a
-                        href={block.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="theme-dark-island-accent inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-3 text-[9px] font-bold uppercase tracking-[0.14em] transition hover:border-luxury-gold/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-island-accent)]"
-                      >
-                        Источник <ExternalLink size={11} />
-                      </a>
-                  )}
-                  <motion.button
-                    type="button"
-                    onClick={() => setZoomed((value) => !value)}
-                    whileTap={reduceMotion ? undefined : { scale: 0.92 }}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/45 text-white/60 transition hover:border-luxury-gold/30 hover:text-luxury-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold/70"
-                    aria-label={zoomed ? 'Уменьшить изображение' : 'Увеличить изображение'}
-                    aria-pressed={zoomed}
-                  >
-                    {zoomed ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
-                  </motion.button>
-                </div>
-              </div>
+                <EssayLightboxFigure block={block} imageSrc={imageSrc} captionId={captionId} />
             </motion.div>
 
             <motion.button
@@ -308,6 +280,46 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
       </AnimatePresence>,
       document.body,
       )}
+    </>
+  );
+}
+
+function EssayLightboxFigure({ block, imageSrc, captionId }: { block: Block<'image'>; imageSrc: string; captionId: string }) {
+  // The viewer's image has an independent native load/failure lifecycle.
+  const { ref, state, ready } = useNativeImageState(imageSrc);
+  const { stageRef, zoomed, setZoomed, panHandlers } = useReaderImageZoom(imageSrc, ready);
+  const dimensions = ready ? ref.current : null;
+  const toggle = () => { if (ready) setZoomed(value => !value); };
+  return (
+    <>
+      <div ref={stageRef} {...panHandlers} role="region" aria-label="Область изображения"
+        tabIndex={zoomed ? 0 : -1} data-zoom={zoomed}
+        className="reader-image-stage essay-lightbox-stage w-full flex-1"
+        style={{ '--reader-image-ratio': dimensions ? dimensions.naturalWidth / dimensions.naturalHeight : 1,
+          '--reader-image-native': (dimensions?.naturalWidth ?? 1) + 'px', '--reader-zoom-factor': 1.65 } as CSSProperties}>
+        <img ref={ref} src={imageSrc} alt={block.alt} decoding="async" draggable={false}
+          data-image-state={state} onDoubleClick={toggle} className="cursor-zoom-in" />
+        {!ready && <p role="status" className="theme-dark-island-muted m-auto px-6 text-center text-sm">
+          {state === 'error' ? 'Изображение временно недоступно' : 'Загрузка изображения…'}
+        </p>}
+      </div>
+      <div className="mt-3 flex w-full max-w-4xl shrink-0 flex-wrap items-center justify-between gap-3 px-1">
+        <p id={captionId} tabIndex={0} className="theme-dark-island-muted min-w-0 flex-1 max-h-[28dvh] overflow-auto text-sm leading-relaxed focus-visible:outline focus-visible:outline-2 focus-visible:outline-luxury-gold">
+          {block.caption}
+          {block.credit ? <span className="theme-dark-island-subtle"> · {block.credit}</span> : null}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {block.sourceUrl && <a href={block.sourceUrl} target="_blank" rel="noopener noreferrer"
+            className="theme-dark-island-accent inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-3 text-xs font-bold uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tlp-island-accent)]">
+            Источник <ExternalLink size={11} aria-hidden="true" />
+          </a>}
+          <button type="button" onClick={toggle} disabled={!ready}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/45 text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold disabled:opacity-40"
+            aria-label={zoomed ? 'Уменьшить изображение' : 'Увеличить изображение'} aria-pressed={zoomed}>
+            {zoomed ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
+          </button>
+        </div>
+      </div>
     </>
   );
 }
