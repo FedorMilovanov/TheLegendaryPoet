@@ -284,6 +284,29 @@ export const allMusicTracks: readonly MusicTrack[] = [
       { start: 122.20, label: 'Смиряется души моей тревога' },
     ],
   },
+  {
+    id: 'fet-siyala-noch',
+    title: 'Сияла ночь',
+    poet: 'Афанасий Фет',
+    poetId: 'afanasy-fet',
+    availability: 'published',
+    releaseOrder: 110,
+    publishedAt: '2026-12-01',
+    releaseYear: 2026,
+    duration: '3:18',
+    durationSeconds: 197.64,
+    audioUrl: '/audio/fet-siyala-noch.tlp-2026.mp3',
+    coverUrl: '/images/music/fet-siyala-noch-cover.webp',
+    wideCoverUrl: '/images/music/fet-siyala-noch-wide.webp',
+    description: 'Музыкальная версия стихотворения Афанасия Фета «Сияла ночь» (1877): кинематографический нуар-рэп, мужской речитатив, женские вокальные рефрены и гитарное эхо.',
+    theme: { accent: '#e5c28a', secondary: '#8fa7c5', surface: '#11131b' },
+    credits: [
+      'Стихи — А. Фет (1877)',
+      'Музыкальная генерация — Suno v6; редакция — The Legendary Poet',
+    ],
+    rightsNotice: 'Текст Фета (1877) — общественное достояние. Коммерческое использование официальной загрузки при активном Suno Pro — по условиям Suno; охрана ИИ-элементов зависит от юрисдикции.',
+
+  },
 ];
 
 /** Published entries only. This is the list passed into the persistent audio runtime. */

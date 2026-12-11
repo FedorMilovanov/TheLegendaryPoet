@@ -36,8 +36,25 @@ test('approved historical page is public; restricted scans remain hidden; origin
 
       const open = band.getByRole('button', { name: 'Рассмотреть полный оригинальный лист' });
       await open.click();
-      const viewer = band.locator('dialog');
+      const viewer = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Закрыть оригинал' }) });
+      const close = viewer.getByRole('button', { name: 'Закрыть оригинал' });
       await expect(viewer).toBeVisible();
+      await expect(close).toBeFocused();
+      await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG)).toMatchObject({ depth: 1, topLabel: 'poem-facsimile' });
+      const lockedY = await page.evaluate(() => Math.abs(parseFloat(document.body.style.top || '0')));
+      if (width === 390 && id === 'pushkin-2') {
+        await page.keyboard.press('Control+K');
+        const search = page.getByRole('dialog', { name: 'Поиск по сайту' });
+        await expect(search).toBeVisible();
+        await expect(search.getByRole('combobox')).toBeFocused();
+        await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG)).toMatchObject({ depth: 2, topLabel: 'command-palette' });
+        await page.keyboard.press('Escape');
+        await expect(search).toBeHidden();
+        await expect(viewer).toBeVisible();
+        await expect(close).toBeFocused();
+        await expect(page.locator('body')).toHaveCSS('position', 'fixed');
+        await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG)).toMatchObject({ depth: 1, topLabel: 'poem-facsimile' });
+      }
       if (id === 'pushkin-2') {
         await expect(viewer).toContainText('Альманах на 1830 год · издан в 1829');
         await expect(band.locator('p').filter({ hasText: 'Подлинная печать' }))
@@ -59,6 +76,23 @@ test('approved historical page is public; restricted scans remain hidden; origin
       expect(fit.scroll - fit.client, 'Default full-sheet view cannot overflow sideways').toBeLessThanOrEqual(1);
       expect(fit.left).toBeGreaterThanOrEqual(fit.viewLeft - 1);
       expect(fit.right).toBeLessThanOrEqual(fit.viewRight + 1);
+      // A width-fit original can overflow vertically even before zooming.
+      // Reach it through sequential keyboard navigation, never direct focus().
+      if (width === 1440 && id === 'pushkin-2') {
+        const originalStage = viewer.locator('[data-facsimile-stage]');
+        await expect(originalStage).toHaveAttribute('data-zoom', 'false');
+        await expect.poll(() => originalStage.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(1);
+        await expect(close).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(originalStage).toBeFocused();
+        await page.keyboard.press('PageDown');
+        await expect.poll(() => originalStage.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+        await page.keyboard.press('End');
+        await expect.poll(() => originalStage.evaluate(node => Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop))).toBeLessThanOrEqual(1);
+        await expect(originalStage).toBeFocused();
+        await expect(viewer).toBeVisible();
+        await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG)).toMatchObject({ depth: 1 });
+      }
       await expect(viewer.getByText('1 / ' + expectedCount)).toBeVisible();
       await expect(viewer.getByRole('link', { name: /Источник/ })).toHaveAttribute('target', '_blank');
       if (id === 'pushkin-2') {
@@ -83,6 +117,8 @@ test('approved historical page is public; restricted scans remain hidden; origin
       await page.keyboard.press('Escape');
       await expect(viewer).not.toBeVisible();
       await expect(open).toBeFocused();
+      await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG)).toMatchObject({ depth: 0 });
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(lockedY, 0);
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }

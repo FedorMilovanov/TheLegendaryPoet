@@ -137,20 +137,20 @@ export default function EssayPage() {
   const primarySourceCount = essay.sources?.filter((source) => source.kind === 'primary').length ?? 0;
 
   return (
-    <div className="min-h-screen bg-[#050505] pb-24 pt-28 text-white">
+    <div data-reading-route={`/essays/${essay.slug}`} className="min-h-screen bg-[#050505] pb-24 pt-24 text-white sm:pt-28">
       <ReadingProgress key={essay.slug} articleRef={articleRef} onActiveSectionChange={setActiveAnchor} />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Breadcrumbs items={breadcrumbs} className="mb-4" />
+        <Breadcrumbs items={breadcrumbs} className="mb-2 sm:mb-4" />
         <Link
           to="/articles"
-          className={`mb-8 inline-flex min-h-11 items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] theme-control-action transition-colors hover:text-cyan-300 ${readerFocusRing}`}
+          className={`mb-4 inline-flex min-h-11 items-center gap-2 text-[10px] sm:mb-8 font-bold uppercase tracking-[0.2em] theme-control-action transition-colors hover:text-cyan-300 ${readerFocusRing}`}
         >
           <ArrowLeft size={14} /> Все статьи
         </Link>
 
         <EssayHero essay={essay} />
 
-        <div data-essay-toc-grid className="mx-auto mt-14 grid max-w-6xl gap-4 lg:grid-cols-[clamp(220px,19vw,252px)_1fr] lg:gap-14 xl:gap-18">
+        <div data-essay-toc-grid className="mx-auto mt-8 grid sm:mt-14 max-w-6xl gap-4 lg:grid-cols-[clamp(220px,19vw,252px)_1fr] lg:gap-14 xl:gap-18">
           <aside aria-label="Оглавление и источники статьи" className="hidden lg:block">
             <div ref={tocRailRef} className="reader-sticky-panel sticky top-28 [--reader-sticky-top:7rem]">
               {toc.length > 0 && (

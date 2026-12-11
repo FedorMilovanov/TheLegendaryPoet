@@ -27,8 +27,6 @@ export function useAutoHideChrome() {
     let lastY = window.scrollY;
     let hidden = false;
     let preserveChromeForAnchor = false;
-    let ticking = false;
-    let pendingFrame: number | null = null;
     const chromeIsolation = createIsolationScope();
 
     const chromeElements = () => [
@@ -49,10 +47,9 @@ export function useAutoHideChrome() {
     };
 
     const apply = (next: boolean) => {
-      if (next !== hidden) {
-        hidden = next;
-        syncChromeAccessibility(hidden);
-      }
+      if (next === hidden) return;
+      hidden = next;
+      syncChromeAccessibility(hidden);
       root.classList.toggle('chrome-hidden', hidden);
     };
 
@@ -67,31 +64,25 @@ export function useAutoHideChrome() {
     const releaseAnchorChrome = () => { preserveChromeForAnchor = false; };
     const resumeAtRestoredPosition = () => { lastY = window.scrollY; };
 
+    // The browser already delivers a coalesced, passive document-scroll
+    // notification. Sample only scrollY; no layout measurement and no
+    // second animation-frame dependency for semantic chrome ownership.
     const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      pendingFrame = requestAnimationFrame(() => {
-        pendingFrame = null;
-        ticking = false;
-        // A fixed-body modal can temporarily report scrollY=0. It is not a reader gesture.
-        if (root.classList.contains('overlay-open')) return;
-        const y = window.scrollY;
-        if (preserveChromeForAnchor) {
-          lastY = y;
-          return;
-        }
-        const diff = y - lastY;
-        // Returning to the top is an invariant, not a thresholded scroll gesture:
-        // WebKit may coalesce small final scroll events below DELTA.
-        if (y <= SHOW_AT_TOP) {
-          apply(false);
-          lastY = y;
-        } else if (Math.abs(diff) >= DELTA) {
-          if (diff > 0 && y > HIDE_AFTER) apply(true);
-          else if (diff < 0) apply(false);
-          lastY = y;
-        }
-      });
+      if (root.classList.contains('overlay-open')) return;
+      const y = window.scrollY;
+      if (preserveChromeForAnchor) {
+        lastY = y;
+        return;
+      }
+      const diff = y - lastY;
+      if (y <= SHOW_AT_TOP) {
+        lastY = y;
+        apply(false);
+      } else if (Math.abs(diff) >= DELTA) {
+        lastY = y;
+        if (diff > 0 && y > HIDE_AFTER) apply(true);
+        else if (diff < 0) apply(false);
+      }
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -101,10 +92,6 @@ export function useAutoHideChrome() {
     releaseEvents.forEach(type => window.addEventListener(type, releaseAnchorChrome, { passive: true }));
     window.addEventListener('tlp-scroll-resumed', resumeAtRestoredPosition);
     return () => {
-      // A frame queued before route unmount must not restore stale chrome state.
-      if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
-      pendingFrame = null;
-      ticking = false;
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('tlp-reveal-chrome', revealOnNavigation);
       window.removeEventListener('tlp-anchor-navigation', preserveChromeForAnchorNavigation);

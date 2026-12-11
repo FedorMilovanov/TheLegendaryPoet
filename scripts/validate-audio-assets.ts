@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { readMp3StreamInfo } from './mp3-frame-header.mjs';
+import { readMp3Id3FrameIds, readMp3UnsyncedLyrics } from './mp3-id3-lyrics.mjs';
 import { allMusicTracks } from '../src/data/library/musicTracks';
 import { getPlaybackQueue } from '../src/data/musicCatalog';
 
@@ -96,6 +97,39 @@ for (const track of publishedTracks) {
         errors.push(`${track.id}: MP3 frame has ${streamInfo.channels} channel(s), but manifest declares stereo`);
       }
     }
+    if (track.id === 'fet-siyala-noch') {
+      const frameIds = readMp3Id3FrameIds(audio);
+      if (frameIds === null) {
+        errors.push(track.id + ': embedded ID3v2.4 frame structure is malformed or unsupported');
+      } else {
+        const embeddedCoverCount = frameIds.filter((frameId) => frameId === 'APIC').length;
+        if (embeddedCoverCount !== 1) {
+          errors.push(track.id + ': expected exactly one embedded front-cover APIC frame');
+        }
+        if (frameIds.includes('GEOB')) {
+          errors.push(track.id + ': stale C2PA GEOB manifest must not be embedded in the metadata-derived MP3');
+        }
+      }
+
+      const lyricFrames = readMp3UnsyncedLyrics(audio);
+      if (lyricFrames === null) {
+        errors.push(track.id + ': embedded ID3v2.4 USLT lyrics are malformed or unsupported');
+      } else {
+        const russianLyrics = lyricFrames.filter((frame) => frame.language === 'rus' && frame.description === '');
+        if (russianLyrics.length !== 1) {
+          errors.push(track.id + ': expected exactly one Russian USLT lyric frame with an empty description');
+        } else {
+          const lyrics = russianLyrics[0].text;
+          if (!lyrics.includes('за песнею твоей.')) {
+            errors.push(track.id + ': embedded Russian lyrics do not contain the approved phrase "за песнею твоей."');
+          }
+          if (lyrics.includes('за пе́снию твоей.')) {
+            errors.push(track.id + ': embedded Russian lyrics still contain the rejected phrase "за пе́снию твоей."');
+          }
+        }
+      }
+    }
+
     validated += 1;
   } catch (error) {
     audioExists = false;

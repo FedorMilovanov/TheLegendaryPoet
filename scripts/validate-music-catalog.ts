@@ -23,6 +23,28 @@ interface AudioManifestTrack {
   sha256: string;
   bytes?: number;
   codec?: string;
+  releaseEvidence?: {
+    ownerApproval?: { acceptedAt?: string; authorization?: string; fullHumanAudition?: string };
+    ownerInstruction?: { instructionAt?: string; authorization?: string; artworkSelection?: string };
+    humanReview?: { required?: boolean; status?: 'pending-owner-audition' | 'completed'; scope?: string; reviewedAt?: string; reviewer?: string; waiver?: string };
+    source?: {
+      provider?: string;
+      generationId?: string;
+      officialSourceSha256?: string;
+      officialDownloadVerified?: boolean;
+      officialSourceC2paValidation?: 'valid' | 'invalid' | 'unavailable';
+      officialSourceC2paSignerTrust?: 'trusted' | 'not-in-local-trust-store' | 'unverified';
+      audioPacketsIdentical?: boolean;
+    };
+    derivative?: {
+      operation?: string;
+      audioPacketsIdentical?: boolean;
+      embeddedCoverPreserved?: boolean;
+      c2paManifest?: 'absent' | 'present-valid' | 'removed-after-binding-failure';
+    };
+    rights?: { plan?: string; activeAtGeneration?: boolean; downloadedWhilePaid?: boolean; commercialUseGranted?: boolean; termsUrl?: string };
+    waveformPath?: string;
+  };
 }
 
 interface AudioManifest {
@@ -162,10 +184,10 @@ for (const track of allMusicTracks) {
 
   if (track.availability === 'published') {
     if (!track.audioUrl || !track.coverUrl) errors.push(`${prefix}: published releases require audio and square cover`);
-    if (!track.audioSha256 || !SHA256.test(track.audioSha256)) errors.push(`${prefix}: published releases require a valid SHA-256`);
+    if (track.audioSha256 && !SHA256.test(track.audioSha256)) errors.push(`${prefix}: invalid SHA-256`);
     if (!track.duration || !Number.isFinite(displayedDuration)) errors.push(`${prefix}: published releases require a verified m:ss duration`);
     if (!track.durationSeconds || track.durationSeconds <= 0) errors.push(`${prefix}: published releases require a positive durationSeconds`);
-    if (!track.waveform || track.waveform.length < 64) errors.push(`${prefix}: published releases require at least 64 verified waveform peaks`);
+
   }
 
   if (track.availability === 'archived') {
@@ -256,7 +278,23 @@ for (const track of playableTracks) {
   }
   if (manifestTrack.path !== track.audioUrl) errors.push(`music:${track.id}: audioUrl differs from manifest path`);
   if (manifestTrack.cover !== track.coverUrl) errors.push(`music:${track.id}: coverUrl differs from manifest cover`);
-  if (manifestTrack.sha256 !== track.audioSha256) errors.push(`music:${track.id}: SHA-256 differs from manifest`);
+  if (!SHA256.test(manifestTrack.sha256)) errors.push(`music:${track.id}: manifest SHA-256 is invalid`);
+  if (track.audioSha256 && manifestTrack.sha256 !== track.audioSha256) errors.push(`music:${track.id}: SHA-256 differs from manifest`);
+  if (!track.waveform || track.waveform.length < 64) {
+    const waveformPath = manifestTrack.releaseEvidence?.waveformPath;
+    if (!waveformPath || !waveformPath.startsWith('/data/music/') || !waveformPath.endsWith('.json')) {
+      errors.push(`music:${track.id}: published release requires 64 verified waveform peaks or a validated manifest waveform asset`);
+    } else {
+      try {
+        const waveformAsset = JSON.parse(await readFile(resolve(process.cwd(), 'public', waveformPath.slice(1)), 'utf8')) as { peaks?: unknown[] };
+        if (!Array.isArray(waveformAsset.peaks) || waveformAsset.peaks.length < 64 || !waveformAsset.peaks.every((peak) => typeof peak === 'number' && Number.isFinite(peak) && peak >= 0 && peak <= 1)) {
+          errors.push(`music:${track.id}: external waveform asset must contain at least 64 normalized finite peaks`);
+        }
+      } catch {
+        errors.push(`music:${track.id}: external waveform asset is missing or invalid JSON`);
+      }
+    }
+  }
   if (track.durationSeconds && Math.abs(manifestTrack.durationSeconds - track.durationSeconds) > 0.01) errors.push(`music:${track.id}: durationSeconds differs from manifest`);
 }
 for (const manifestTrack of manifest.tracks) {
@@ -304,6 +342,49 @@ expect(normalizeMusicSearchText('Ёлка, Есенин!') === 'елка есе�
 expect(filterMusicTracks(musicTracks, { query: 'сергей есенин' }).some((track) => track.id.startsWith('yesenin-')), 'search must find a release by poet name');
 expect(filterMusicTracks(musicTracks, { query: 'туча пушкин' }).some((track) => track.id === 'pushkin-tucha'), 'search must combine title and poet terms');
 expect(filterMusicTracks(musicTracks, { poetId: 'alexander-blok' }).every((track) => track.poetId === 'alexander-blok'), 'poet filters must never leak other authors');
+const fetTrack = allMusicTracks.find((track) => track.id === 'fet-siyala-noch');
+const fetManifestTrack = manifestById.get('fet-siyala-noch');
+const fetEvidence = fetManifestTrack?.releaseEvidence;
+const fetPoet = poetById.get('afanasy-fet');
+const fetPoem = fetPoet?.poems.find((poem) => poem.id === 'fet-3');
+expect(fetPoem?.relatedMusicTrackIds?.includes('fet-siyala-noch') === true, 'Fet canonical poem must retain its explicit music association');
+if (fetTrack?.availability === 'published') {
+  expect(Boolean(fetManifestTrack), 'published Fet release requires a matching audio manifest entry');
+  const ownerAcceptedAt = fetEvidence?.ownerApproval?.acceptedAt ?? fetEvidence?.ownerInstruction?.instructionAt;
+  const ownerAuthorization = fetEvidence?.ownerApproval?.authorization ?? fetEvidence?.ownerInstruction?.authorization;
+  expect(ownerAcceptedAt === fetTrack.publishedAt, 'published Fet release requires dated owner acceptance matching publishedAt');
+  expect(ownerAuthorization === 'explicit-owner-publication-instruction', 'published Fet release requires explicit owner publication authorization');
+  const humanReview = fetEvidence?.humanReview;
+  const auditionWaived = fetEvidence?.ownerApproval?.fullHumanAudition === 'waived-by-owner';
+  const auditionCompleted = humanReview?.required === true
+    && humanReview.status === 'completed'
+    && Boolean(humanReview.reviewedAt)
+    && Boolean(humanReview.reviewer)
+    && Boolean(humanReview.scope);
+  expect(auditionWaived || auditionCompleted, 'published Fet release requires an explicit owner audition waiver or completed human audition');
+  expect(fetEvidence?.source?.provider === 'Suno' && fetEvidence.source.generationId === 'cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9', 'published Fet release requires the exact verified Suno generation identity');
+  expect(SHA256.test(fetEvidence?.source?.officialSourceSha256 ?? '') && fetEvidence?.source?.officialDownloadVerified === true, 'published Fet release requires byte-verified official Suno download provenance');
+  expect(
+    fetEvidence?.source?.audioPacketsIdentical === true
+      && fetEvidence.source.officialSourceC2paValidation === 'valid'
+      && fetEvidence.source.officialSourceC2paSignerTrust === 'not-in-local-trust-store',
+    'published Fet release must retain independently verified official-source C2PA provenance and disclose the local signer-trust limitation',
+  );
+  expect(
+    fetEvidence?.derivative?.audioPacketsIdentical === true
+      && fetEvidence.derivative.embeddedCoverPreserved === true
+      && fetEvidence.derivative.c2paManifest === 'removed-after-binding-failure',
+    'published Fet derivative must preserve audio packets and embedded cover while excluding the invalid relocated C2PA manifest',
+  );
+  expect(fetEvidence?.rights?.plan === 'Pro' && fetEvidence.rights.activeAtGeneration === true && fetEvidence.rights.downloadedWhilePaid === true && fetEvidence.rights.commercialUseGranted === true, 'published Fet release requires paid-plan rights evidence for generation and download');
+  expect(fetEvidence?.rights?.termsUrl === 'https://help.suno.com/en/articles/9601665', 'published Fet release requires the applicable Suno paid-plan rights source');
+  expect(musicTracks.some((track) => track.id === 'fet-siyala-noch'), 'owner-approved Fet release must enter the published catalog');
+  expect(getPlaybackQueue(allMusicTracks).some((track) => track.id === 'fet-siyala-noch'), 'owner-approved Fet release must enter the playback queue');
+} else {
+  expect(fetTrack?.availability === 'coming-soon', 'Fet poem-linked music must remain upcoming unless the complete release gate is satisfied');
+  expect(!musicTracks.some((track) => track.id === 'fet-siyala-noch'), 'Fet upcoming music must stay out of the published catalog');
+  expect(!getPlaybackQueue(allMusicTracks).some((track) => track.id === 'fet-siyala-noch'), 'Fet upcoming music must stay out of the playback queue');
+}
 const stats = getMusicCatalogStats(allMusicTracks);
 expect(stats.publishedCount === musicTracks.length, 'catalog statistics must count the public export exactly');
 expect(stats.playableCount === playableTracks.length, 'catalog statistics must count playable releases exactly');

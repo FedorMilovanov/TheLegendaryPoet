@@ -55,7 +55,7 @@ export default defineConfig({
     },
     {
       name: 'webkit-reader-desktop',
-      testMatch: /premium-reader-certification\.spec\.mjs/,
+      testMatch: /(premium-reader-certification|poets-status)\.spec\.mjs/,
       use: {
         browserName: 'webkit',
         viewport: { width: 1440, height: 1000 },

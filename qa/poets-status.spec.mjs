@@ -4,6 +4,9 @@ import { contrastRatio } from './contrast-helpers.mjs';
 
 const BASE_URL = process.env.QA_BASE_URL || 'http://127.0.0.1:4173';
 
+// Trace is worker-scoped; keep it at file scope rather than inside a nested describe.
+test.use({ trace: 'retain-on-failure' });
+
 // Clean component screenshots suppress fixed chrome and animated cursor:
  // a stitched mobile nav screenshot must not have its 3rd row occluded by
  // the live sticky header. Runtime dock/header behavior is tested separately.
@@ -37,12 +40,65 @@ async function assertReachableBeyondDock(entry) {
   }, { message: 'Contents entry must be visible and unobscured by the mobile dock' }).toBe(true);
 }
 
+// The closed shortcut yields to the reading surface. Exercise that real state
+// before returning to the biography, where its non-hero geometry is relevant.
+async function preparePickerPhase(page, picker, phase) {
+  const trigger = picker.locator('summary');
+  if (phase === 'scrolled') {
+    const firstPoem = page.locator('.luxury-card[id^="poem-"]').first();
+    await expect(firstPoem).toBeAttached();
+    await firstPoem.scrollIntoViewIfNeeded();
+    await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+    await expect(trigger).toBeHidden();
+    await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+    await expect.poll(() => page.locator('.poet-hero-surface').evaluate(
+      hero => hero.getBoundingClientRect().bottom,
+    )).toBeLessThan(0);
+    await expect(picker).toHaveAttribute('data-hero-visible', 'false');
+  } else {
+    await expect(picker).toHaveAttribute('data-hero-visible', 'true');
+  }
+  await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+  await expect(trigger).toBeVisible();
+}
+
 const BLOK_POEM_IDS = ['blok-1', 'blok-2', 'blok-3', 'blok-4', 'blok-5', 'blok-6', 'blok-7', 'blok-9', 'blok-10', 'blok-11', 'blok-8', 'blok-12', 'blok-13', 'blok-14', 'blok-15', 'blok-16', 'blok-17', 'blok-18', 'blok-19', 'blok-20', 'blok-21'];
 const BLOK_LAST_ANCHOR = '#poem-' + BLOK_POEM_IDS.at(-1);
 
 test.describe('poets result status accessibility', () => {
-  // Permanent selection must be reachable before the 8–16k px biography
-  // and throughout long poem cards, without rewriting canonical fragments.
+  test.afterEach(async ({ page }, testInfo) => {
+    if (testInfo.status === testInfo.expectedStatus || page.isClosed()) return;
+    const evidence = await page.evaluate(() => {
+      const picker = document.querySelector('[data-poem-picker]');
+      const read = node => {
+        if (!node) return null;
+        const r = node.getBoundingClientRect(), style = getComputedStyle(node);
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+          visibility: style.visibility, display: style.display, opacity: style.opacity };
+      };
+      const target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
+      const command = document.querySelector('[role="dialog"][aria-label="Поиск по сайту"]');
+      const commandInput = command?.querySelector('[role="combobox"]');
+      return { url: location.href, scrollY, width: innerWidth, height: innerHeight,
+        active: document.activeElement?.outerHTML.slice(0, 240),
+        command: { open: Boolean(command), overlayOpen: document.documentElement.classList.contains('overlay-open'),
+          inputFocused: Boolean(commandInput && document.activeElement === commandInput),
+          activeOption: commandInput?.getAttribute('aria-activedescendant'),
+          events: window.__tlpQaCommandEvents ?? [] },
+        picker: { open: picker?.open, hero: picker?.dataset.heroVisible,
+          index: picker?.dataset.indexVisible, reading: picker?.dataset.readingVisible,
+          trigger: read(picker?.querySelector('summary')), menu: read(picker?.querySelector('nav')) },
+        target: read(target), dock: read(document.querySelector('.mobile-dock')),
+        header: read(document.querySelector('.site-header')), scrollTop: read(document.querySelector('.scroll-top-btn')) };
+    }).catch(error => ({ unavailable: String(error) }));
+    const body = JSON.stringify({ test: testInfo.title, project: testInfo.project.name,
+      retry: testInfo.retry, evidence }, null, 2);
+    console.log('POET_PICKER_FAILURE_GEOMETRY', body);
+    await testInfo.attach('picker-failure-geometry', { body, contentType: 'application/json' });
+  });
+
+  // The hero shortcut remains available through the biography, then yields to
+  // the canonical inline index and poem text so it cannot cover verse lines.
   for (const [poetId, total] of [['alexander-pushkin', 10], ['alexander-blok', BLOK_POEM_IDS.length]]) {
     for (const width of [390, 1440]) {
       test('persistent poem picker ' + poetId + ' at ' + width + 'px', async ({ page }, testInfo) => {
@@ -53,14 +109,11 @@ test.describe('poets result status accessibility', () => {
         const trigger = picker.locator('summary');
         await expect(trigger).toBeVisible();
         await expect(trigger).toContainText('Выбрать стих');
-        // Absolute-positioned descendants of closed <details> must have no
-        // visible geometry, even when a pixel scanner walks the entire DOM.
         const sheet = picker.locator('nav.poet-poem-picker-menu');
         await expect(sheet).toBeHidden();
         expect(await sheet.boundingBox()).toBeNull();
-        // The control is usable without first scrolling to the editorial index.
         const position = await trigger.boundingBox();
-        expect(position).not.toBeNull();
+        expect(position, 'Hero shortcut must have visible geometry').not.toBeNull();
         expect(position.y).toBeGreaterThanOrEqual(0);
         expect(position.y + position.height).toBeLessThanOrEqual(901);
         if (width === 390) {
@@ -74,6 +127,7 @@ test.describe('poets result status accessibility', () => {
           });
           expect(clearHero, 'Closed poem picker must not obscure the hero title').toBe(true);
         }
+
         await trigger.click();
         await expect(picker).toHaveAttribute('open', '');
         await expect(sheet).toBeVisible();
@@ -95,10 +149,18 @@ test.describe('poets result status accessibility', () => {
         await expect(picker).not.toHaveAttribute('open', '');
         await expect(page.locator(hash)).toBeVisible();
         if (width === 390) await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-        await expect.poll(() => page.locator(hash).evaluate((node) => {
+        await expect.poll(() => page.locator(hash).evaluate(node => {
           const { top } = node.getBoundingClientRect();
           return top >= 0 && top < 300;
-        })).toBe(true);
+        }), { message: 'Chosen poem must land in the actual reading viewport' }).toBe(true);
+        await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+        await expect(trigger).toBeHidden();
+
+        // The quick picker returns in the biography, where it no longer covers
+        // the long poem reading surface.
+        await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+        await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+        await expect(trigger).toBeVisible();
         await trigger.click();
         await expect(picker).toHaveAttribute('open', '');
         await expect(picker.locator('a[href="' + hash + '"]')).toHaveAttribute('aria-current', 'location');
@@ -111,32 +173,144 @@ test.describe('poets result status accessibility', () => {
     }
   }
 
-  test('closed floating picker yields to visible inline index and returns at poem text', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name === 'webkit-reader-desktop', 'Core and mobile index visibility coverage');
-    const viewports = [{ width: 390, height: 844 }];
-    if (testInfo.project.name === 'chromium-core') viewports.push({ width: 1440, height: 900 });
-    for (const viewport of viewports) {
+  test('closed floating picker yields to Memory Places prose on Lermontov and Yesenin', async ({ page }, testInfo) => {
+    test.skip(!['chromium-core', 'iphone-safari', 'webkit-reader-desktop'].includes(testInfo.project.name),
+      'Memory Places overlap is certified in Chromium, iPhone Safari, and desktop WebKit');
+    const viewport = testInfo.project.name === 'iphone-safari'
+      ? { width: 390, height: 844 }
+      : { width: 1280, height: 720 };
+
+    for (const poetId of ['mikhail-lermontov', 'sergei-yesenin']) {
+      await page.setViewportSize(viewport);
+      await page.goto(BASE_URL + '/poets/' + poetId + '/', { waitUntil: 'domcontentloaded' });
+      const picker = page.locator('[data-poem-picker]');
+      const trigger = picker.locator('summary');
+      await expect(trigger).toBeVisible();
+
+      const memoryPlaces = page.locator('#memory-places');
+      await expect(memoryPlaces).toBeAttached({ timeout: 20000 });
+      for (const selector of ['.memory-lead', '.memory-event-text']) {
+        const prose = memoryPlaces.locator(selector).first();
+        await expect(prose).toBeVisible({ timeout: 20000 });
+        await prose.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+        await expect(trigger).toBeHidden();
+
+        // Align the prose vertically with the fixed shortcut. The wide lead
+        // must overlap in both axes; a narrow event column can be horizontally
+        // disjoint at desktop widths. In either case the closed control must
+        // yield to the real reading surface.
+        await prose.evaluate(node => {
+          const trigger = document.querySelector('[data-poem-picker] summary');
+          if (!trigger) throw new Error('Poem picker summary is missing');
+          const triggerRect = trigger.getBoundingClientRect();
+          const proseRect = node.getBoundingClientRect();
+          const delta = proseRect.top + proseRect.height / 2
+            - (triggerRect.top + triggerRect.height / 2);
+          const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+          const targetScroll = Math.min(maxScroll, Math.max(0, scrollY + delta));
+          window.scrollTo({ top: targetScroll, behavior: 'instant' });
+        });
+
+        const geometry = await prose.evaluate(node => {
+          const picker = document.querySelector('[data-poem-picker]');
+          const trigger = picker?.querySelector('summary');
+          const a = trigger?.getBoundingClientRect();
+          const b = node.getBoundingClientRect();
+          const pickerStyle = picker ? getComputedStyle(picker) : null;
+          const triggerStyle = trigger ? getComputedStyle(trigger) : null;
+          const hasGeometry = Boolean(a && a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0);
+          const horizontalOverlap = Boolean(hasGeometry && a.left < b.right && a.right > b.left);
+          const verticalOverlap = Boolean(hasGeometry && a.top < b.bottom && a.bottom > b.top);
+          const rectanglesIntersect = horizontalOverlap && verticalOverlap;
+          return {
+            pickerVisibility: pickerStyle?.visibility ?? 'missing',
+            triggerVisibility: triggerStyle?.visibility ?? 'missing',
+            hasGeometry,
+            horizontalOverlap,
+            verticalOverlap,
+            rectanglesIntersect,
+            textInViewport: b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight,
+            triggerRect: a ? { top: a.top, bottom: a.bottom, left: a.left, right: a.right } : null,
+            textRect: { top: b.top, bottom: b.bottom, left: b.left, right: b.right },
+          };
+        });
+        await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+        expect(geometry.textInViewport, JSON.stringify(geometry)).toBe(true);
+        expect(geometry.hasGeometry, JSON.stringify(geometry)).toBe(true);
+        expect(geometry.verticalOverlap, JSON.stringify(geometry)).toBe(true);
+        // A mandatory positive overlap witness for each author and browser:
+        // never let a disjoint event column replace the wide lead proof.
+        if (selector === '.memory-lead' || geometry.horizontalOverlap) {
+          expect(geometry.rectanglesIntersect, JSON.stringify(geometry)).toBe(true);
+        } else {
+          expect(geometry.rectanglesIntersect, JSON.stringify(geometry)).toBe(false);
+        }
+        expect(geometry.pickerVisibility, JSON.stringify(geometry)).toBe('hidden');
+        expect(geometry.triggerVisibility, JSON.stringify(geometry)).toBe('hidden');
+        if (testInfo.project.name === 'webkit-reader-desktop') {
+          await testInfo.attach(
+            'memory-places-picker-' + poetId + '-' + selector.slice(1),
+            { body: await page.screenshot({ fullPage: false }), contentType: 'image/png' },
+          );
+        }
+      }
+
+      // Leaving the exhibit restores the shortcut in biography.
+      await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+      await expect(trigger).toBeVisible();
+
+      // A reader who deliberately opened the menu before scrolling keeps an
+      // operable control; the closed-menu yield rule must not hide an open menu.
+      await trigger.click();
+      await expect(picker).toHaveAttribute('open', '');
+      const lead = memoryPlaces.locator('.memory-lead').first();
+      await lead.scrollIntoViewIfNeeded();
+      await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+      await expect(picker).toHaveAttribute('open', '');
+      await expect(trigger).toBeVisible();
+      await expect(picker.locator('.poet-poem-picker-menu')).toBeVisible();
+      await expect(picker.locator('.poet-poem-picker-menu a').first()).toBeVisible();
+    }
+  });
+
+  // Each viewport is an independent cold document and receives the ordinary
+  // per-test deadline. A slow first viewport must not consume the next one's
+  // assertion budget. Keep the same assertions and desktop screenshot witness.
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    test(`closed floating picker yields to the inline index and poem text, then returns in biography: ${viewport.width}px`, async ({ page }, testInfo) => {
+      test.skip(!['chromium-core', 'iphone-safari', 'webkit-reader-desktop'].includes(testInfo.project.name),
+        'Inline index and poem-text overlap is certified in Chromium, iPhone Safari, and desktop WebKit');
+      test.skip(testInfo.project.name === 'iphone-safari' && viewport.width === 1440,
+        'Desktop viewport is covered by Chromium and desktop WebKit');
       await page.setViewportSize(viewport);
       await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
       const index = page.locator('.poet-reading-index');
       const picker = page.locator('[data-poem-picker]');
+      const trigger = picker.locator('summary');
       await expect(index.locator('a[href="#poem-blok-11"]')).toBeAttached();
+      await expect(picker).toHaveAttribute('data-hero-visible', 'true');
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+      await expect(trigger).toBeVisible();
+
       const geometry = () => index.evaluate(node => {
         const rect = node.getBoundingClientRect();
         const shortcut = document.querySelector('[data-poem-picker]');
         return {
           top: rect.top, bottom: rect.bottom, width: rect.width,
           viewportHeight: innerHeight, scrollY,
+          heroVisible: shortcut?.getAttribute('data-hero-visible'),
           indexVisible: shortcut?.getAttribute('data-index-visible'),
-          // Independently verify the reading viewport, not only the component's
-          // IntersectionObserver state. The shortcut leaves 100px at either edge.
+          readingVisible: shortcut?.getAttribute('data-reading-visible'),
           intersectsReadingViewport: rect.width > 0 && rect.bottom > 100 && rect.top < innerHeight - 100,
         };
       });
       try {
-        // A one-shot synthetic scroll can land before late biography/museum
-        // geometry changes, especially in WebKit. Exercise the reader's actual
-        // anchor navigation and existing hash-layout correction instead.
+        await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+        await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+        await expect(trigger).toBeVisible();
+
         const jump = page.getByRole('link', { name: /К оглавлению стихов/ });
         await expect(jump).toHaveAttribute('href', '#blok-contents');
         await jump.click();
@@ -145,16 +319,30 @@ test.describe('poets result status accessibility', () => {
           message: 'Inline index must actually intersect the reading viewport',
         }).toBe(true);
         await expect(picker).toHaveAttribute('data-index-visible', 'true');
-        await expect(picker.locator('summary')).toBeHidden();
+        await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+        await expect(trigger).toBeHidden();
+        if (testInfo.project.name === 'webkit-reader-desktop' && viewport.width === 1440) {
+          await testInfo.attach('inline-index-picker-overlap-1440', {
+            body: await page.screenshot({ fullPage: false }),
+            contentType: 'image/png',
+          });
+        }
+
         await index.locator('a[href="#poem-blok-11"]').click();
         await expect(page).toHaveURL(/#poem-blok-11$/);
         await expect.poll(async () => (await geometry()).intersectsReadingViewport, {
           message: 'Inline index must leave the reading viewport after poem navigation',
         }).toBe(false);
         await expect(picker).toHaveAttribute('data-index-visible', 'false');
-        await expect(picker.locator('summary')).toBeVisible();
-        await picker.locator('summary').click();
-        await expect(picker).toHaveAttribute('open', '');
+        await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+        await expect(trigger).toBeHidden();
+
+        await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+        await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+        await expect(trigger).toBeVisible();
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await expect.poll(() => picker.getAttribute('data-hero-visible')).toBe('true');
+        await expect(trigger).toBeVisible();
       } catch (error) {
         const evidence = await geometry().catch(() => null);
         const path = testInfo.outputPath('inline-index-geometry-' + viewport.width + '.json');
@@ -164,7 +352,52 @@ test.describe('poets result status accessibility', () => {
         });
         throw error;
       }
-    }
+    });
+  }
+
+  test('open or focused poem picker remains operable during reading-surface entry', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
+    const picker = page.locator('[data-poem-picker]');
+    const trigger = picker.locator('summary');
+    const sheet = picker.getByRole('navigation', { name: 'Быстрый выбор стихотворения' });
+    const poem = page.locator('#poem-blok-11');
+    const poemButton = poem.getByRole('button', { name: /из архива|в архив/ }).first();
+    await expect(poem).toBeAttached();
+    const enterReading = async () => {
+      await poem.evaluate(node => node.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+    };
+    const leaveReading = async () => {
+      await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+      await expect(trigger).toBeVisible();
+    };
+    await leaveReading();
+    await trigger.click();
+    await expect(sheet).toBeVisible();
+    await enterReading();
+    await expect(picker).toHaveAttribute('open', '');
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(picker).not.toHaveAttribute('open', '');
+    await expect(sheet).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeVisible();
+    await poemButton.focus();
+    await expect(poemButton).toBeFocused();
+    await expect(trigger).toBeHidden();
+
+    await leaveReading();
+    await trigger.focus();
+    await expect(trigger).toBeFocused();
+    await enterReading();
+    await expect(picker).not.toHaveAttribute('open', '');
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeVisible();
+    await poemButton.focus();
+    await expect(poemButton).toBeFocused();
+    await expect(trigger).toBeHidden();
   });
 
   test('same-author SPA search and native fragment history keep both poem indexes current', async ({ page }, testInfo) => {
@@ -194,6 +427,10 @@ test.describe('poets result status accessibility', () => {
     await page.goForward();
     await expect(page).toHaveURL(/#poem-blok-11$/);
     await current('#poem-blok-11');
+    await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+    await expect(picker.locator('summary')).toBeHidden();
+    await page.locator('.poet-bio-intro').scrollIntoViewIfNeeded();
+    await expect(picker).toHaveAttribute('data-reading-visible', 'false');
     await expect(picker.locator('summary')).toBeVisible();
     await picker.locator('summary').click();
     await picker.locator('a[href="#poem-blok-1"]').click();
@@ -240,7 +477,7 @@ test.describe('poets result status accessibility', () => {
     }
   });
 
-  test('desktop floating poem picker never occludes the existing scroll-to-top control', async ({ page }, testInfo) => {
+  test('desktop floating picker yields to poem text while scroll-to-top remains available', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium-core', 'Desktop shared-controls geometry belongs to Chromium QA');
     for (const viewport of [{ width: 768, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
       await page.setViewportSize(viewport);
@@ -248,34 +485,35 @@ test.describe('poets result status accessibility', () => {
       const picker = page.locator('[data-poem-picker]');
       const trigger = picker.locator('summary');
       const scrollTop = page.locator('.scroll-top-btn');
-      await expect(trigger).toBeVisible();
-      // Measure the two controls where both are meant to be available:
-      // inside a hydrated poem, not at an arbitrary offset in the inline index.
       const lastPoem = page.locator('.luxury-card[id^="poem-"]').last();
       await expect(page.locator('.luxury-card[id^="poem-"]')).toHaveCount(10);
-      await lastPoem.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await expect(picker).toHaveAttribute('data-index-visible', 'false');
+      // The biography is now the shared-controls surface, not the poem text.
+      await page.locator('.poet-bio-intro').evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
       await expect(trigger).toBeVisible();
       await expect(scrollTop).toBeVisible();
-
-      const gap = await page.evaluate(() => {
-        const triggerRect = document.querySelector('[data-poem-picker] summary')?.getBoundingClientRect();
-        const scrollTopRect = document.querySelector('.scroll-top-btn')?.getBoundingClientRect();
-        if (!triggerRect || !scrollTopRect) return null;
-        return {
-          horizontal: scrollTopRect.left - triggerRect.right,
-          verticallyAligned: triggerRect.top < scrollTopRect.bottom && triggerRect.bottom > scrollTopRect.top,
-        };
-      });
-      expect(gap).not.toBeNull();
-      expect(gap.verticallyAligned).toBe(true);
-      expect(gap.horizontal, 'Floating poem picker must leave an 8px+ gap before scroll-to-top').toBeGreaterThanOrEqual(8);
+      await expect.poll(() => page.evaluate(() => {
+        const a = document.querySelector('[data-poem-picker] summary')?.getBoundingClientRect();
+        const b = document.querySelector('.scroll-top-btn')?.getBoundingClientRect();
+        return Boolean(a && b && a.top < b.bottom && a.bottom > b.top && b.left - a.right >= 8);
+      }), { message: 'Both biography controls must remain reachable with an 8px gap' }).toBe(true);
       await trigger.click();
       await expect(picker).toHaveAttribute('open', '');
+      await expect(picker.locator('nav')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(picker).not.toHaveAttribute('open', '');
+      await expect(trigger).toBeFocused();
+      // Move focus into the real reading target before scrolling; an intentionally
+      // focused shortcut is required to remain visible by the accessibility test.
+      await page.locator('.poet-contents-jump[href="#poem-contents"]').focus();
+      await lastPoem.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect(picker).toHaveAttribute('data-reading-visible', 'true');
+      await expect(trigger).toBeHidden();
+      await expect(scrollTop).toBeVisible();
       await scrollTop.click();
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(10);
+      await expect(picker).toHaveAttribute('data-reading-visible', 'false');
+      await expect(trigger).toBeVisible();
     }
   });
 
@@ -344,14 +582,7 @@ test.describe('poets result status accessibility', () => {
         await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
         const picker = page.locator('[data-poem-picker]');
         const trigger = picker.locator('summary');
-        await expect(trigger).toBeVisible();
-        if (phase === 'scrolled') {
-          await page.locator('.luxury-card[id^="poem-"]').first().scrollIntoViewIfNeeded();
-          await expect.poll(() => page.locator('.poet-hero-surface').evaluate(
-            (hero) => hero.getBoundingClientRect().bottom,
-          )).toBeLessThan(0);
-          await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-        }
+        await preparePickerPhase(page, picker, phase);
         const closed = await page.evaluate(() => {
           const button = document.querySelector('[data-poem-picker] summary')?.getBoundingClientRect();
           const header = document.querySelector('.site-header')?.getBoundingClientRect();
@@ -398,13 +629,7 @@ test.describe('poets result status accessibility', () => {
       await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
       await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
       const picker = page.locator('[data-poem-picker]');
-      if (phase === 'scrolled') {
-        await page.locator('.luxury-card[id^="poem-"]').first().scrollIntoViewIfNeeded();
-        await expect.poll(() => page.locator('.poet-hero-surface').evaluate(
-          (hero) => hero.getBoundingClientRect().bottom,
-        )).toBeLessThan(0);
-        await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-      }
+      await preparePickerPhase(page, picker, phase);
       await picker.locator('summary').click();
       await expect(picker).toHaveAttribute('open', '');
       await page.setViewportSize({ width: 568, height: 320 });
@@ -435,10 +660,10 @@ test.describe('poets result status accessibility', () => {
   // reader journey, rather than interrupting a previous long hash scroll.
   for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 667 }]) {
     for (const scale of [1.5, 2]) {
-      test('resized poem picker ' + viewport.width + 'px at ' + scale * 100 + '% text', async ({ page }, testInfo) => {
-        test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name),
-          'Text-resize geometry belongs to Chromium and Safari');
-        for (const phase of ['hero', 'scrolled']) {
+      for (const phase of ['hero', 'scrolled']) {
+        test('resized poem picker ' + viewport.width + 'px at ' + scale * 100 + '% text: ' + phase, async ({ page }, testInfo) => {
+          test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name),
+            'Text-resize geometry belongs to Chromium and Safari');
           await page.setViewportSize(viewport);
           await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
           await page.evaluate((value) => {
@@ -447,18 +672,7 @@ test.describe('poets result status accessibility', () => {
           }, scale);
           const picker = page.locator('[data-poem-picker]');
           const trigger = picker.locator('summary');
-          await expect(trigger).toBeVisible();
-          if (phase === 'scrolled') {
-            // The full poem corpus loads asynchronously and changes document height.
-            // Scroll to a real reading card rather than assuming 4000px clears the hero.
-            const firstPoem = page.locator('.luxury-card[id^="poem-"]').first();
-            await expect(firstPoem).toBeAttached();
-            await firstPoem.scrollIntoViewIfNeeded();
-            await expect.poll(() => page.locator('.poet-hero-surface').evaluate(
-              (hero) => hero.getBoundingClientRect().bottom,
-            )).toBeLessThan(0);
-            await expect(picker).toHaveAttribute('data-hero-visible', 'false');
-          }
+          await preparePickerPhase(page, picker, phase);
           await trigger.click();
           const nav = picker.getByRole('navigation', { name: 'Быстрый выбор стихотворения' });
           await expect(nav).toBeVisible();
@@ -518,8 +732,8 @@ test.describe('poets result status accessibility', () => {
             await testInfo.attach('resized-picker-' + phase, { path, contentType: 'application/json' });
             throw error;
           }
-        }
-      });
+        });
+      }
     }
   }
 
@@ -563,9 +777,11 @@ test.describe('poets result status accessibility', () => {
     await expect(pulse).toBeVisible();
     await expect(pulse.locator('xpath=..')).toContainText(/\d+(?:[.,]\d+)?/);
   });
-  test('Blok contents preserve the complete corpus and five Kulikovo parts and responsive two-column navigation', async ({ page }, testInfo) => {
-    const widths = testInfo.project.name === 'chromium-core' ? [390, 1440] : [390];
-    for (const width of widths) {
+  // Each independent viewport gets the existing 45-second test budget.
+  // Preserve all corpus, focus, contrast and early/late screenshot assertions.
+  for (const width of [390, 1440]) {
+    test(`Blok contents preserve the complete corpus and five Kulikovo parts and responsive two-column navigation at ${width}px`, async ({ page }, testInfo) => {
+      test.skip(width === 1440 && testInfo.project.name !== 'chromium-core', 'Desktop layout is covered by chromium-core');
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${BASE_URL}/poets/alexander-blok`, { waitUntil: 'domcontentloaded' });
 
@@ -693,8 +909,8 @@ test.describe('poets result status accessibility', () => {
         await guide.screenshot({ path: `qa-artifacts/blok-reading-index-${width}-light.png`, style: READING_INDEX_CAPTURE_STYLE });
         await page.evaluate(() => document.documentElement.classList.remove('theme-light'));
       }
-    }
-  });
+    });
+  }
 
 
   test('failed full-corpus request openly labels the legacy fallback', async ({ page }) => {
@@ -1016,47 +1232,76 @@ test.describe('poets result status accessibility', () => {
         for (const title of await cards.locator('h3').allTextContents()) {
           expect(title).not.toMatch(/««|»»/u);
         }
-        await expect(nav).toHaveAttribute('id', 'poem-contents');
-        // Native/WebKit fragment focus must not depend on a transient tabindex
-        // added and then removed by the shared scroll coordinator.
-        await expect(nav).toHaveAttribute('tabindex', '-1');
-        if (width >= 640) await expect(nav.locator('.poet-reading-count')).toBeHidden();
-        else await expect(nav.locator('.poet-reading-count')).toBeVisible();
-        const jump = page.getByRole('link', { name: 'К оглавлению стихов' });
-        await expect(jump).toHaveAttribute('href', '#poem-contents');
-        const columns = await nav.locator('ol').evaluate((node) => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/u).filter(Boolean).length);
-        expect(columns).toBe(width >= 640 ? 2 : 1);
-        expect(await nav.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
-        await jump.click();
-        await expect(page).toHaveURL(/#poem-contents$/);
-        // Hash navigation moves focus onto the section after two frames.
-        // Verify it settled before explicitly focusing an entry; otherwise
-        // the scheduled focus and this assertion race one another.
-        await expect(nav).toBeFocused();
-        await entries.last().focus();
-        await expect(entries.last()).toBeFocused();
-        if (width < 768) await assertReachableBeyondDock(entries.last());
-        if (testInfo.project.name === 'chromium-core') {
-          mkdirSync('qa-artifacts', { recursive: true });
-          await page.evaluate(() => document.fonts.ready);
-          await nav.screenshot({
-            path: `qa-artifacts/poet-reading-index-${poetId}-${width}-dark.png`,
-            style: READING_INDEX_CAPTURE_STYLE,
-          });
-          await page.evaluate(() => document.documentElement.classList.add('theme-light'));
-          await expect(nav.getByRole('heading', { name: 'Навигация по лирике' })).toHaveCSS('color', 'rgb(119, 86, 23)');
-          await nav.screenshot({
-            path: `qa-artifacts/poet-reading-index-${poetId}-${width}-light.png`,
-            style: READING_INDEX_CAPTURE_STYLE,
-          });
-          const analysis = cards.first().getByText('Литературный анализ');
-          if (await analysis.count()) await expect(analysis.locator('xpath=..')).toHaveCSS('background-color', 'rgb(244, 236, 219)');
-          await page.evaluate(() => document.documentElement.classList.remove('theme-light'));
+        if (poetId !== 'mikhail-lermontov' || width !== 390) {
+          await expectExpandedContentsNavigation(page, testInfo, poetId, width, nav, entries, cards);
         }
       });
     }
   }
 
+
+  async function expectExpandedContentsNavigation(page, testInfo, poetId, width, nav, entries, cards) {
+    await expect(nav).toHaveAttribute('id', 'poem-contents');
+    // Native/WebKit fragment focus must not depend on a transient tabindex
+    // added and then removed by the shared scroll coordinator.
+    await expect(nav).toHaveAttribute('tabindex', '-1');
+    if (width >= 640) await expect(nav.locator('.poet-reading-count')).toBeHidden();
+    else await expect(nav.locator('.poet-reading-count')).toBeVisible();
+    const jump = page.getByRole('link', { name: 'К оглавлению стихов' });
+    await expect(jump).toHaveAttribute('href', '#poem-contents');
+    const columns = await nav.locator('ol').evaluate((node) => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/u).filter(Boolean).length);
+    expect(columns).toBe(width >= 640 ? 2 : 1);
+    expect(await nav.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await jump.click();
+    await expect(page).toHaveURL(/#poem-contents$/);
+    // Hash navigation moves focus onto the section after two frames.
+    // Verify it settled before explicitly focusing an entry; otherwise
+    // the scheduled focus and this assertion race one another.
+    await expect(nav).toBeFocused();
+    await entries.last().focus();
+    await expect(entries.last()).toBeFocused();
+    if (width < 768) await assertReachableBeyondDock(entries.last());
+    if (testInfo.project.name === 'chromium-core') {
+      mkdirSync('qa-artifacts', { recursive: true });
+      await page.evaluate(() => document.fonts.ready);
+      await nav.screenshot({
+        path: `qa-artifacts/poet-reading-index-${poetId}-${width}-dark.png`,
+        style: READING_INDEX_CAPTURE_STYLE,
+      });
+      await page.evaluate(() => document.documentElement.classList.add('theme-light'));
+      await expect(nav.getByRole('heading', { name: 'Навигация по лирике' })).toHaveCSS('color', 'rgb(119, 86, 23)');
+      await nav.screenshot({
+        path: `qa-artifacts/poet-reading-index-${poetId}-${width}-light.png`,
+        style: READING_INDEX_CAPTURE_STYLE,
+      });
+      const analysis = cards.first().getByText('Литературный анализ');
+      if (await analysis.count()) await expect(analysis.locator('xpath=..')).toHaveCSS('background-color', 'rgb(244, 236, 219)');
+      await page.evaluate(() => document.documentElement.classList.remove('theme-light'));
+    }
+  }
+
+  // The trace on f78c0367 reached the real jump click only near the 45s
+  // deadline after the lengthy editorial checks. Keep every content
+  // assertion, and exercise the navigation after actual note interaction
+  // in an independent visit with the original per-test timeout.
+  test('Expanded classics preserve full canonical contents: mikhail-lermontov at 390px navigation after note interaction', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(BASE_URL + '/poets/mikhail-lermontov', { waitUntil: 'domcontentloaded' });
+    const nav = page.getByRole('navigation', { name: '\u041d\u0430\u0432\u0438\u0433\u0430\u0446\u0438\u044f \u043f\u043e \u043b\u0438\u0440\u0438\u043a\u0435' });
+    const entries = nav.locator('ol > li > a[href^="#poem-"]');
+    const cards = page.locator('div[id^="poem-"]');
+    await expect(nav).toBeVisible();
+    await expect(nav).toHaveClass(/poet-reading-index/);
+    await expect(cards).toHaveCount(17);
+    await expect(entries).toHaveCount(17);
+    const note = page.locator('#poem-lermontov-4 [data-poem-textual-note]');
+    const disclosure = note.locator('details');
+    await note.locator('summary').click();
+    await expect(disclosure).toHaveAttribute('open', '');
+    await note.locator('summary').click();
+    await expect(disclosure).not.toHaveAttribute('open', '');
+    await expectExpandedContentsNavigation(page, testInfo, 'mikhail-lermontov', 390, nav, entries, cards);
+  });
 
   // Keep the focus/resize runtime witness independent from the lengthy
   // canonical-corpus editorial audit, with the same per-test timeout.
@@ -1339,6 +1584,8 @@ test.describe('poets result status accessibility', () => {
     }
     const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
     await expect(input).toBeVisible();
+    await expect(page.locator('html')).toHaveClass(/overlay-open/);
+    await expect(input).toBeFocused();
     return input;
   }
 
@@ -1358,28 +1605,54 @@ test.describe('poets result status accessibility', () => {
     await expect(page.locator('#poem-blok-11')).toBeVisible();
   });
 
-  // New winter texts must be discoverable before their full author JSON has loaded.
-  // Use the canonical command option ID, not an ambiguous title match.
-  for (const [poetId, poemId, query, firstLine, source] of [
-    ["alexander-blok","blok-21","Вот явилась. Заслонила","Вот явилась. Заслонила","https://rvb.ru/20vek/blok/pss20/vol2/text/0489.html"],
-    ["mikhail-lermontov","lermontov-13","Из-под таинственной холодной полумаски","Из-под таинственной холодной полумаски","https://rvb.ru/19vek/lermontov/ss4/vol1/poems/400.html"],
-    ["sergei-yesenin","yesenin-15","Свищет ветер, серебряный ветер","Свищет ветер, серебряный ветер,","https://rvb.ru/20vek/esenin/pss7/vol1/poems/165.html"],
-  ]) {
-    test(`Winter collection search resolves ${poemId} to the canonical card`, async ({ page }) => {
-      const input = await openPoemSearch(page);
-      await input.fill(query);
-      const option = page.locator('#command-option-poem-' + poetId + '-' + poemId);
-      await expect(option).toHaveAttribute('role', 'option');
-      await expect(option).toBeVisible();
-      await option.click();
-      await expect(page).toHaveURL(new RegExp('/poets/' + poetId + '/?#poem-' + poemId + '$'));
-      const card = page.locator('#poem-' + poemId);
-      await expect(card).toHaveCount(1);
-      await expect(card).toBeVisible();
-      await expect(card.locator('[data-poem-canonical]')).toContainText(firstLine);
-      await expect(card.getByRole('link', { name: 'Источник текста' })).toHaveAttribute('href', source);
-    });
-  }
+  test.describe('winter collection command navigation', () => {
+    // New winter texts must be discoverable before their full author JSON has loaded.
+    // Use the canonical command option ID, not an ambiguous title match.
+    for (const [poetId, poemId, query, firstLine, source] of [
+      ["alexander-blok","blok-21","Вот явилась. Заслонила","Вот явилась. Заслонила","https://rvb.ru/20vek/blok/pss20/vol2/text/0489.html"],
+      ["mikhail-lermontov","lermontov-13","Из-под таинственной холодной полумаски","Из-под таинственной холодной полумаски","https://rvb.ru/19vek/lermontov/ss4/vol1/poems/400.html"],
+      ["sergei-yesenin","yesenin-15","Свищет ветер, серебряный ветер","Свищет ветер, серебряный ветер,","https://rvb.ru/20vek/esenin/pss7/vol1/poems/165.html"],
+    ]) {
+      test(`Winter collection search resolves ${poemId} to the canonical card`, async ({ page }) => {
+        // Observe trusted events; do not dispatch an action or alter its target.
+        // This separates a lost native click from a lost router handoff.
+        await page.addInitScript(() => {
+          const events = [];
+          window.__tlpQaCommandEvents = events;
+          const record = (event) => {
+            if (!(event.target instanceof Element)) return;
+            const option = event.target.closest('[id^="command-option-"]');
+            const dialog = event.target.closest('[role="dialog"][aria-label="Поиск по сайту"]');
+            if (!dialog && !option) return;
+            const hit = 'clientX' in event ? document.elementFromPoint(event.clientX, event.clientY) : null;
+            events.push({
+              type: event.type, trusted: event.isTrusted, time: performance.now(),
+              option: option?.id ?? null, target: event.target.tagName,
+              hitOption: hit?.closest('[id^="command-option-"]')?.id ?? null,
+              active: document.activeElement?.getAttribute('role'),
+              url: location.href,
+            });
+            if (events.length > 40) events.shift();
+          };
+          for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'focusin']) {
+            document.addEventListener(type, record, { capture: true, passive: true });
+          }
+        });
+        const input = await openPoemSearch(page);
+        await input.fill(query);
+        const option = page.locator('#command-option-poem-' + poetId + '-' + poemId);
+        await expect(option).toHaveAttribute('role', 'option');
+        await expect(option).toBeVisible();
+        await option.click();
+        await expect(page).toHaveURL(new RegExp('/poets/' + poetId + '/?#poem-' + poemId + '$'));
+        const card = page.locator('#poem-' + poemId);
+        await expect(card).toHaveCount(1);
+        await expect(card).toBeVisible();
+        await expect(card.locator('[data-poem-canonical]')).toContainText(firstLine);
+        await expect(card.getByRole('link', { name: 'Источник текста' })).toHaveAttribute('href', source);
+      });
+    }
+  });
 
   test('Bryusov 1906/1913 full-text editions preserve 12, 20 and 28 lines without clipping', async ({ page }, testInfo) => {
     const widths = testInfo.project.name === 'chromium-core' ? [390, 1440] : [390];
