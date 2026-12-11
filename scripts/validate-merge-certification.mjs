@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import * as ts from 'typescript';
 import { execFileSync } from 'node:child_process';
 import { classifyChangedFiles, globToRegExp } from './classify-merge-certification.mjs';
 import { laneTimeoutFailures } from './merge-certification-timeouts.mjs';
@@ -11,6 +12,81 @@ const failures = [];
 const expect = (condition, message) => { if (!condition) failures.push(message); };
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8').replace(/\r\n?/g, '\n');
 const contract = JSON.parse(read('docs/merge-certification.json'));
+
+const SCRIPT_SOURCE_EXTENSIONS = new Set(['.mjs', '.cjs', '.js', '.ts', '.tsx', '.jsx']);
+const RELATIVE_IMPORT_EXTENSIONS = [...SCRIPT_SOURCE_EXTENSIONS, '.json', '.css'];
+const isScriptSource = (file) => SCRIPT_SOURCE_EXTENSIONS.has(path.posix.extname(file));
+const repositoryPathExists = (file) => fs.existsSync(path.join(root, file));
+
+function staticRelativeImportSpecifiers(file, source) {
+  const extension = path.posix.extname(file);
+  const scriptKind = extension === '.tsx' ? ts.ScriptKind.TSX
+    : extension === '.jsx' ? ts.ScriptKind.JSX
+    : ['.mjs', '.cjs', '.js'].includes(extension) ? ts.ScriptKind.JS
+    : ts.ScriptKind.TS;
+  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKind);
+  const specifiers = new Set();
+  const visit = (node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      specifiers.add(node.moduleSpecifier.text);
+    }
+    if (ts.isCallExpression(node) && node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])) {
+      const callee = node.expression;
+      if (callee.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(callee) && callee.text === 'require')) {
+        specifiers.add(node.arguments[0].text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return [...specifiers].filter((specifier) => specifier.startsWith('./') || specifier.startsWith('../'));
+}
+
+function resolveRelativeImport(importer, specifier, exists) {
+  const cleanSpecifier = specifier.split(/[?#]/, 1)[0];
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(importer), cleanSpecifier));
+  if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return null;
+  const candidates = path.posix.extname(base)
+    ? [base]
+    : [
+        base,
+        ...RELATIVE_IMPORT_EXTENSIONS.map((extension) => base + extension),
+        ...RELATIVE_IMPORT_EXTENSIONS.map((extension) => path.posix.join(base, 'index' + extension)),
+      ];
+  return candidates.find(exists) ?? null;
+}
+
+function collectRelativeScriptImports(entries, readSource, exists) {
+  const files = new Set();
+  const unresolved = [];
+  const visit = (file) => {
+    if (files.has(file)) return;
+    files.add(file);
+    // src/** already has an explicit broad owner; do not expand the entire app graph.
+    if (!isScriptSource(file) || file.startsWith('src/')) return;
+    const source = readSource(file);
+    for (const specifier of staticRelativeImportSpecifiers(file, source)) {
+      const resolved = resolveRelativeImport(file, specifier, exists);
+      if (!resolved) {
+        unresolved.push({ file, specifier });
+        continue;
+      }
+      visit(resolved);
+    }
+  };
+  for (const entry of entries) if (isScriptSource(entry)) visit(entry);
+  return { files, unresolved };
+}
+
+function addRelativeImports(inputs, owner) {
+  const graph = collectRelativeScriptImports([...inputs], read, repositoryPathExists);
+  for (const { file, specifier } of graph.unresolved) {
+    expect(false, owner + ' relative import could not be resolved: ' + file + ' -> ' + specifier);
+  }
+  for (const file of graph.files) inputs.add(file);
+}
 
 expect(contract.version === 1, 'merge-certification contract version must remain 1');
 
@@ -347,6 +423,7 @@ function collectBuildScript(name) {
   for (const [file] of command.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) buildScriptInputs.add(file);
 }
 for (const name of buildScriptRoots) collectBuildScript(name);
+addRelativeImports(buildScriptInputs, 'canonical build');
 for (const input of buildScriptInputs) {
   const scope = classifyChangedFiles([input], contract);
   expect(scope.lanes['site-browser-release'].required, input + ': canonical build/gate script must require browser evidence');
@@ -367,6 +444,7 @@ function collectBrowserGateScript(name) {
   for (const [file] of command.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) browserGateInputs.add(file);
 }
 for (const name of browserGateRoots) collectBrowserGateScript(name);
+addRelativeImports(browserGateInputs, 'canonical browser gate');
 for (const input of browserGateInputs) {
   expect(classifyChangedFiles([input], contract).lanes['site-browser-release'].required,
     input + ': canonical browser acceptance script must require browser evidence');
@@ -376,39 +454,73 @@ for (const input of browserGateInputs) {
 // Browser QA workflow, including child processes and reporter arguments.
 // Scope: literal scripts/... paths, not arbitrary dynamic JS expressions.
 // A future referenced script must acquire an explicit browser-evidence owner.
-function collectBrowserScriptReferences(entry, readSource, visited = new Set()) {
-  if (visited.has(entry)) return visited;
+
+function collectBrowserScriptReferences(entry, readSource, exists, visited = new Set(), unresolved = []) {
+  if (visited.has(entry)) return { files: visited, unresolved };
   visited.add(entry);
-  for (const [file] of readSource(entry).matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) {
-    collectBrowserScriptReferences(file, readSource, visited);
+  const source = readSource(entry);
+  for (const [file] of source.matchAll(/\\bscripts\\/[\\w./-]+\\.(?:mjs|cjs|js|ts|json)\\b/g)) {
+    collectBrowserScriptReferences(file, readSource, exists, visited, unresolved);
   }
-  return visited;
+  if (isScriptSource(entry) && !entry.startsWith('src/')) {
+    for (const specifier of staticRelativeImportSpecifiers(entry, source)) {
+      const resolved = resolveRelativeImport(entry, specifier, exists);
+      if (!resolved) unresolved.push({ file: entry, specifier });
+      else collectBrowserScriptReferences(resolved, readSource, exists, visited, unresolved);
+    }
+  }
+  return { files: visited, unresolved };
 }
-function uncoveredBrowserScriptReferences(entry, readSource, candidateContract) {
-  return [...collectBrowserScriptReferences(entry, readSource)]
-    .filter(input => !classifyChangedFiles([input], candidateContract).lanes['site-browser-release'].required);
+function uncoveredBrowserScriptReferences(entry, readSource, candidateContract, exists = repositoryPathExists) {
+  const graph = collectBrowserScriptReferences(entry, readSource, exists);
+  const uncovered = [...graph.files]
+    .filter((input) => !classifyChangedFiles([input], candidateContract).lanes['site-browser-release']?.required);
+  const unresolved = graph.unresolved.map(({ file, specifier }) => 'unresolved relative import: ' + file + ' -> ' + specifier);
+  return [...uncovered, ...unresolved].sort();
 }
 const browserWorkflowEntry = '.github/workflows/manual-browser-qa.yml';
 for (const input of uncoveredBrowserScriptReferences(browserWorkflowEntry, read, contract)) {
-  expect(false, input + ': canonical browser subprocess or script reference lacks browser evidence ownership');
+  expect(false, input + ': canonical browser subprocess or relative import lacks browser evidence ownership');
 }
-// Negative control: a newly nested script (and a cyclic reference) must be
-// discovered without silently accepting an unmapped path or looping.
+// Negative control: nested literal script references, relative imports and cycles
+// must be discovered; explicit ownership must satisfy the mutation control.
 const scriptReferenceFixture = new Map([
   [browserWorkflowEntry, 'node scripts/run-webkit-home-reveal-process-isolated.mjs'],
   ['scripts/run-webkit-home-reveal-process-isolated.mjs', "spawnSync(process.execPath, ['scripts/future-browser-evidence.mjs'])"],
-  ['scripts/future-browser-evidence.mjs', "import 'scripts/run-webkit-home-reveal-process-isolated.mjs'"],
+  ['scripts/future-browser-evidence.mjs', "import './future-browser-helper'; import 'scripts/run-webkit-home-reveal-process-isolated.mjs'"],
+  ['scripts/future-browser-helper.mjs', "export { future } from '../future-browser-evidence.mjs'"],
 ]);
-const fixtureRead = input => {
-  if (!scriptReferenceFixture.has(input)) throw Error('Unexpected fixture script: ' + input);
+const fixtureRead = (input) => {
+  if (!scriptReferenceFixture.has(input)) throw new Error('Unexpected fixture script: ' + input);
   return scriptReferenceFixture.get(input);
 };
-expect(JSON.stringify(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, contract)) ===
-  JSON.stringify(['scripts/future-browser-evidence.mjs']), 'browser reference mutation must expose a new unmapped subprocess');
+const fixtureExists = (input) => scriptReferenceFixture.has(input);
+const fixtureUncovered = uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, contract, fixtureExists);
+expect(JSON.stringify(fixtureUncovered) === JSON.stringify([
+  'scripts/future-browser-evidence.mjs',
+  'scripts/future-browser-helper.mjs',
+]), 'browser reference mutation must expose nested relative helper and literal subprocess without looping');
 const mappedFixtureContract = structuredClone(contract);
-mappedFixtureContract.lanes['site-browser-release'].paths.push('scripts/future-browser-evidence.mjs');
-expect(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, mappedFixtureContract).length === 0,
-  'explicitly mapped nested browser subprocess must satisfy the mutation control');
+mappedFixtureContract.lanes['site-browser-release'].paths.push(
+  'scripts/future-browser-evidence.mjs',
+  'scripts/future-browser-helper.mjs',
+);
+expect(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, mappedFixtureContract, fixtureExists).length === 0,
+  'explicitly mapped nested script and relative helper must satisfy the mutation control');
+
+// Concrete relative-import owners independently reproduced by ASTRO W05.
+const relativeImportOwners = [
+  ['scripts/validate-app-shell.ts', 'scripts/lib/source-contract-ast.ts'],
+  ['scripts/validate-app-shell.ts', 'scripts/validate-theme-contract.ts'],
+  ['scripts/validate-scroll-runtime.ts', 'scripts/lib/source-contract-ast.ts'],
+  ['scripts/validate-scroll-runtime.ts', 'docs/project-contract.json'],
+  ['scripts/validate-project-contracts.mjs', 'scripts/lib/runtime-documentation.mjs'],
+];
+for (const [entry, dependency] of relativeImportOwners) {
+  const graph = collectRelativeScriptImports([entry], read, repositoryPathExists);
+  expect(graph.files.has(dependency), entry + ' must expose relative dependency ' + dependency);
+  expect(graph.unresolved.length === 0, entry + ' relative import graph must resolve every static local dependency');
+}
 
 // Build/paint input coverage: exact production generators, root HTML and public assets.
 for (const input of [
