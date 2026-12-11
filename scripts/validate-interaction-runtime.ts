@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
-const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
+const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8').replace(/\r\n?/g, '\n');
 const failures: string[] = [];
 const expect = (condition: unknown, message: string) => {
   if (!condition) failures.push(message);
