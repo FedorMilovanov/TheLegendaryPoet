@@ -120,41 +120,58 @@ exact project aspect ratio without letterboxing.
 и звука. Не накапливать потери последовательными перекодированиями. Применять только
 по необходимости.
 
-### EXPANSION — основной режим для дополнительного материала
+### EXPANSION — единый адаптивный режим дополнительного материала
 
 Когда пользователь хочет добавить новые ракурсы, сцены или монтажные планы к
 существующему видео, по умолчанию выбирай EXPANSION. Это тип режиссёрского брифа,
-а не обещание отдельной кнопки Arena. Исходник — главный референс личности,
-предметов, атмосферы и художественного мира, но не шаблон для копирования его
-камеры, жестов и последовательности кадров. Цель — новый материал, который
-можно смонтировать рядом с оригиналом. Для точного продолжения строго после
-последнего кадра используй CONTINUATION/Extend.
+а не обещание отдельной кнопки Arena. Исходник — главный референс фактического
+содержания, главного объекта/субъектов, их признаков, отношений, атмосферы и
+художественного мира, но не шаблон для копирования камеры и последовательности
+кадров. Цель — новый материал, который можно смонтировать рядом с оригиналом.
+Для точного продолжения строго после последнего кадра используй CONTINUATION/Extend.
 
-**Единственный канонический универсальный промпт 6.1** (вставлять как есть,
-без имён, названий, предметов или локаций из конкретного проекта; лимит 2400):
+**Один канонический универсальный промпт 6.2** (2042 символа из лимита 2400).
+Он сам адаптируется к содержанию исходника: люди, группа, животное, предмет,
+транспорт, архитектура, пейзаж, природное явление или абстрактная сцена.
+Не создавать отдельные варианты для «с человеком» и «без человека».
 
 ```arena-motion expansion
 Create additional footage that feels like another shot from the same production as the supplied video.
 
-Use the source as the main reference for the recognizable subject(s), faces where visible, costumes, important objects, relationships, atmosphere and visual world. Preserve their identity and defining appearance. Do not replace them with unrelated people, characters or props.
+First identify what the source actually contains and its main visual subject(s). Do not assume that people, faces, characters, dialogue or a conventional story are present.
 
-Make a genuinely new, useful shot that could be edited alongside the source: choose a different angle, framing, camera movement, moment, action or naturally connected scene. You may continue the action or reveal another perspective on the same event. Keep clear continuity while giving the scene fresh direction.
+Preserve the actual subject(s) and their defining visible features. If people are present, retain their recognizable appearance, clothing, number, roles and relationships. If animals are present, retain their species, appearance, anatomy and behavior. If the subject is an object, vehicle, building, landscape, natural phenomenon or abstract visual, preserve its design, materials, scale, spatial relationships, patterns and visual character. Preserve the source's environment, atmosphere and visual world. Do not add people, animals, props or story elements unsupported by the source or the user's direction.
 
-The source establishes who and what belong in the scene, but does not require copying its exact shots, gestures or camera movement. Do not replay, upscale, restore or cosmetically alter the original footage.
+Create genuinely new footage that could be edited alongside the source: choose a different angle, framing, camera movement, moment, action or naturally connected scene. Continue the existing activity or reveal another perspective. Keep clear continuity while giving the scene fresh visual development.
 
-Use believable physical action, natural expressions and coherent camera movement. Keep the principal subject(s) clear and important; do not let background spectacle overwhelm them. Preserve the source's artistic style, realism, lighting logic and aspect ratio. Introduce new scenery or props only when they fit naturally.
+The source establishes what belongs in the scene, but does not require copying its exact shots, motion or composition. Do not replay, upscale, restore or cosmetically alter the original.
 
-Carry over the source audio only if the selected model supports it. Otherwise focus on the visuals; do not invent dialogue, lip-sync or a soundtrack. Avoid identity drift, unintended duplicate subjects or props, unrelated scene changes, distorted anatomy, random text, filters or effects absent from the source.
+Use believable motion and coherent camera movement appropriate to the subject. Keep the main subject(s) clear; do not let background spectacle overwhelm them. Preserve the source's artistic style, realism, lighting logic and aspect ratio. Introduce new scenery or props only when they fit naturally.
+
+Carry over source audio only if supported by the selected model. If people or speech are absent, do not invent dialogue, lip-sync or human performance. Do not invent a soundtrack if unsupported. Avoid identity or design drift, unintended duplicates, unrelated scene changes, distorted anatomy or geometry, random text, filters or effects absent from the source.
 ```
 
-Используй этот один промпт для разных исходников и доступных в Arena моделей.
-Не создавай отдельные версии под каждого провайдера и не требуй обязательного
-прогона по всем моделям. Если владелец просит конкретный ракурс или действие,
-добавь только одну короткую предметную режиссёрскую фразу к этому промпту.
+**Как применять без лишней работы:**
+- Если пользователь просто прислал ролик и попросил дополнительные кадры —
+  вставить промпт 6.2 без изменений. Не просить его вручную переписывать мастер.
+- Если пользователь добавил конкретное пожелание («другой ракурс», «оставь
+  человека крупно», «покажи только механизм», «добавь следующий момент») —
+  сохранить мастер и добавить одну короткую режиссёрскую фразу под этот ролик.
+- Если пользователь сам прислал изменённый или полностью свой EDIT-промпт —
+  считать его конкретным творческим брифом и не заменять молча мастер-текстом.
+  Сохранить только те общие требования continuity, которые не противоречат
+  явному заказу.
+- Не навязывать лицевые, актёрские, диалоговые или lip-sync требования сценам,
+  где людей/речи нет. Не добавлять людей в безлюдную сцену без прямого указания.
+- Не навязывать безлюдность сцене с людьми; сохранять фактический состав и
+  отношения. Для толпы, ансамбля и множества предметов не применять запрет
+  дубликатов к намеренно присутствующим экземплярам.
+- Не создавать отдельные версии под каждого провайдера и не требовать прогонов
+  по всем моделям. Польза результата определяется владельцем по самому ролику.
 
-Практический ориентир простой: узнаваемая связь с исходным видео + действительно
-новый полезный план. Не превращай это в формальную сертификацию по чек-листу:
-полезность результата определяет владелец по самому ролику.
+Практический ориентир: узнаваемая связь с исходным видео + действительно новый
+полезный план. Одна мастер-версия и короткая адаптация под конкретный ролик,
+когда она действительно нужна. Без формальной сертификации и лишних генераций.
 
 ### RECONSTRUCTION 3.0 — радикальный режиссёрский режим
 
@@ -288,6 +305,16 @@ clear, distinct image. Preserve the visual world and requested output format.»
     разрешает новую режиссуру. Промпт 6.1 заменяет черновик 6.0; это рабочая
     версия для обычного использования, а не обещание одинакового результата
     на всех моделях.
+
+- **Адаптивность к содержанию исходника:** владелец уточнил, что один мастер
+  должен одинаково подходить для видео с человеком, группой, животным, объектом
+  или вообще без людей. Поэтому EXPANSION 6.2 заменяет 6.1: сначала определить
+  фактический главный субъект/содержание, затем условно сохранять лицо и одежду
+  только если есть люди, анатомию/поведение — если есть животные, дизайн/материал/
+  масштаб — если предметы или места, композиционные правила — если абстрактная
+  сцена. Не выдумывать людей, диалог или lip-sync для безлюдного материала.
+  Конкретное указание владельца добавляется одной короткой режиссёрской фразой;
+  присланный владельцем собственный EDIT-промпт имеет приоритет.
 
 - **Arena random pairing / stochasticity:** модель, версия, агент, маршрут,
   доступность функции и поддержка аудио могут меняться от запуска к запуску.
