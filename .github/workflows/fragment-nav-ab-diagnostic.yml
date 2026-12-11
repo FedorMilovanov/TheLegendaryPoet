@@ -1,0 +1,72 @@
+name: Fragment Navigation A-B Diagnostic
+
+on:
+  push:
+    branches:
+      - diag/fragment-nav-ab-20261211
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: ${{ matrix.label }} · iPhone Safari fragment A/B/A
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: base-main
+            ref: 5897b4884e84fc409f3595183584dfbf6a3d3b33
+          - label: reveal-candidate
+            ref: 383166b6c0ad78edf18288df61f9c58d7e22662e
+    steps:
+      - name: Checkout exact comparison head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Set up exact Node dependencies
+        uses: ./.github/actions/setup-node-deps
+      - name: Validate locked browser runtime
+        run: npm run validate:browser-runtime
+      - name: Install deterministic build tools
+        uses: ./.github/actions/install-build-tools
+      - name: Build exact production site
+        env:
+          VITE_BASE: /
+        run: |
+          npm run sitemap
+          npm run build
+          npm run validate:build-output
+      - name: Install locked WebKit browser
+        uses: ./.github/actions/install-playwright
+        with:
+          browsers: webkit
+      - name: Start exact production preview
+        uses: ./.github/actions/start-preview
+        with:
+          log-file: preview.log
+      - name: Run only the native A/B/A fragment regression
+        run: >-
+          npx playwright test
+          qa/fragment-navigation.spec.mjs
+          --grep "native A/B/A fragment entries restore every entry independently"
+          --config=playwright.config.mjs
+          --project=iphone-safari
+          --workers=1
+          --retries=0
+          --trace=on
+          --reporter=line
+      - name: Upload exact-head comparison evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fragment-nav-ab-${{ matrix.label }}-${{ matrix.ref }}
+          path: |
+            test-results
+            playwright-report
+            preview.log
+            dist/build-budget-report.json
+          if-no-files-found: warn
+          retention-days: 7
