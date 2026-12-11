@@ -4,6 +4,10 @@ import { blokRossiyaWaveform, pushkinTuchaWaveform, yeseninYaUstalymWaveform, bl
 
 const standardRights = '© 2026 The Legendary Poet. Права на музыкальную версию и мастер защищены. Текст стихотворения находится в общественном достоянии. Повторная загрузка и коммерческое распространение мастер-файла без разрешения запрещены.';
 
+// Shared credits retain identical published strings without duplicating them in the bundle.
+const standardMasterCredit = 'Музыкальная интерпретация и мастер — The Legendary Poet';
+const standardGenerationCredit = 'Создано с использованием генеративных музыкальных технологий';
+
 export const allMusicTracks: readonly MusicTrack[] = [
   {
     id: 'yesenin-ya-ustalym-takim-eshche-ne-byl',
@@ -23,8 +27,8 @@ export const allMusicTracks: readonly MusicTrack[] = [
     featured: true,
     credits: [
       'Слова — Сергей Есенин',
-      'Музыкальная интерпретация и мастер — The Legendary Poet',
-      'Создано с использованием генеративных музыкальных технологий',
+      standardMasterCredit,
+      standardGenerationCredit,
     ],
     rightsNotice: standardRights,
     audioSha256: '2f5b7c0a9b83be4685d0d83728e5896c8adde78b75b46dad361eddfb28356381',
@@ -53,8 +57,8 @@ export const allMusicTracks: readonly MusicTrack[] = [
     releaseYear: 2026,
     credits: [
       'Слова — Александр Пушкин, «Туча» (1835)',
-      'Музыкальная интерпретация и мастер — The Legendary Poet',
-      'Создано с использованием генеративных музыкальных технологий',
+      standardMasterCredit,
+      standardGenerationCredit,
     ],
     rightsNotice: standardRights,
     audioSha256: '1d4f77fb01ccd31a4fe8934281fc7771157b7f9a0373529ca97ad0aafa86ff30',
@@ -83,8 +87,8 @@ export const allMusicTracks: readonly MusicTrack[] = [
     releaseYear: 2026,
     credits: [
       'Слова — Александр Блок, «Россия» (1908)',
-      'Музыкальная интерпретация и мастер — The Legendary Poet',
-      'Создано с использованием генеративных музыкальных технологий',
+      standardMasterCredit,
+      standardGenerationCredit,
     ],
     rightsNotice: standardRights,
     audioSha256: 'feb6d1607278fce8621000a542e76e075cca5a6b44cf63c0a9db67603b943c9d',
@@ -114,7 +118,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
       'Слова — Александр Блок, «Ночь, улица, фонарь, аптека…» (1912)',
       'Музыкальная интерпретация и видеоисточник — The Legendary Poet',
       'Публикационная MP3-дорожка подготовлена из авторского видео xqRJU9DS2cc',
-      'Создано с использованием генеративных музыкальных технологий',
+      standardGenerationCredit,
     ],
     rightsNotice: standardRights,
     audioSha256: 'cced1b67c8963e9f0e911674ef7dba4d690fd60b103be69652b0244e19377e52',
@@ -135,7 +139,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
     audioUrl: '/audio/blok-night-pharmacy-night-loop.tlp-2026.mp3',
     coverUrl: '/images/music/blok-night-loop-cover.webp',
     description: 'Кинематографический дабстеп, мрачный эмбиент и даб: ночной Петербург, одинокий фонарь и бесконечное повторение в музыкальной версии стихотворения Блока.',
-    credits: ['Слова — Александр Блок, «Ночь, улица, фонарь, аптека…» (1912)', 'Музыкальная интерпретация и мастер — The Legendary Poet', 'Создано с использованием генеративных музыкальных технологий'],
+    credits: ['Слова — Александр Блок, «Ночь, улица, фонарь, аптека…» (1912)', standardMasterCredit, standardGenerationCredit],
     rightsNotice: standardRights,
     audioSha256: 'caea98a7e10ad866e79911350f5668b3b1bcb2462081c62a1e6f8661d8470ea8',
     waveform: blokNightLoopWaveform,
@@ -155,7 +159,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
     audioUrl: '/audio/blok-kulikovo-part-1.tlp-2026.mp3',
     coverUrl: '/images/music/blok-kulikovo-part-1-cover.webp',
     description: 'Первая часть поэтического цикла «На поле Куликовом»: река, степь, стремительная кобылица и трагическое ощущение исторического пути.',
-    credits: ['Слова — Александр Блок, «На поле Куликовом», часть I (1908)', 'Музыкальная интерпретация и мастер — The Legendary Poet', 'Создано с использованием генеративных музыкальных технологий'],
+    credits: ['Слова — Александр Блок, «На поле Куликовом», часть I (1908)', standardMasterCredit, standardGenerationCredit],
     rightsNotice: standardRights,
     audioSha256: 'ecef6d8922de26f1dc66b439083b66fd3758ef73ff2ca94980d07e2c5184215b',
     waveform: blokKulikovoPart1Waveform,
@@ -175,7 +179,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
     audioUrl: '/audio/blok-kulikovo-part-2.tlp-2026.mp3',
     coverUrl: '/images/music/blok-kulikovo-part-2-cover.webp',
     description: 'Вторая часть поэтического цикла «На поле Куликовом»: ночная Непрядва, лебеди и тревожное ожидание. Это самостоятельная часть авторского цикла.',
-    credits: ['Слова — Александр Блок, «На поле Куликовом», часть II (1908)', 'Музыкальная интерпретация и мастер — The Legendary Poet', 'Создано с использованием генеративных музыкальных технологий'],
+    credits: ['Слова — Александр Блок, «На поле Куликовом», часть II (1908)', standardMasterCredit, standardGenerationCredit],
     rightsNotice: standardRights,
     audioSha256: '91c4794054f6fa4d54d7d9b47309542459dee44a3b6bca94cdbbafcb07d60c02',
     waveform: blokKulikovoPart2Waveform,
@@ -195,7 +199,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
     audioUrl: '/audio/blok-scythians-version-1.tlp-2026.mp3',
     coverUrl: '/images/music/blok-scythians-version-1-cover.webp',
     description: 'Первая самостоятельная музыкальная интерпретация полного текста стихотворения Блока «Скифы»: необъятная степь, напряжение эпохи и драматическое движение.',
-    credits: ['Слова — Александр Блок, «Скифы» (1918), полное стихотворение', 'Музыкальная интерпретация и мастер — The Legendary Poet', 'Создано с использованием генеративных музыкальных технологий'],
+    credits: ['Слова — Александр Блок, «Скифы» (1918), полное стихотворение', standardMasterCredit, standardGenerationCredit],
     rightsNotice: standardRights,
     audioSha256: '2bf4c3161e68ace12a6132d8d52ef93347a1a81193f33c3ea9cc083d9f62c841',
     waveform: blokScythiansV1Waveform,
@@ -215,7 +219,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
     audioUrl: '/audio/blok-scythians-version-2.tlp-2026.mp3',
     coverUrl: '/images/music/blok-scythians-version-2-cover.webp',
     description: 'Вторая самостоятельная музыкальная интерпретация полного текста стихотворения Блока «Скифы». Другая редакция звучания, но не вторая часть стихотворения.',
-    credits: ['Слова — Александр Блок, «Скифы» (1918), полное стихотворение', 'Музыкальная интерпретация и мастер — The Legendary Poet', 'Создано с использованием генеративных музыкальных технологий'],
+    credits: ['Слова — Александр Блок, «Скифы» (1918), полное стихотворение', standardMasterCredit, standardGenerationCredit],
     rightsNotice: standardRights,
     audioSha256: 'e40d728837c6693c6c5dd9c0c4120e602b1ac4d94bacf2d71a416d66d336990f',
     waveform: blokScythiansV2Waveform,
@@ -235,7 +239,7 @@ export const allMusicTracks: readonly MusicTrack[] = [
     audioUrl: '/audio/blok-oh-i-want-to-live.tlp-2026.mp3',
     coverUrl: '/images/music/blok-oh-i-want-to-live-cover.webp',
     description: 'Музыкальная интерпретация стихотворения Александра Блока о жажде жизни, творчестве и надежде оставить после себя свет и добро.',
-    credits: ['Слова — Александр Блок, «О, я хочу безумно жить…» (1914)', 'Музыкальная интерпретация и мастер — The Legendary Poet', 'Создано с использованием генеративных музыкальных технологий'],
+    credits: ['Слова — Александр Блок, «О, я хочу безумно жить…» (1914)', standardMasterCredit, standardGenerationCredit],
     rightsNotice: standardRights,
     audioSha256: 'b5df5c42ad5377c6a8b2da00b10dff860c1337a3d23c5099978d48ce57fbf3e8',
     waveform: blokIWantToLiveWaveform,
@@ -259,9 +263,9 @@ export const allMusicTracks: readonly MusicTrack[] = [
     description: 'Кинематографическое музыкальное прочтение лермонтовского стихотворения 1837 года: золотая нива, лес, ландыш и студёный ключ ведут от душевной тревоги к покою и образу Бога.',
     credits: [
       'Слова — Михаил Юрьевич Лермонтов, «Когда волнуется желтеющая нива…» (1837)',
-      'Музыкальная интерпретация и мастер — The Legendary Poet',
+      standardMasterCredit,
       'Кинематографическая обложка — ИИ-реконструкция молодого Лермонтова',
-      'Создано с использованием генеративных музыкальных технологий',
+      standardGenerationCredit,
     ],
     rightsNotice: standardRights,
     audioSha256: '10cc0f069970a75b49d33a95cf7bf514fc25be3f1069ddf2a5437e2ea090c3e8',
