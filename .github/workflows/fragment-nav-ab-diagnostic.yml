@@ -1,4 +1,4 @@
-name: Fragment Navigation A-B Diagnostic
+name: Fragment Navigation A-B Clock Diagnostic
 
 on:
   push:
@@ -47,7 +47,75 @@ jobs:
         uses: ./.github/actions/start-preview
         with:
           log-file: preview.log
-      - name: Run only the native A/B/A fragment regression
+      - name: Instrument both observation clocks without changing production
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const path = 'qa/fragment-navigation.spec.mjs';
+          let source = fs.readFileSync(path, 'utf8');
+          const start = source.indexOf('async function settledDocument(');
+          const end = source.indexOf('// Observe stationary geometry', start);
+          if (start < 0 || end < 0) throw new Error('Exact sampler anchors missing');
+          const replacement = `async function settledDocument(page, differentFrom = null) {
+            const evidence = await page.evaluate(previousY => new Promise(resolve => {
+              const started = performance.now();
+              let lastY = window.scrollY, lastFrame = started;
+              let quietSince = started, eventQuietSince = started, frames = 0, stableFrames = 0;
+              let eventSamples = 0, maxFrameGap = 0, raf = 0, interval, deadline;
+              let strictAt = null, eventAt = null;
+              const events = [], frameGaps = [];
+              const markScroll = () => {
+                eventQuietSince = performance.now(); eventSamples = 0;
+                events.push({ at: eventQuietSince - started, y: scrollY });
+              };
+              const finish = () => {
+                cancelAnimationFrame(raf); clearInterval(interval); clearTimeout(deadline);
+                window.removeEventListener('scroll', markScroll);
+                resolve({ previousY, lastY: scrollY, strictAt, eventAt, frames, maxFrameGap,
+                  frameGaps, events, elapsed: performance.now() - started,
+                  visible: document.visibilityState, focused: document.hasFocus(),
+                  historyState: history.state, stateKey: history.state?.key ?? null,
+                  stateIndex: history.state?.idx ?? null, historyLength: history.length,
+                  hash: location.hash, rawScrollY: scrollY, scrollY: Math.round(scrollY) });
+              };
+              let observedY = window.scrollY;
+              const sample = () => {
+                const now = performance.now(), y = window.scrollY;
+                if (y !== observedY) { observedY = y; eventQuietSince = now; eventSamples = 0; eventAt = null; }
+                eventSamples++;
+                if (eventSamples >= 4 && now - eventQuietSince >= 600 &&
+                    (previousY === null || Math.round(y) !== previousY)) eventAt ??= now - started;
+              };
+              const tick = () => {
+                const now = performance.now(), y = window.scrollY, gap = now - lastFrame;
+                frames++; maxFrameGap = Math.max(maxFrameGap, gap);
+                if (frameGaps.length < 200) frameGaps.push({ at: now - started, gap, y });
+                if (y !== lastY || gap > 250) { quietSince = now; stableFrames = 0; }
+                else stableFrames++;
+                lastY = y; lastFrame = now;
+                if (stableFrames >= 4 && now - quietSince >= 600 &&
+                    (previousY === null || Math.round(y) !== previousY)) strictAt ??= now - started;
+                raf = requestAnimationFrame(tick);
+              };
+              window.addEventListener('scroll', markScroll, { passive: true });
+              interval = setInterval(sample, 100);
+              deadline = setTimeout(finish, 5000);
+              raf = requestAnimationFrame(tick);
+            }), differentFrom);
+            console.log('FRAGMENT_CLOCK_DIAGNOSTIC ' + JSON.stringify(evidence));
+            if (evidence.eventAt === null) throw new Error('Diagnostic event geometry did not settle');
+            // Diagnostic only: continue into real back/forward assertions to
+            // determine whether history itself works when strict RAF did not.
+            // Neither this helper nor its verdict may become a merge gate.
+            return evidence;
+          }
+          
+          `;
+          source = source.slice(0, start) + replacement + source.slice(end);
+          fs.writeFileSync(path, source);
+          NODE
+          node --check qa/fragment-navigation.spec.mjs
+      - name: Run diagnostic continuation into original history assertions
         run: >-
           npx playwright test
           qa/fragment-navigation.spec.mjs
@@ -62,7 +130,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: fragment-nav-ab-${{ matrix.label }}-${{ matrix.ref }}
+          name: fragment-nav-clock-${{ matrix.label }}-${{ matrix.ref }}
           path: |
             test-results
             playwright-report
