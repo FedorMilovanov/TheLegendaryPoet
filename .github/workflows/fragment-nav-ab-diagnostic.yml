@@ -24,7 +24,7 @@ jobs:
         uses: ./.github/actions/setup-node-deps
 
       - name: Validate baseline browser runtime
-        run: npm run validate:browser-runtime
+        run: npm run validate:browser-runtime || return $?
 
       - name: Install deterministic build tools
         uses: ./.github/actions/install-build-tools
@@ -98,7 +98,7 @@ jobs:
           source = source.slice(0, start) + replacement + source.slice(end);
           const anchor = "test('native A/B/A fragment entries restore every entry independently', async ({ page }, testInfo) => {";
           if (!source.includes(anchor)) throw new Error('Target test anchor missing');
-          source = source.replace(anchor, anchor + '\\n    test.setTimeout(90_000); // diagnostic-only aggregate observation budget');
+          source = source.replace(anchor, anchor + '\n    test.setTimeout(90_000); // diagnostic-only aggregate observation budget');
           fs.writeFileSync(path, source);
           NODE
 
@@ -115,24 +115,24 @@ jobs:
             local label="$1"
             local sha="$2"
             if [ "$label" = "candidate" ]; then
-              git fetch --no-tags origin "$sha"
-              git reset --hard "$sha"
-              git clean -fd
+              git fetch --no-tags origin "$sha" || return $?
+              git reset --hard "$sha" || return $?
+              git clean -fd || return $?
               local next_package next_lock
               next_package="$(git rev-parse "$sha:package.json")"
               next_lock="$(git rev-parse "$sha:package-lock.json")"
               if [ "$next_package" != "$base_package" ] || [ "$next_lock" != "$base_lock" ]; then
-                npm ci --include=dev
-                npx playwright install --with-deps webkit
+                npm ci --include=dev || return $?
+                npx playwright install --with-deps webkit || return $?
               fi
             fi
             echo "::group::Build $label $sha"
             rm -rf dist
             npm run validate:browser-runtime
-            npm run sitemap
-            npm run build
-            npm run validate:build-output
-            node "$RUNNER_TEMP/instrument-fragment-clock.mjs"
+            npm run sitemap || return $?
+            npm run build || return $?
+            npm run validate:build-output || return $?
+            node "$RUNNER_TEMP/instrument-fragment-clock.mjs" || return $?
             echo "::endgroup::"
 
             local preview_log="$RUNNER_TEMP/preview-$label.log"
@@ -151,7 +151,7 @@ jobs:
             fi
 
             local output="$RUNNER_TEMP/fragment-nav-$label"
-            mkdir -p "$output"
+            mkdir -p "$output" || return $?
             local status=0
             set +e
             TESTED_SHA="$sha" QA_BASE_URL=http://127.0.0.1:4173 npx playwright test \
@@ -168,7 +168,7 @@ jobs:
             set -e
             kill "$preview_pid" 2>/dev/null || true
             wait "$preview_pid" 2>/dev/null || true
-            cp "$preview_log" "$output/preview.log"
+            cp "$preview_log" "$output/preview.log" || return $?
             echo "::notice title=Fragment A/B diagnostic::$label status=$status sha=$sha"
             return "$status"
           }
