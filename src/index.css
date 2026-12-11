@@ -1,6 +1,36 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "./";
+@source "../index.html";
+@source "../public";
 @import "./fonts.css";
 @import "./styles/poet-reading-index.css";
+
+/* Shared Reveal: keyframes and the individual translate property compose with
+   card transforms and never replace authored hover transitions. Touch surfaces
+   have no reveal styles, so their content is readable without a compositor clock. */
+@keyframes tlp-reveal-enter {
+  from {
+    opacity: 0;
+    filter: var(--reveal-blur);
+    translate: var(--reveal-offset);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    translate: 0px 0px;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1025px) and (prefers-reduced-motion: no-preference) {
+  [data-reveal-state='hidden'] {
+    opacity: 0;
+    filter: var(--reveal-blur);
+    translate: var(--reveal-offset);
+    will-change: opacity, filter, translate;
+  }
+  [data-reveal-state='visible'] {
+    animation: tlp-reveal-enter var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay) backwards;
+  }
+}
 
 html { scroll-behavior: auto; height: -webkit-fill-available; }
 
