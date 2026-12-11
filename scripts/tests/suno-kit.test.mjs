@@ -110,12 +110,39 @@ test('Borodino visual manifest is registered and required', () => fixture(direct
   assert.throws(() => validateKit(directory), error =>
     error.message.split('\n').includes('missing ' + relative));
 }));
-test('Arena reconstruction example respects the owner prompt budget', () => {
+test('Arena expansion and reconstruction examples respect the owner prompt budget', () => {
   const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
-  const blocks = readFences(source).blocks.filter(block => block.language === 'arena-motion');
-  assert.equal(blocks.length, 1);
-  assert.ok(blocks[0].text.length > 0 && blocks[0].text.length <= 2400);
+  const blocks = readFences(source).blocks.filter(block => /^arena-motion(?:\s|$)/.test(block.language));
+  for (const mode of ['expansion', 'reconstruction']) {
+    assert.equal(blocks.filter(block => block.language === 'arena-motion ' + mode).length, 1);
+  }
+  for (const block of blocks) assert.ok(block.text.trim() && block.text.length <= 2400);
 });
+test('Arena motion budget accepts 2400 UTF-16 units and rejects 2402', () => fixture(directory => {
+  const file = path.join(directory, 'suno/clips/ANIMATION.md');
+  const original = fs.readFileSync(file, 'utf8');
+  const example = text => '\n```arena-motion additional\n' + text + '\n```\n';
+  const astral = String.fromCodePoint(0x1f3b5);
+  fs.writeFileSync(file, original + example(astral.repeat(1200)));
+  validateKit(directory);
+  fs.writeFileSync(file, original + example(astral.repeat(1201)));
+  assert.throws(() => validateKit(directory), /invalid example Arena motion/);
+}));
+test('empty Arena motion example fails', () => fixture(directory => {
+  const file = path.join(directory, 'suno/clips/ANIMATION.md');
+  fs.appendFileSync(file, '\n```arena-motion\n   \n```\n');
+  assert.throws(() => validateKit(directory), /invalid example Arena motion/);
+}));
+for (const mode of ['expansion', 'reconstruction']) {
+  test('missing or duplicate Arena ' + mode + ' example fails', () => fixture(directory => {
+    const file = path.join(directory, 'suno/clips/ANIMATION.md');
+    const source = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, source.replace('```arena-motion ' + mode, '```text'));
+    assert.throws(() => validateKit(directory), new RegExp('missing or duplicate canonical Arena motion example: ' + mode));
+    fs.writeFileSync(file, source + '\n```arena-motion ' + mode + '\nAnother example.\n```\n');
+    assert.throws(() => validateKit(directory), new RegExp('missing or duplicate canonical Arena motion example: ' + mode));
+  }));
+}
 test('missing clip reference is a failure', () => fixture(directory => {
   fs.unlinkSync(path.join(directory, 'suno/clips/references/yesenin-epic/identity-master.jpg'));
   assert.throws(() => validateKit(directory),
