@@ -140,9 +140,7 @@ export default function EssayPage() {
     <div data-reading-route={`/essays/${essay.slug}`} className="min-h-screen bg-[#050505] pb-24 pt-24 text-white sm:pt-28">
       <ReadingProgress key={essay.slug} articleRef={articleRef} onActiveSectionChange={setActiveAnchor} />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* The mobile back link and persistent site dock already provide navigation.
-            Do not repeat the long article title above its own hero on phones. */}
-        <Breadcrumbs items={breadcrumbs} className="mb-4 hidden sm:block" />
+        <Breadcrumbs items={breadcrumbs} className="mb-2 sm:mb-4" />
         <Link
           to="/articles"
           className={`mb-4 inline-flex min-h-11 items-center gap-2 text-[10px] sm:mb-8 font-bold uppercase tracking-[0.2em] theme-control-action transition-colors hover:text-cyan-300 ${readerFocusRing}`}

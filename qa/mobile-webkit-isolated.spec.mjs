@@ -72,8 +72,12 @@ async function inspectRevealSurface(surface) {
   return surface.evaluate((node) => {
     let effectiveOpacity = 1;
     let current = node;
+    const opacityOwners = [];
+    // Sample the original assertion before inspecting optional animation metadata.
     while (current && current !== document.documentElement) {
-      effectiveOpacity *= Number.parseFloat(getComputedStyle(current).opacity || '1');
+      const opacity = Number.parseFloat(getComputedStyle(current).opacity || '1');
+      effectiveOpacity *= opacity;
+      opacityOwners.push({ element: current, opacity });
       current = current.parentElement;
     }
     const style = getComputedStyle(node);
@@ -81,6 +85,39 @@ async function inspectRevealSurface(surface) {
     const filter = style.filter || 'none';
     const blurMatch = /blur\(([-\d.]+)px\)/.exec(filter);
     const blurPx = blurMatch ? Math.abs(Number.parseFloat(blurMatch[1])) : 0;
+    // Record which owner is still transitioning; distinguish a late reveal,
+    // a running/stalled CSS timeline and opacity inherited from an ancestor.
+    // These are read-only observations, not a second wait or forced finish.
+    const sampledAt = performance.now();
+    const animationOwners = opacityOwners.map(({ element, opacity }) => {
+      const computed = getComputedStyle(element);
+      const animations = typeof element.getAnimations === 'function'
+        ? element.getAnimations().map(animation => {
+            const timing = animation.effect?.getComputedTiming();
+            return {
+              property: animation.transitionProperty ?? null,
+              playState: animation.playState,
+              pending: animation.pending,
+              startTime: animation.startTime,
+              currentTime: animation.currentTime,
+              duration: timing?.duration ?? null,
+              delay: timing?.delay ?? null,
+              progress: timing?.progress ?? null,
+            };
+          })
+        : [];
+      return {
+        tag: element.tagName,
+        id: element.id || null,
+        revealState: element.getAttribute('data-reveal-state'),
+        opacity,
+        inlineOpacity: element.style?.opacity ?? null,
+        transitionProperty: computed.transitionProperty,
+        transitionDuration: computed.transitionDuration,
+        transitionDelay: computed.transitionDelay,
+        animations,
+      };
+    });
     return {
       effectiveOpacity,
       filter,
@@ -88,6 +125,9 @@ async function inspectRevealSurface(surface) {
       intersectsViewport: rect.width > 2 && rect.height > 2 && rect.bottom > 0 && rect.top < window.innerHeight,
       width: rect.width,
       height: rect.height,
+      sampledAt,
+      timelineTime: document.timeline?.currentTime ?? null,
+      animationOwners,
     };
   });
 }
