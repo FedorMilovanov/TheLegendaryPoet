@@ -92,6 +92,21 @@ export function validateKit(directory = root) {
     for (const block of fences.blocks.filter(block => block.language === 'style')) {
       if (!measureStyle(block.text).valid) errors.push(`invalid example Style: ${file}`);
     }
+    // Every Arena motion example uses the same owner UTF-16 budget. Named
+    // modes preserve distinct examples without a brittle total fence count.
+    const motion = fences.blocks.filter(block => /^arena-motion(?:\s|$)/.test(block.language));
+    for (const block of motion) {
+      if (!block.text.trim() || block.text.length > 2400) {
+        errors.push('invalid example Arena motion: ' + file + ' [' + block.language + ']');
+      }
+    }
+    if (file === 'suno/clips/ANIMATION.md') {
+      for (const mode of ['expansion', 'reconstruction']) {
+        if (motion.filter(block => block.language === 'arena-motion ' + mode).length !== 1) {
+          errors.push('missing or duplicate canonical Arena motion example: ' + mode);
+        }
+      }
+    }
   }
   for (const file of referenceAssets) {
     if (!fs.existsSync(path.join(directory, file))) errors.push(`missing reference: ${file}`);
