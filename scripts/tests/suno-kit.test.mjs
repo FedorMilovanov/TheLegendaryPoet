@@ -127,6 +127,10 @@ test('Arena expansion adapts to the actual source and requires real development'
     'For an active subject, choose a natural next beat or alternate moment',
     'Also use a substantially different shot composition or viewpoint',
     'For a static subject, reveal a genuinely new aspect',
+    'Groups: preserve meaningful participants and relationships.',
+    'Animals: same appearance and anatomy, with plausible new behavior.',
+    'Objects, vehicles, machines or processes: reveal a different operation, state, detail or stage.',
+    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective',
     'If people or speech are absent, do not invent dialogue, lip-sync or human performance'
   ]) assert.ok(block.text.includes(phrase), 'missing adaptive development rule: ' + phrase);
 });
