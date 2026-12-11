@@ -193,7 +193,7 @@ export default function TrackDetailPage() {
                 <ChevronDown size={16} className="transition duration-300 group-open:rotate-180" />
               </summary>
               <div className="border-t border-white/[0.07] px-4 pb-4 pt-4">
-                <p className="text-xs leading-relaxed text-white/52">{playable ? 'Мастер содержит внутреннюю обложку и авторские ID3-метаданные. Контрольная сумма позволяет подтвердить неизменность опубликованного файла.' : track.availability === 'archived' ? 'Архивный статус сохраняет сведения о публикации, но не объявляет мастер доступным для воспроизведения.' : 'Технические данные будут опубликованы вместе с проверенным мастер-файлом. До этого момента страница не имитирует доступность аудио.'}</p>
+                <p className="text-xs leading-relaxed text-white/52">{playable ? 'Мастер содержит внутреннюю обложку и авторские ID3-метаданные. Контрольная сумма хранится в публичном аудиоманифесте.' : track.availability === 'archived' ? 'Архивный статус сохраняет сведения о публикации, но не объявляет мастер доступным для воспроизведения.' : 'Технические данные будут опубликованы вместе с проверенным мастер-файлом. До этого момента страница не имитирует доступность аудио.'}</p>
                 {track.audioSha256 && <code className="mt-4 block break-all rounded-xl border border-white/[0.06] bg-black/32 p-3 text-[10px] leading-relaxed text-white/52">SHA-256: {track.audioSha256}</code>}
                 {track.rightsNotice && <p className="mt-4 text-[10px] leading-relaxed text-white/52">{track.rightsNotice}</p>}
               </div>

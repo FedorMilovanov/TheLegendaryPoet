@@ -275,13 +275,15 @@ test.describe('poets result status accessibility', () => {
     }
   });
 
-  test('closed floating picker yields to the inline index and poem text, then returns in biography', async ({ page }, testInfo) => {
-    test.skip(!['chromium-core', 'iphone-safari', 'webkit-reader-desktop'].includes(testInfo.project.name),
-      'Inline index and poem-text overlap is certified in Chromium, iPhone Safari, and desktop WebKit');
-    const viewports = testInfo.project.name === 'iphone-safari'
-      ? [{ width: 390, height: 844 }]
-      : [{ width: 390, height: 844 }, { width: 1440, height: 900 }];
-    for (const viewport of viewports) {
+  // Each viewport is an independent cold document and receives the ordinary
+  // per-test deadline. A slow first viewport must not consume the next one's
+  // assertion budget. Keep the same assertions and desktop screenshot witness.
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    test(`closed floating picker yields to the inline index and poem text, then returns in biography: ${viewport.width}px`, async ({ page }, testInfo) => {
+      test.skip(!['chromium-core', 'iphone-safari', 'webkit-reader-desktop'].includes(testInfo.project.name),
+        'Inline index and poem-text overlap is certified in Chromium, iPhone Safari, and desktop WebKit');
+      test.skip(testInfo.project.name === 'iphone-safari' && viewport.width === 1440,
+        'Desktop viewport is covered by Chromium and desktop WebKit');
       await page.setViewportSize(viewport);
       await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
       const index = page.locator('.poet-reading-index');
@@ -350,8 +352,8 @@ test.describe('poets result status accessibility', () => {
         });
         throw error;
       }
-    }
-  });
+    });
+  }
 
   test('open or focused poem picker remains operable during reading-surface entry', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

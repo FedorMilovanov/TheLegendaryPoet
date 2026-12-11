@@ -625,47 +625,95 @@ test.describe('animated modal exit lifetime', () => {
         console.log('NATURAL_ENTRANCE_READY', JSON.stringify({ surface, reduced, entrance }));
 
         await page.evaluate(() => {
-          window.__tlpExitProof = [];
           window.__tlpExitDone = false;
-          // The sampler must survive a delayed keyboard round-trip on WebKit.
-          // Its old 180-frame cap expired before Escape on a busy CI runner,
-          // even though the actual modal later closed correctly. Observe the
-          // concrete portal node until unmount; keep the original five-second
-          // close gate and every focus/inert/scroll assertion unchanged.
           const dialogNode = document.querySelector('[role="dialog"][aria-modal="true"]');
-          if (!dialogNode?.isConnected || !dialogNode.parentNode) {
-            throw new Error('Cannot certify exit: modal detached before observer registration');
+          const root = document.getElementById('root');
+          if (!dialogNode?.isConnected || !dialogNode.parentNode || !root) {
+            throw new Error('Cannot certify exit: modal or accessibility root is detached');
           }
-          // The detector and the assertion share one DOM-unmount event. A
-          // repeated Node->WebKit RPC poll can race WebKit's animation/event
-          // delivery under CI load even when the modal is still correct.
+
           const trace = window.__tlpExitTiming = {
-            installed: performance.now(), keydown: null, unmounted: null,
-            visibility: document.visibilityState, animations: [],
+            installed: performance.now(),
+            keydown: null,
+            unmounted: null,
+            unmountState: null,
+            visibility: document.visibilityState,
+            animations: [],
+            leaseMutations: [],
+            focusEscapes: [],
+            frames: [],
           };
-          const onEscape = event => {
-            if (event.key === 'Escape' && trace.keydown === null) trace.keydown = performance.now();
+          const snapshot = () => ({
+            t: performance.now(),
+            connected: dialogNode.isConnected,
+            opacity: dialogNode.isConnected ? getComputedStyle(dialogNode).opacity : null,
+            visibility: document.visibilityState,
+            depth: window.__TLP_OVERLAY_DEBUG?.depth ?? null,
+            inert: root.inert,
+            hidden: root.getAttribute('aria-hidden'),
+            position: document.body.style.position,
+            focusInside: dialogNode.contains(document.activeElement),
+          });
+          let frameHandle = null;
+          const sampleExitFrame = () => {
+            if (!dialogNode.isConnected) return;
+            trace.frames.push(snapshot());
+            frameHandle = requestAnimationFrame(sampleExitFrame);
+          };
+          const onEscape = (event) => {
+            if (event.key === 'Escape' && trace.keydown === null) {
+              trace.keydown = performance.now();
+            }
+          };
+          const onFocusIn = (event) => {
+            if (dialogNode.isConnected && !dialogNode.contains(event.target)) {
+              trace.focusEscapes.push({
+                ...snapshot(),
+                target: event.target instanceof HTMLElement
+                  ? { tagName: event.target.tagName, id: event.target.id, ariaLabel: event.target.getAttribute('aria-label') }
+                  : null,
+              });
+            }
           };
           window.addEventListener('keydown', onEscape, { capture: true });
-          // Observe the actual native animation without pausing, extending or
-          // replacing its completion channels. Keep the natural frame gate.
+          document.addEventListener('focusin', onFocusIn, true);
+
           const animate = dialogNode.animate.bind(dialogNode);
           dialogNode.animate = (...args) => {
             const animation = animate(...args);
             const entry = {
-              started: performance.now(), duration: animation.effect?.getComputedTiming().duration,
-              keyframes: animation.effect?.getKeyframes().map(frame => ({ opacity: frame.opacity, offset: frame.offset })),
-              finishEvent: null, finished: null, cancelled: null,
+              started: performance.now(),
+              duration: animation.effect?.getComputedTiming().duration,
+              keyframes: animation.effect?.getKeyframes().map((frame) => ({
+                opacity: frame.opacity,
+                offset: frame.offset,
+              })),
+              finishEvent: null,
+              finishState: null,
+              finished: null,
+              finishedState: null,
+              cancelled: null,
             };
             trace.animations.push(entry);
-            animation.addEventListener('finish', () => { entry.finishEvent = performance.now(); }, { once: true });
+            // Register before the component's completion listener so this
+            // captures the overlay lease at the exact native finish event.
+            animation.addEventListener('finish', () => {
+              entry.finishEvent = performance.now();
+              entry.finishState = snapshot();
+            }, { once: true });
             void animation.finished.then(
-              () => { entry.finished = performance.now(); },
+              () => {
+                entry.finished = performance.now();
+                entry.finishedState = snapshot();
+              },
               () => { entry.cancelled = performance.now(); },
             );
             return animation;
           };
+
           let resolveUnmount;
+          let parentObserver;
+          let leaseObserver;
           window.__tlpExitCompletion = new Promise((resolve) => {
             resolveUnmount = resolve;
           });
@@ -673,34 +721,57 @@ test.describe('animated modal exit lifetime', () => {
             if (window.__tlpExitDone) return;
             window.__tlpExitDone = true;
             trace.unmounted = performance.now();
-            observer.disconnect();
+            trace.unmountState = snapshot();
+            if (frameHandle !== null) cancelAnimationFrame(frameHandle);
+            parentObserver?.disconnect();
+            leaseObserver?.disconnect();
+            document.removeEventListener('focusin', onFocusIn, true);
             window.removeEventListener('keydown', onEscape, { capture: true });
             resolveUnmount();
           };
-          const observer = new MutationObserver(() => {
+
+          // Observe the lock owners, not animation frames. This detects an
+          // early accessibility/scroll unlock even if WebKit skips paints.
+          leaseObserver = new MutationObserver((records) => {
+            for (const record of records) {
+              trace.leaseMutations.push({
+                at: performance.now(),
+                target: record.target === root ? 'root' : 'body',
+                attribute: record.attributeName,
+                oldValue: record.oldValue,
+                currentValue: record.target instanceof Element
+                  ? record.target.getAttribute(record.attributeName)
+                  : null,
+                state: snapshot(),
+              });
+            }
+          });
+          leaseObserver.observe(root, {
+            attributes: true,
+            attributeFilter: ['inert', 'aria-hidden'],
+            attributeOldValue: true,
+          });
+          leaseObserver.observe(document.body, {
+            attributes: true,
+            attributeFilter: ['style'],
+            attributeOldValue: true,
+          });
+
+          parentObserver = new MutationObserver(() => {
             if (!dialogNode.isConnected) finishUnmount();
           });
-          observer.observe(dialogNode.parentNode, { childList: true });
-          const record = () => {
-            if (window.__tlpExitDone) return;
-            if (!dialogNode.isConnected) {
-              finishUnmount();
-              return;
-            }
-            const root = document.getElementById('root');
-            window.__tlpExitProof.push({
-              t: performance.now(),
-              opacity: getComputedStyle(dialogNode).opacity,
-              visibility: document.visibilityState,
-              depth:window.__TLP_OVERLAY_DEBUG?.depth,
-              inert:root?.inert,
-              hidden:root?.getAttribute('aria-hidden'),
-              position:document.body.style.position,
-              focusInside:dialogNode.contains(document.activeElement),
+          parentObserver.observe(dialogNode.parentNode, { childList: true });
+
+          // Match the established lifetime contour: observe the already-open
+          // dialog before sending Escape, then sample the same node until
+          // unmount. The baseline must be a real rAF callback, not a synthetic
+          // sample added after the fact. Do not pause or extend the animation.
+          return new Promise(resolve => {
+            frameHandle = requestAnimationFrame(() => {
+              sampleExitFrame();
+              resolve();
             });
-            requestAnimationFrame(record);
-          };
-          record();
+          });
         });
         const escapeCountBefore = await page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.escapeCount);
         await page.keyboard.press('Escape');
@@ -719,8 +790,8 @@ test.describe('animated modal exit lifetime', () => {
                     overlay: window.__TLP_OVERLAY_DEBUG,
                     connected: node?.isConnected,
                     focusTag: document.activeElement?.tagName,
-                    samples: window.__tlpExitProof?.length,
-                    frames: window.__tlpExitProof?.slice(-2),
+                    leaseMutations: window.__tlpExitTiming?.leaseMutations,
+                    focusEscapes: window.__tlpExitTiming?.focusEscapes,
                     timing: window.__tlpExitTiming,
                   })));
                 }, 5000);
@@ -732,24 +803,76 @@ test.describe('animated modal exit lifetime', () => {
         });
         const escapeCountAfter = await page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.escapeCount);
         expect(escapeCountAfter, 'Escape must be received by the topmost dialog').toBeGreaterThan(escapeCountBefore);
-        const evidence = await page.evaluate(() => ({
-          frames: window.__tlpExitProof,
-          timing: window.__tlpExitTiming,
-        }));
-        const { frames, timing } = evidence;
-        const gaps = frames.slice(1).map((frame, index) => frame.t - frames[index].t);
+        const timing = await page.evaluate(() => window.__tlpExitTiming);
+        const exitAnimations = timing.animations.filter((animation) =>
+          Array.isArray(animation.keyframes) &&
+          animation.keyframes.some((frame) => frame.opacity !== undefined) &&
+          animation.keyframes.some((frame) => Number(frame.opacity) === 0)
+        );
+        const frames = timing.frames;
+        const beforeEscape = frames.filter(frame => frame.t < timing.keydown);
+        const afterEscape = frames.filter(frame => frame.t >= timing.keydown);
+        const exitGaps = afterEscape.slice(1).map((frame, i) => frame.t - afterEscape[i].t);
         console.log('NATURAL_EXIT_TIMING', JSON.stringify({
-          surface, reduced, timing, sampleCount: frames.length,
-          maxSampleGap: Math.max(0, ...gaps),
-          first: frames.slice(0, 3), last: frames.slice(-3),
+          surface,
+          reduced,
+          timing,
+          exitAnimations,
+          beforeEscapeSamples: beforeEscape.length,
+          afterEscapeSamples: afterEscape.length,
+          maxAfterEscapeGap: Math.max(0, ...exitGaps),
         }));
+        expect(timing.keydown, 'Escape must be observed before exit completion').not.toBeNull();
+        expect(timing.unmounted, 'the exiting dialog must eventually unmount').not.toBeNull();
+        expect(exitAnimations, 'the dialog must run one native opacity exit').toHaveLength(1);
+        const exit = exitAnimations[0];
+        expect(exit.duration, 'the native exit must have a real duration').toBeGreaterThan(0);
         expect(frames.length, 'exit must have connected frames with a live lease').toBeGreaterThan(2);
-        expect(frames.filter(f => f.depth !== 1 || f.inert !== true || f.hidden !== 'true' || f.position !== 'fixed' || !f.focusInside),
-          'no frame may expose focus or unlock a still-painted modal').toEqual([]);
+        expect(beforeEscape.some(frame => Number(frame.opacity) >= 0.99),
+          'a real pre-Escape frame must establish the fully open dialog baseline').toBe(true);
+        expect(afterEscape.length, 'at least two real frame observations must follow Escape').toBeGreaterThan(1);
+        expect(frames.every((frame) =>
+          frame.connected === true &&
+          frame.visibility === 'visible' &&
+          frame.depth === 1 &&
+          frame.inert === true &&
+          frame.hidden === 'true' &&
+          frame.position === 'fixed' &&
+          frame.focusInside === true
+        ), 'no frame may expose focus or unlock a still-painted modal').toBe(true);
+        expect(afterEscape.some((frame) => Number(frame.opacity) > 0.01),
+          'natural exit must include painted frames before terminal opacity').toBe(true);
+        const completionEvidence = [
+          { at: exit.finishEvent, state: exit.finishState },
+          { at: exit.finished, state: exit.finishedState },
+        ].filter((item) => Number.isFinite(item.at) && item.state);
+        const lockedCompletion = completionEvidence.find(({ state }) =>
+          state.connected === true &&
+          state.visibility === 'visible' &&
+          state.depth === 1 &&
+          state.inert === true &&
+          state.hidden === 'true' &&
+          state.position === 'fixed' &&
+          state.focusInside === true
+        );
+        expect(lockedCompletion, 'the overlay lease must remain held through native animation completion').toBeTruthy();
+        expect(timing.unmounted).toBeGreaterThanOrEqual(lockedCompletion.at);
+        expect(Number(lockedCompletion.state.opacity), 'the exit must reach its terminal transparent state').toBeLessThanOrEqual(0.01);
+        const prematureLeaseMutations = timing.leaseMutations.filter((change) =>
+          change.state.connected === true &&
+          change.at < timing.unmounted &&
+          (change.state.depth !== 1 ||
+            change.state.inert !== true ||
+            change.state.hidden !== 'true' ||
+            change.state.position !== 'fixed' ||
+            change.state.focusInside !== true)
+        );
+        expect(prematureLeaseMutations, 'no accessibility or scroll lease may be released while the dialog remains mounted').toEqual([]);
+        expect(timing.focusEscapes, 'focus must not leave the still-mounted dialog during exit').toEqual([]);
         await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth), {timeout:2000}).toBe(0);
         await expect.poll(() => page.evaluate(() => document.getElementById('root')?.inert)).toBe(false);
         // Tap does not guarantee keyboard focus on a button (notably WebKit).
-        // The frame-by-frame isolation assertion above remains unconditional.
+        // The native-finish lease assertion above remains unconditional.
         if (touch) await expect(opener).toBeVisible();
         else await expect(opener).toBeFocused();
         expect(runtime.pageErrors).toEqual([]);
@@ -773,31 +896,46 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect(dialog).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
 
-    await dialog.evaluate(node => {
+    // Capture the retained dialog and inject interruption within the browser,
+    // after production registers completion listeners in the same JS task.
+    // A WebKit driver round trip can exceed the intentional 1800ms watchdog.
+    await dialog.evaluate((node, kind) => {
       const animate = node.animate.bind(node);
+      window.__qaInterruptedExitWitness = null;
       node.animate = (...args) => {
         const animation = animate(...args);
         const frames = args[0];
         if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
           animation.pause();
           window.__qaInterruptedExit = animation;
+          queueMicrotask(() => {
+            const witness = {
+              attached: node.isConnected,
+              topLabel: window.__TLP_OVERLAY_DEBUG?.topLabel ?? null,
+              rootInert: document.getElementById('root')?.inert ?? null,
+              stimulus: null,
+              error: null,
+            };
+            window.__qaInterruptedExitWitness = witness;
+            if (!witness.attached || witness.topLabel !== 'immersive-player' || !witness.rootInert) return;
+            try {
+              if (kind === 'cancel') animation.cancel();
+              else {
+                Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+                document.dispatchEvent(new Event('visibilitychange'));
+              }
+              witness.stimulus = kind;
+            } catch (error) { witness.error = String(error); }
+          });
         }
         return animation;
       };
-    });
+    }, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
     await close.press('Enter');
-    await expect.poll(() => page.evaluate(() => Boolean(window.__qaInterruptedExit))).toBe(true);
-    await expect(dialog).toBeAttached();
-    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
-    await page.evaluate(kind => {
-      if (kind === 'cancel') window.__qaInterruptedExit.cancel();
-      else {
-        // Inject the visibility transition; the animation and portal are real.
-        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-        document.dispatchEvent(new Event('visibilitychange'));
-      }
-    }, interruption);
+    await expect.poll(() => page.evaluate(() => window.__qaInterruptedExitWitness)).toMatchObject({
+      attached: true, topLabel: 'immersive-player', rootInert: true, stimulus: interruption, error: null,
+    });
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
@@ -830,31 +968,46 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect(dialog).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
 
-    await dialog.evaluate(node => {
+    // Capture the retained dialog and inject interruption within the browser,
+    // after production registers completion listeners in the same JS task.
+    // A WebKit driver round trip can exceed the intentional 1800ms watchdog.
+    await dialog.evaluate((node, kind) => {
       const animate = node.animate.bind(node);
+      window.__qaInterruptedExitWitness = null;
       node.animate = (...args) => {
         const animation = animate(...args);
         const frames = args[0];
         if (Array.isArray(frames) && typeof frames[0]?.opacity === 'number' && frames[1]?.opacity === 0) {
           animation.pause();
           window.__qaInterruptedExit = animation;
+          queueMicrotask(() => {
+            const witness = {
+              attached: node.isConnected,
+              topLabel: window.__TLP_OVERLAY_DEBUG?.topLabel ?? null,
+              rootInert: document.getElementById('root')?.inert ?? null,
+              stimulus: null,
+              error: null,
+            };
+            window.__qaInterruptedExitWitness = witness;
+            if (!witness.attached || witness.topLabel !== 'immersive-player' || !witness.rootInert) return;
+            try {
+              if (kind === 'cancel') animation.cancel();
+              else {
+                Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+                document.dispatchEvent(new Event('visibilitychange'));
+              }
+              witness.stimulus = kind;
+            } catch (error) { witness.error = String(error); }
+          });
         }
         return animation;
       };
-    });
+    }, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
     await close.tap();
-    await expect.poll(() => page.evaluate(() => Boolean(window.__qaInterruptedExit))).toBe(true);
-    await expect(dialog).toBeAttached();
-    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.topLabel)).toBe('immersive-player');
-    await page.evaluate(kind => {
-      if (kind === 'cancel') window.__qaInterruptedExit.cancel();
-      else {
-        // Inject the visibility transition; the animation and portal are real.
-        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-        document.dispatchEvent(new Event('visibilitychange'));
-      }
-    }, interruption);
+    await expect.poll(() => page.evaluate(() => window.__qaInterruptedExitWitness)).toMatchObject({
+      attached: true, topLabel: 'immersive-player', rootInert: true, stimulus: interruption, error: null,
+    });
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     const releaseState = await page.evaluate(() => {
@@ -959,10 +1112,33 @@ test('stable overlay isolation does not flicker during player updates', async ({
   await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
 });
 
-test('immersive exit survives lost native completion without early overlay release', async ({ page }) => {
+test('immersive exit survives lost native completion without early overlay release', async ({ page }, testInfo) => {
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
   const opener = page.getByRole('button', { name: 'Погружение' }).first();
+  await page.evaluate(() => {
+    window.__qaInputTrace = [];
+    for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {
+      document.addEventListener(type, (event) => {
+        if (event.type === 'keydown' && !['Enter', 'Escape'].includes(event.key)) return;
+        const target = event.target instanceof Element ? event.target.closest('button, [role="button"]') : null;
+        window.__qaInputTrace.push({
+          type: event.type,
+          key: event instanceof KeyboardEvent ? event.key : null,
+          pointerType: event instanceof PointerEvent ? event.pointerType : null,
+          time: Math.round(performance.now()),
+          isTrusted: event.isTrusted,
+          defaultPrevented: event.defaultPrevented,
+          target: target ? {
+            tagName: target.tagName,
+            id: target.id,
+            ariaLabel: target.getAttribute('aria-label'),
+            text: (target.textContent ?? '').trim().slice(0, 80),
+          } : null,
+        });
+      }, true);
+    }
+  });
   await opener.press('Enter');
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   await expect(dialog).toBeVisible();
@@ -975,7 +1151,7 @@ test('immersive exit survives lost native completion without early overlay relea
       animation.pause();
       Object.defineProperty(animation, 'finished', { configurable: true, value: new Promise(() => {}) });
       const finish = animation.finish.bind(animation);
-      window.__qaStalledNativeExit = { start: performance.now(), forced: null };
+      window.__qaStalledNativeExit = { start: performance.now(), forced: null, animation };
       animation.finish = () => {
         window.__qaStalledNativeExit.forced = {
           elapsed: performance.now() - window.__qaStalledNativeExit.start,
@@ -989,8 +1165,74 @@ test('immersive exit survives lost native completion without early overlay relea
       return animation;
     };
   });
+  await page.evaluate(() => {
+    window.__qaEscapeObservation = [];
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      window.__qaEscapeObservation.push({
+        defaultPrevented: event.defaultPrevented,
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+      });
+    }, true);
+  });
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  try {
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const node = document.querySelector('[role="dialog"][aria-labelledby="immersive-track-title"]');
+      const root = document.getElementById('root');
+      const summarizeAnimation = (animation) => {
+        if (!animation) return null;
+        const timing = animation.effect?.getComputedTiming?.();
+        return {
+          playState: animation.playState,
+          currentTime: animation.currentTime,
+          playbackRate: animation.playbackRate,
+          pending: animation.pending,
+          timing: timing ? {
+            duration: timing.duration,
+            progress: timing.progress,
+            endTime: timing.endTime,
+          } : null,
+        };
+      };
+      return {
+        visibilityState: document.visibilityState,
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
+        inputTrace: window.__qaInputTrace ?? [],
+        escapeObservation: window.__qaEscapeObservation ?? [],
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+        stalledExit: window.__qaStalledNativeExit ? {
+          start: window.__qaStalledNativeExit.start,
+          forced: window.__qaStalledNativeExit.forced,
+          animation: summarizeAnimation(window.__qaStalledNativeExit.animation),
+        } : null,
+        dialog: node ? {
+          connected: node.isConnected,
+          opacity: getComputedStyle(node).opacity,
+          inlineStyle: node.getAttribute('style'),
+          animations: node.getAnimations().map(summarizeAnimation),
+        } : null,
+        root: root ? { inert: root.inert, ariaHidden: root.getAttribute('aria-hidden') } : null,
+        activeElement: document.activeElement instanceof HTMLElement ? {
+          tagName: document.activeElement.tagName,
+          id: document.activeElement.id,
+          ariaLabel: document.activeElement.getAttribute('aria-label'),
+          insideDialog: Boolean(node?.contains(document.activeElement)),
+        } : null,
+      };
+    });
+    const body = JSON.stringify(diagnostic, null, 2);
+    try {
+      await testInfo.attach('immersive-lost-completion-failure.json', { body, contentType: 'application/json' });
+    } catch (attachError) {
+      console.error('IMMERSIVE_LOST_COMPLETION_ATTACH_FAILED', String(attachError));
+    }
+    console.error('IMMERSIVE_LOST_COMPLETION_FAILURE', body);
+    throw error;
+  }
   const proof = await page.evaluate(() => window.__qaStalledNativeExit?.forced);
   expect(proof).toBeTruthy();
   expect(proof.elapsed).toBeGreaterThanOrEqual(1750);
@@ -1000,7 +1242,7 @@ test('immersive exit survives lost native completion without early overlay relea
   await expect(opener).toBeFocused();
 });
 
-test('immersive root reverses one native entrance without competing opacity writers', async ({ page }) => {
+test('immersive root reverses one native entrance without competing opacity writers', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     const original = Element.prototype.animate;
     window.__qaRootFade = {
@@ -1057,6 +1299,29 @@ test('immersive root reverses one native entrance without competing opacity writ
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
   const opener = page.getByRole('button', { name: 'Погружение' }).first();
+  await page.evaluate(() => {
+    window.__qaInputTrace = [];
+    for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {
+      document.addEventListener(type, (event) => {
+        if (event.type === 'keydown' && !['Enter', 'Escape'].includes(event.key)) return;
+        const target = event.target instanceof Element ? event.target.closest('button, [role="button"]') : null;
+        window.__qaInputTrace.push({
+          type: event.type,
+          key: event instanceof KeyboardEvent ? event.key : null,
+          pointerType: event instanceof PointerEvent ? event.pointerType : null,
+          time: Math.round(performance.now()),
+          isTrusted: event.isTrusted,
+          defaultPrevented: event.defaultPrevented,
+          target: target ? {
+            tagName: target.tagName,
+            id: target.id,
+            ariaLabel: target.getAttribute('aria-label'),
+            text: (target.textContent ?? '').trim().slice(0, 80),
+          } : null,
+        });
+      }, true);
+    }
+  });
   await opener.press('Enter');
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   await expect(dialog).toBeVisible();
@@ -1065,6 +1330,19 @@ test('immersive root reverses one native entrance without competing opacity writ
   const opacity = await dialog.evaluate(node => Number(getComputedStyle(node).opacity));
   expect(opacity).toBeGreaterThan(0);
   expect(opacity).toBeLessThan(1);
+  // Observe after the overlay's document-capture handler so a failure
+  // distinguishes missing Escape ownership from a stalled native exit.
+  await page.evaluate(() => {
+    window.__qaEscapeObservation = [];
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      window.__qaEscapeObservation.push({
+        defaultPrevented: event.defaultPrevented,
+        modalOpen: window.__TLP_MODAL_OPEN ?? null,
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+      });
+    }, true);
+  });
   await page.keyboard.press('Escape');
   try {
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
@@ -1072,7 +1350,7 @@ test('immersive root reverses one native entrance without competing opacity writ
     // Preserve the five-second gate. Capture the failed attempt before retry
     // so missing input, missing ownership and native exit stalls are distinct.
     const diagnostic = await page.evaluate(() => {
-      const probe = window.__qaRootFade;
+      const probe = window.__qaRootFade ?? {};
       const node = document.querySelector('[aria-labelledby="immersive-track-title"]');
       const animation = value => value ? {
         state: value.playState, pending: value.pending,
@@ -1080,6 +1358,8 @@ test('immersive root reverses one native entrance without competing opacity writ
       } : null;
       return {
         at: performance.now(), visibility: document.visibilityState,
+        inputTrace: window.__qaInputTrace ?? [],
+        escapeObservation: window.__qaEscapeObservation ?? [],
         escape: probe.escape, input: probe.input,
         immersiveOpenAtExit: probe.immersiveOpenAtExit,
         modalOpenAtExit: probe.modalOpenAtExit,
@@ -1091,9 +1371,22 @@ test('immersive root reverses one native entrance without competing opacity writ
           focusInside: node.contains(document.activeElement),
           animations: node.getAnimations().map(animation) } : null,
         inert: document.getElementById('root')?.inert,
+        rootAriaHidden: document.getElementById('root')?.getAttribute('aria-hidden'),
+        dialogInlineStyle: node?.getAttribute('style') ?? null,
+        activeElement: document.activeElement instanceof HTMLElement ? {
+          tagName: document.activeElement.tagName, id: document.activeElement.id,
+          ariaLabel: document.activeElement.getAttribute('aria-label'),
+          insideDialog: Boolean(node?.contains(document.activeElement)),
+        } : null,
       };
     }).catch(error => ({ captureError: String(error) }));
-    console.error('IMMERSIVE_ROOT_FADE_FAILURE', JSON.stringify(diagnostic));
+    const body = JSON.stringify(diagnostic, null, 2);
+    console.error('IMMERSIVE_ROOT_FADE_FAILURE', body);
+    try {
+      await testInfo.attach('immersive-root-fade-failure.json', { body, contentType: 'application/json' });
+    } catch (attachError) {
+      console.error('IMMERSIVE_ROOT_FADE_ATTACH_FAILED', String(attachError));
+    }
     throw error;
   }
   const proof = await page.evaluate(() => window.__qaRootFade.exit);
