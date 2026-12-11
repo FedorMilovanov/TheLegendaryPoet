@@ -486,7 +486,37 @@ test('shared essay renderer: narrow-width corpus geometry', async ({ page }, tes
       await expect(page.locator('.essay-body')).toBeVisible();
       await expect(page.locator('.site-header')).toHaveCSS('backdrop-filter', 'none');
       await expect(page.locator('.dock-rail')).toHaveCSS('backdrop-filter', 'none');
-      await expect(page.getByRole('navigation', { name: 'Хлебные крошки' })).toBeHidden();
+      // Preserve the shared semantic breadcrumb on narrow screens. Compactness
+      // means correct geometry, not hiding navigation from users or tests.
+      const breadcrumb = page.getByRole('navigation', { name: 'Хлебные крошки' });
+      await expect(breadcrumb).toHaveCount(1);
+      await expect(breadcrumb).toBeVisible();
+      const links = breadcrumb.getByRole('link');
+      await expect(links).toHaveCount(2);
+      await expect(links.nth(0)).toHaveAttribute('href', '/');
+      await expect(links.nth(1)).toHaveAttribute('href', /^\/articles\/?$/);
+      const current = breadcrumb.locator('[aria-current="page"]');
+      await expect(current).toHaveCount(1);
+      await expect(current).toBeVisible();
+      await expect(current).not.toBeEmpty();
+      const navGeometry = await breadcrumb.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        const header = document.querySelector('.site-header').getBoundingClientRect();
+        const next = node.nextElementSibling.getBoundingClientRect();
+        const viewport = document.documentElement.clientWidth;
+        const items = [...node.querySelectorAll('a, [aria-current="page"]')].map(item => {
+          const r = item.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.left >= rect.left - 1
+            && r.right <= rect.right + 1 && r.top >= rect.top - 1 && r.bottom <= rect.bottom + 1;
+        });
+        return { belowHeader: rect.top >= header.bottom - 1,
+          insideViewport: rect.left >= 0 && rect.right <= viewport + 1,
+          beforeBackLink: rect.bottom <= next.top + 1,
+          itemsContained: items.every(Boolean), noOverflow: node.scrollWidth <= node.clientWidth + 1 };
+      });
+      expect(navGeometry, href + ': compact accessible breadcrumb geometry').toEqual({
+        belowHeader: true, insideViewport: true, beforeBackLink: true, itemsContained: true, noOverflow: true,
+      });
       await expect(page.getByRole('link', { name: 'Все статьи', exact: true })).toBeVisible();
       const cover = page.locator('.essay-cover-frame');
       // Record the settled image or a genuine fallback, never a loading frame.
