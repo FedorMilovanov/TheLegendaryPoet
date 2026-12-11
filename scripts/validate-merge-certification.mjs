@@ -459,7 +459,7 @@ function collectBrowserScriptReferences(entry, readSource, exists, visited = new
   if (visited.has(entry)) return { files: visited, unresolved };
   visited.add(entry);
   const source = readSource(entry);
-  for (const [file] of source.matchAll(/\\bscripts\\/[\\w./-]+\\.(?:mjs|cjs|js|ts|json)\\b/g)) {
+  for (const [file] of source.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) {
     collectBrowserScriptReferences(file, readSource, exists, visited, unresolved);
   }
   if (isScriptSource(entry) && !entry.startsWith('src/')) {
