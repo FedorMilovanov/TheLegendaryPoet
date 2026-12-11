@@ -13,6 +13,7 @@ export const clipDocuments = [
   'suno/clips/references/legendary-poet/README.md',
   'suno/clips/references/yesenin-epic/README.md',
   'suno/clips/projects/yesenin-chto-eto-takoe.md', 'suno/clips/projects/borodino.md',
+  'suno/clips/projects/mayakovsky-elka-budet.md',
 ];
 export const coverDocuments = [
   'suno/covers/AGENT.md', 'suno/covers/RESEARCH.md', 'suno/covers/projects/fet-new-year.md',

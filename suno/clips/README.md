@@ -74,6 +74,8 @@
   манифест плаща, одной винтовки, атмосферы и сюжета текущей серии.
 - [projects/borodino.md](./projects/borodino.md) — рабочий визуальный канон «Бородино»;
   не свидетельство принятия всех кадров или готовности фильма.
+- [projects/mayakovsky-elka-budet.md](./projects/mayakovsky-elka-budet.md) — исторический
+  checkpoint W66–W72 клипа «Ёлка будет!», не актуальный реестр принятых мастеров и не разрешение на генерацию.
 - [references/yesenin-epic/](./references/yesenin-epic/README.md) — версированный набор
   киношного AU-Есенина и удачных выражений; только для подходящих эпичных клипов.
 - [references/legendary-poet/](./references/legendary-poet/README.md) — три компактных
