@@ -121,10 +121,12 @@ test('Arena expansion and reconstruction examples respect the owner prompt budge
 test('Arena stochastic pairing caveat is explicit and bounded', () => {
   const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
   assert.ok(source.includes('Arena random pairing / stochasticity'));
-  assert.ok(source.includes('одинаковый промт может давать разные результаты'));
-  assert.ok(source.includes('Не приписывать неудачу одному промту или успех одной модели без сопоставимых повторов.'));
-  assert.ok(source.includes('сравнение носит наблюдательный характер'));
-  assert.ok(source.includes('Не запускать массовые повторы'));
+  assert.ok(source.includes('Один и тот же промпт способен дать разные результаты.'));
+  assert.ok(source.includes('Единичная неудача не требует переписывать промпт; единичный успех не доказывает'));
+  assert.ok(source.includes('Учитывай естественно встречающиеся результаты и повторяющиеся'));
+  assert.ok(source.includes('Не запускай специальные серии, A/B-тесты, массовые повторы или проверки всех'));
+  assert.ok(source.includes('Не расходуй генерации ради статистики без отдельного запроса.'));
+  assert.ok(source.includes('Недоступность конкретного провайдера для конкретного исходника — ограничение'));
 });
 test('Arena motion budget accepts 2400 UTF-16 units and rejects 2402', () => fixture(directory => {
   const file = path.join(directory, 'suno/clips/ANIMATION.md');
