@@ -60,7 +60,7 @@ export default function ArticleRenderer({
   const references = buildSourceReferences(sources);
 
   return (
-    <div className="essay-body flow-root" lang="ru">
+    <div data-reading-flow="essay" className="essay-body relative flow-root" lang="ru">
       {blocks.map((block, i) => {
         const sectionNumber = block.type === 'section' ? ++sectionCount : undefined;
         const sourceIds = 'sourceIds' in block ? block.sourceIds : undefined;

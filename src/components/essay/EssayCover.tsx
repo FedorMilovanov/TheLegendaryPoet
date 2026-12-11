@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { vtShared } from '../../lib/viewTransition';
 import ResilientImage, { type ImageLoadState } from '../media/ResilientImage';
 import { DEFAULT_ACCENT, coverBackground } from './theme';
@@ -17,6 +17,8 @@ interface EssayCoverProps {
   alt: string;
   accent?: string;
   kicker?: string;
+  /** Hero may place its kicker outside the artwork on narrow screens. */
+  kickerDesktopOnly?: boolean;
   /** Vertical focus of the fallback radial wash. */
   focusY?: string;
   /** Base colour of the bottom-up legibility gradient (match the card body). */
@@ -44,6 +46,7 @@ export default function EssayCover({
   alt,
   accent = DEFAULT_ACCENT,
   kicker,
+  kickerDesktopOnly = false,
   focusY = '20%',
   overlayFrom = '#050505',
   ornamentClass = 'text-[9rem]',
@@ -56,7 +59,6 @@ export default function EssayCover({
   children,
 }: EssayCoverProps) {
   const [imageState, setImageState] = useState<ImageLoadState>('loading');
-  const onStateChange = useCallback((next: ImageLoadState) => setImageState(next), []);
   const imageFailed = imageState === 'failed';
 
   return (
@@ -71,7 +73,7 @@ export default function EssayCover({
         loading={loading}
         priority={priority}
         sizes={sizes}
-        onStateChange={onStateChange}
+        onStateChange={setImageState}
         className={`h-full w-full object-cover transition-opacity duration-500 ${imageFailed ? 'opacity-0' : 'opacity-100'} ${imgClassName}`}
       />
 
@@ -91,7 +93,7 @@ export default function EssayCover({
 
       {kicker && (
         <span
-          className="absolute left-5 top-5 rounded-full border px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.24em] backdrop-blur-md"
+          className={`absolute left-5 top-5 rounded-full border px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.24em] backdrop-blur-md ${kickerDesktopOnly ? 'hidden sm:inline-block' : ''}`}
           style={{
             color: accent,
             borderColor: `${accent}55`,

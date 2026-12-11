@@ -218,14 +218,27 @@ test('share selection rejects private or stale ranges and preserves later reader
   await expect(intro).toBeVisible();
   await expect(community).toBeAttached();
   await expect(verse).toBeAttached();
-  const select = locator => locator.evaluate(node => {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const selection = document.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    document.dispatchEvent(new Event('selectionchange'));
-  });
+  // This helper prepares a synthetic Range, not a user-scroll contract.
+  // Avoid an extra actionability/stability round-trip when the target is
+  // already in the viewport. Keep a real geometry assertion for setup.
+  const select = async locator => {
+    const intersectsViewport = await locator.evaluate(node => {
+      const visible = rect => rect.width > 0 && rect.height > 0 &&
+        rect.bottom > 0 && rect.top < innerHeight &&
+        rect.right > 0 && rect.left < innerWidth;
+      if (!visible(node.getBoundingClientRect())) {
+        node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = document.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+      return [...range.getClientRects()].some(visible);
+    });
+    expect(intersectsViewport, 'selection setup must expose a real text rect').toBe(true);
+  };
 
   await select(intro);
   await expect(chip).toBeVisible();
@@ -269,6 +282,77 @@ test('share selection rejects private or stale ranges and preserves later reader
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => document.getSelection().toString())).toBe(selected);
   await expect(chip).toHaveText('Ссылка на строку');
+});
+
+test('share selection reports clipboard rejection and supports retry', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__shareWrites = [];
+    window.__rejectShare = false;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: value => {
+        if (window.__rejectShare) return Promise.reject(new Error('Clipboard denied'));
+        window.__shareWrites.push(value);
+        return Promise.resolve();
+      },
+    } });
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto(BASE_URL + '/poets/alexander-blok', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px'; });
+  const verse = page.locator('[data-poem-canonical]').first();
+  const word = verse.locator('[data-poem-canonical-word]').first();
+  await word.scrollIntoViewIfNeeded();
+  await word.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  const chip = page.locator('.share-line-chip');
+  await expect(chip).toBeVisible();
+  await chip.evaluate(node => node.click());
+  await expect(chip).toHaveText('Скопировано');
+  const shared = await page.evaluate(() => window.__shareWrites[0]);
+  expect(new URL(shared).hash).toContain('#:~:text=');
+  await page.evaluate(() => { window.__rejectShare = true; });
+  await chip.evaluate(node => node.click());
+  await expect(chip).toHaveText('Не удалось скопировать');
+  await expect.poll(() => chip.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.left >= 7 && rect.right <= innerWidth - 7 && node.scrollWidth <= node.clientWidth;
+  })).toBe(true);
+  await page.evaluate(() => { window.__rejectShare = false; });
+  await chip.evaluate(node => node.click());
+  await expect(chip).toHaveText('Скопировано');
+  expect(await page.evaluate(() => window.__shareWrites)).toEqual([shared, shared]);
+
+  // A passage taller than the viewport must still offer a reachable chip.
+  await page.setViewportSize({ width: 320, height: 480 });
+  const poems = page.locator('[data-poem-canonical]');
+  const longestIndex = await poems.evaluateAll(nodes => nodes.reduce((best, node, index) =>
+    node.getBoundingClientRect().height > nodes[best].getBoundingClientRect().height ? index : best, 0));
+  const longPoem = poems.nth(longestIndex);
+  await longPoem.scrollIntoViewIfNeeded();
+  await longPoem.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const rect = document.getSelection().getRangeAt(0).getBoundingClientRect();
+    return rect.height > innerHeight && rect.bottom > 0 && rect.top < innerHeight;
+  })).toBe(true);
+  await expect.poll(() => chip.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.left >= 7 && rect.right <= innerWidth - 7 && rect.top >= 7 && rect.bottom <= innerHeight - 7;
+  })).toBe(true);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(chip).toHaveCount(0);
 });
 
 
@@ -664,6 +748,61 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       await traverse('back', hashA, a1, 'Back to A1');
       await traverse('forward', hashB, b, 'Forward to B');
       await traverse('forward', hashA, a2, 'Forward to A2');
+
+      // Keep the existing pixel-exact traversal checks above. A real viewport
+      // change while another history entry is active must instead restore the
+      // same reading passage, not the old absolute scroll offset.
+      const readingAddress = await page.evaluate(() => {
+        const flow = document.querySelector('[data-reading-route] [data-reading-flow="essay"]');
+        if (!flow) return null;
+        const heading = flow.querySelector('h2[id]');
+        const chip = flow.closest('[data-essay-toc-grid]')?.querySelector('.section-chip');
+        const clearance = heading && chip?.offsetHeight
+          ? parseFloat(getComputedStyle(heading).scrollMarginTop) || 96 : 96;
+        const line = Math.max(innerHeight * 0.34, heading ? clearance + 8 : 0);
+        const bounds = flow.getBoundingClientRect();
+        if (line < bounds.top || line > bounds.bottom) return null;
+        const center = bounds.left + bounds.width / 2;
+        const candidates = Array.from(flow.children).flatMap((node, index) => {
+          const rect = node.getBoundingClientRect();
+          if (!rect.width || !rect.height) return [];
+          const top = node.offsetParent === flow ? bounds.top + flow.clientTop + node.offsetTop : rect.top;
+          const point = Math.min(top + rect.height, Math.max(top, line));
+          return [{ index, fraction: (point - top) / rect.height, gap: line - point,
+            inlineGap: Math.max(0, rect.left - center, center - rect.right) }];
+        });
+        candidates.sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || a.inlineGap - b.inlineGap || a.index - b.index);
+        return candidates[0] ?? null;
+      });
+      expect(readingAddress, 'departing history entry must have a real reading passage').not.toBeNull();
+      const originalViewport = page.viewportSize();
+      expect(originalViewport).not.toBeNull();
+      await traverse('back', hashB, b, 'Back before viewport resize');
+      try {
+        await page.setViewportSize({ width: originalViewport.width, height: originalViewport.height + 180 });
+        await page.evaluate(() => history.forward());
+        await expect(page).toHaveURL(url => url.hash === hashA);
+        await expect.poll(() => page.evaluate(address => {
+          const flow = document.querySelector('[data-reading-route] [data-reading-flow="essay"]');
+          const node = flow?.children[address.index];
+          if (!node) return Infinity;
+          const heading = flow.querySelector('h2[id]');
+          const chip = flow.closest('[data-essay-toc-grid]')?.querySelector('.section-chip');
+          const clearance = heading && chip?.offsetHeight
+            ? parseFloat(getComputedStyle(heading).scrollMarginTop) || 96 : 96;
+          const line = Math.max(innerHeight * 0.34, heading ? clearance + 8 : 0);
+          const rect = node.getBoundingClientRect();
+          const top = node.offsetParent === flow
+            ? flow.getBoundingClientRect().top + flow.clientTop + node.offsetTop : rect.top;
+          return Math.abs(top + rect.height * address.fraction + address.gap - line);
+        }, readingAddress), { timeout: 10_000, message: 'Forward restores the same passage after viewport-only reflow' }).toBeLessThanOrEqual(2);
+        observations.reflow = { address: readingAddress, ...(await settledDocument(page)) };
+        expect(observations.reflow.stateKey).toBe(a2.stateKey);
+        expect(observations.reflow.stateIndex).toBe(a2.stateIndex);
+        expect(Math.abs(observations.reflow.scrollY - a2.scrollY), 'semantic regression must exercise a different raw offset').toBeGreaterThan(10);
+      } finally {
+        await page.setViewportSize(originalViewport);
+      }
     } finally {
       observations.historyTrace = await page.evaluate(() => window.__tlpNativeHistoryTrace ?? []);
       console.log('W226_NATIVE_FRAGMENT_HISTORY ' + JSON.stringify(observations));

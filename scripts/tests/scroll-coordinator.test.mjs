@@ -14,27 +14,30 @@ const utilitySource = readFileSync(new URL('../../src/utils/smoothScroll.ts', im
 const utilityCompiled = ts.transpileModule(utilitySource, { compilerOptions: {
   module: ts.ModuleKind.CommonJS,
 } }).outputText;
-const scrollUtilities = {};
-vm.runInNewContext(utilityCompiled, { exports: scrollUtilities });
+const bookmarkSource = readFileSync(new URL('../../src/utils/readingBookmark.ts', import.meta.url), 'utf8');
+const bookmarkCompiled = ts.transpileModule(bookmarkSource, { compilerOptions: {
+  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+} }).outputText;
 
 // Execute the actual coordinator, retaining hook refs/effect cleanup and an
 // explicitly delayed animation frame. No browser timing or source-string check.
 function coordinator() {
   const refs = [], effects = [], frames = new Map(), calls = [], events = [], listeners = new Map();
   let anchorDocumentY = 300, anchorAvailable = true, activeObserver = null;
-  let maxY = Infinity, paused = false;
+  let maxY = Infinity, paused = false, readingFlow = null;
+  const documentListeners = new Map();
   let focusRequests = 0, focusCancels = 0;
   let refIndex = 0, effectIndex = 0, nextFrame = 0, nextTimer = 0;
   const timers = new Map(), historyWrites = [];
-  let location = { key: 'first', pathname: '/essay', hash: '' }, navigation = 'POP';
+  let location = { key: 'first', pathname: '/essay', search: '', hash: '' }, navigation = 'POP';
   const window = {
     history: {
       scrollRestoration: 'auto',
       state: null,
       replaceState(state) { this.state = state; historyWrites.push(state); },
     },
-    location: { pathname: '/essay', hash: '', href: '/essay' },
-    scrollY: 0,
+    location: { pathname: '/essay', search: '', hash: '', href: '/essay' },
+    scrollY: 0, scrollX: 0, innerHeight: 900,
     crypto: { randomUUID: () => 'new-native-key' },
     matchMedia: () => ({ matches: true }),
     addEventListener(type, callback) {
@@ -48,14 +51,31 @@ function coordinator() {
     dispatchEvent(event) { events.push(event.type); this.emit(event.type); return true; },
     scrollTo(options) { calls.push(options.top); this.scrollY = Math.min(options.top, maxY); this.emit('scroll'); },
   };
-  const descendant = {};
+  const descendant = {}, mainLandmark = {};
   const target = { isConnected: true, closest: () => null, contains: node => node === target || node === descendant, getBoundingClientRect: () => ({ top: anchorDocumentY - window.scrollY }) };
   const document = {
     body: {},
     activeElement: null,
     documentElement: { classList: { remove() {} } },
-    getElementById: (id) => id === 'target' && anchorAvailable ? target : null,
+    getElementById: (id) => id === 'main-content' ? mainLandmark : id === 'target' && anchorAvailable ? target : null,
+    querySelectorAll: selector => selector === '[data-reading-flow]' && readingFlow ? [readingFlow] : [],
+    addEventListener(type, callback) {
+      if (!documentListeners.has(type)) documentListeners.set(type, new Set());
+      documentListeners.get(type).add(callback);
+    },
+    removeEventListener(type, callback) { documentListeners.get(type)?.delete(callback); },
   };
+  const scrollUtilities = {};
+  vm.runInNewContext(utilityCompiled, { exports: scrollUtilities, window, document });
+  const utility = { ...scrollUtilities, isSmoothScrollPaused: () => paused };
+  const bookmark = {};
+  vm.runInNewContext(bookmarkCompiled, {
+    exports: bookmark, window, document,
+    require(name) {
+      if (name === './smoothScroll') return utility;
+      throw new Error('Unexpected bookmark import: ' + name);
+    },
+  });
   const exports = {};
   vm.runInNewContext(compiled, {
     exports, window, document,
@@ -69,7 +89,8 @@ function coordinator() {
         useEffect: registerEffect,
         useLayoutEffect: registerEffect,
       };
-      if (name.endsWith('/smoothScroll')) return { ...scrollUtilities, isSmoothScrollPaused: () => paused };
+      if (name.endsWith('/smoothScroll')) return utility;
+      if (name.endsWith('/readingBookmark')) return bookmark;
       if (name === 'react-router') return { useLocation: () => location, useNavigationType: () => navigation };
       if (name === 'react/jsx-runtime') return { Fragment: 'fragment', jsx: (_type, props) => props.children };
       if (name.endsWith('/focusRuntime')) return { scheduleProgrammaticFocus: () => { focusRequests++; return () => { focusCancels++; }; } };
@@ -83,11 +104,35 @@ function coordinator() {
           effects[index] = { callback, deps, pending: true };
   }
   return {
-    window, target, descendant, calls, events, historyWrites, setFocus(value) { document.activeElement = value; }, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
+    window, target, descendant, mainLandmark, calls, events, historyWrites, setFocus(value) { document.activeElement = value; }, setMaxY(value) { maxY = value; }, setPaused(value) { paused = value; }, setAnchorDocumentY(value) { anchorDocumentY = value; },
     setAnchorAvailable(value) { anchorAvailable = value; }, mutate() { activeObserver?.callback(); },
     focusStats() { return { focusRequests, focusCancels }; }, hasObserver() { return Boolean(activeObserver); },
+    setReadingFlow(route, top, heights) {
+      if (!route) { readingFlow = null; return; }
+      const rect = (y, height) => ({ top: y - window.scrollY, bottom: y + height - window.scrollY,
+        left: 100, right: 800, width: 700, height });
+      const flow = { dataset: { readingFlow: 'essay' }, clientTop: 0, querySelector: () => null,
+        closest: () => ({ getAttribute: () => route }),
+        getBoundingClientRect: () => rect(top, heights.reduce((a, b) => a + b, 0)),
+        children: [] };
+      let offset = 0;
+      for (const height of heights) {
+        const offsetTop = offset;
+        flow.children.push({ isConnected: true, parentElement: flow, offsetParent: flow, offsetTop,
+          getBoundingClientRect: () => rect(top + offsetTop, height) });
+        offset += height;
+      }
+      readingFlow = flow;
+    },
+    settleScroll() { for (const callback of documentListeners.get('scrollend') ?? []) callback({ target: document }); },
     render(nextLocation = location, nextNavigation = navigation) {
-      location = nextLocation; navigation = nextNavigation; refIndex = effectIndex = 0;
+      // Router receives the live browser location after navigation. Keep the
+      // fixture address and opaque key current without inventing history writes.
+      location = { search: '', ...nextLocation };
+      window.location = { ...window.location, pathname: location.pathname, search: location.search,
+        hash: location.hash, href: location.pathname + location.search + location.hash };
+      if (window.history.state?.key !== location.key) window.history.state = { ...window.history.state, key: location.key };
+      navigation = nextNavigation; refIndex = effectIndex = 0;
       exports.default({ children: null });
       for (const effect of effects) if (effect.pending) {
         effect.pending = false; effect.cleanup = effect.callback();
@@ -560,3 +605,188 @@ for (const order of ['pop-before-render', 'pop-after-render', 'hash-after-render
     assert.equal(app.window.scrollY, 8593);
   });
 }
+
+
+test('semantic POP waits for its own painted content and follows viewport and passage reflow', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame();
+  app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  // Outgoing DOM may still be visible under the incoming address.
+  app.setReadingFlow('/poets', 500, [600, 600, 600]);
+  app.window.innerHeight = 600;
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 0);
+  assert.equal(app.hasObserver(), true);
+  app.setReadingFlow('/essay', 700, [600, 600, 600]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1259);
+  // Same total flow height, different earlier passage geometry.
+  app.setReadingFlow('/essay', 700, [720, 600, 480]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1379);
+  app.window.emit('wheel');
+  app.window.scrollTo({ top: 1400 });
+  app.setReadingFlow('/essay', 900, [720, 600, 480]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1400);
+  assert.equal(app.hasObserver(), false);
+});
+
+test('missing semantic passage uses raw position only after the existing deadline', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame();
+  app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setReadingFlow(null);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  assert.equal(app.window.scrollY, 0);
+  app.expireTimers();
+  assert.equal(app.window.scrollY, 957);
+  assert.equal(app.hasObserver(), false);
+});
+
+
+test('expired raw POP must not install a new observer when the first frame arrives late', () => {
+  const app = coordinator();
+  app.render(); app.frame(); app.window.scrollTo({ top: 957 });
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setMaxY(100);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP');
+  app.expireTimers();
+  app.frame(); app.frame();
+  assert.equal(app.hasObserver(), false);
+  assert.equal(app.window.scrollY, 0);
+});
+
+test('expired fresh anchor must not recreate its mutation observer after a delayed first frame', () => {
+  const app = coordinator();
+  app.setAnchorAvailable(false);
+  app.render({ key: 'hash', pathname: '/essay', hash: '#target' }, 'POP');
+  app.expireTimers();
+  app.frame();
+  assert.equal(app.hasObserver(), false);
+  app.setAnchorAvailable(true); app.mutate(); app.frame();
+  assert.deepEqual(app.calls, []);
+});
+
+test('focus acquired by the reader during semantic POP prevents later layout correction', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame(); app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setReadingFlow('/essay', 700, [600, 600, 600]);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  app.setFocus(app.descendant);
+  app.window.emit('focusin', { target: app.descendant });
+  app.window.scrollTo({ top: 1300 });
+  app.setReadingFlow('/essay', 900, [600, 600, 600]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1300);
+  assert.equal(app.hasObserver(), false);
+});
+
+test('focus acquired while semantic passage is absent prevents deadline fallback from stealing position', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame(); app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setReadingFlow(null);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  app.setFocus(app.descendant);
+  app.window.emit('focusin', { target: app.descendant });
+  app.window.scrollTo({ top: 75 });
+  app.expireTimers(); app.frame();
+  assert.equal(app.window.scrollY, 75);
+  assert.equal(app.hasObserver(), false);
+});
+
+
+test('semantic POP retains ownership after route-landmark focus and modal-owned focus', () => {
+  const app = coordinator();
+  app.setReadingFlow('/essay', 500, [600, 600, 600]);
+  app.render(); app.frame(); app.window.scrollTo({ top: 957 }); app.settleScroll();
+  app.render({ key: 'other', pathname: '/poets', hash: '' }, 'PUSH'); app.frame();
+  app.setReadingFlow('/essay', 700, [600, 600, 600]);
+  app.render({ key: 'first', pathname: '/essay', hash: '' }, 'POP'); app.frame();
+  app.setFocus(app.mainLandmark);
+  app.window.emit('focusin', { target: app.mainLandmark });
+  app.setPaused(true);
+  app.setFocus(app.descendant);
+  app.window.emit('focusin', { target: app.descendant });
+  app.setReadingFlow('/essay', 900, [600, 600, 600]);
+  app.mutate(); app.frame();
+  assert.equal(app.window.scrollY, 1157);
+  app.setPaused(false);
+  app.window.emit('tlp-scroll-resumed'); app.frame();
+  assert.equal(app.window.scrollY, 1357);
+  assert.equal(app.hasObserver(), true);
+  app.expireTimers();
+  assert.equal(app.hasObserver(), false);
+});
+
+// Run actual chrome ownership with a deliberately unavailable animation frame.
+function chromeFixture(load) {
+  class HTMLElement {}
+  const listeners = new Map(), classes = new Set(), writes = [];
+  let isolated = false, focusCount = 0, cleanup;
+  const header = { contains: element => element === activeControl };
+  const activeControl = new HTMLElement();
+  const root = { classList: {
+    contains: key => classes.has(key),
+    toggle(key, value) { writes.push([key, value]); if (value) classes.add(key); else classes.delete(key); },
+    remove: key => classes.delete(key),
+  }};
+  const document = { documentElement: root, activeElement: activeControl,
+    querySelectorAll: () => [header], getElementById: () => ({}) };
+  const window = { scrollY: 0,
+    addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+  };
+  const emit = type => { for (const fn of listeners.get(type) ?? []) fn(); };
+  load({ window, document, HTMLElement, useEffect: fn => { cleanup = fn(); },
+    useLocation: () => ({ pathname: '/' }),
+    focusProgrammatically: () => { focusCount++; document.activeElement = null; },
+    createIsolationScope: () => ({ sync() { isolated = true; }, clear() { isolated = false; } }),
+    requestAnimationFrame: () => { throw Error('chrome state must not wait for another frame'); },
+  });
+  return { emit, scroll(y) { window.scrollY = y; emit('scroll'); },
+    overlay(value) { if (value) classes.add('overlay-open'); else classes.delete('overlay-open'); },
+    hidden: () => classes.has('chrome-hidden'), isolated: () => isolated,
+    writes, focusCount: () => focusCount, cleanup: () => cleanup(),
+  };
+}
+function assertChromeOwnership(load, assert) {
+  const c = chromeFixture(load);
+  c.scroll(250); assert.equal(c.hidden(), true); assert.equal(c.isolated(), true);
+  assert.equal(c.focusCount(), 1);
+  c.scroll(260); c.scroll(261); assert.equal(c.writes.length, 1);
+  c.scroll(252); assert.equal(c.hidden(), false); assert.equal(c.isolated(), false);
+  c.scroll(900); assert.equal(c.hidden(), true);
+  c.overlay(true); c.scroll(0); assert.equal(c.hidden(), true);
+  c.overlay(false); c.scroll(900); c.emit('tlp-scroll-resumed'); assert.equal(c.hidden(), true);
+  c.emit('tlp-anchor-navigation'); assert.equal(c.hidden(), false);
+  c.scroll(1200); assert.equal(c.hidden(), false);
+  c.emit('pointerdown'); c.scroll(1220); assert.equal(c.hidden(), true);
+  c.scroll(96); assert.equal(c.hidden(), false);
+  c.scroll(600); c.cleanup(); assert.equal(c.hidden(), false); assert.equal(c.isolated(), false);
+  c.scroll(900); assert.equal(c.hidden(), false);
+}
+
+test('native scroll owns chrome state even when a rendering frame is unavailable', () => {
+  const chromeSource = readFileSync(new URL('../../src/hooks/useAutoHideChrome.ts', import.meta.url), 'utf8');
+  const chromeCompiled = ts.transpileModule(chromeSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  assertChromeOwnership(ctx => {
+    const exports = {};
+    vm.runInNewContext(chromeCompiled, { ...ctx, exports, require(name) {
+      if (name === 'react') return { useEffect: ctx.useEffect };
+      if (name === 'react-router') return { useLocation: ctx.useLocation };
+      if (name.endsWith('/focusRuntime')) return { focusProgrammatically: ctx.focusProgrammatically };
+      if (name.endsWith('/accessibilityIsolation')) return { createIsolationScope: ctx.createIsolationScope };
+      throw Error('Unexpected chrome import: ' + name);
+    }});
+    exports.useAutoHideChrome();
+  }, assert);
+});

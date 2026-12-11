@@ -275,13 +275,15 @@ test.describe('poets result status accessibility', () => {
     }
   });
 
-  test('closed floating picker yields to the inline index and poem text, then returns in biography', async ({ page }, testInfo) => {
-    test.skip(!['chromium-core', 'iphone-safari', 'webkit-reader-desktop'].includes(testInfo.project.name),
-      'Inline index and poem-text overlap is certified in Chromium, iPhone Safari, and desktop WebKit');
-    const viewports = testInfo.project.name === 'iphone-safari'
-      ? [{ width: 390, height: 844 }]
-      : [{ width: 390, height: 844 }, { width: 1440, height: 900 }];
-    for (const viewport of viewports) {
+  // Each viewport is an independent cold document and receives the ordinary
+  // per-test deadline. A slow first viewport must not consume the next one's
+  // assertion budget. Keep the same assertions and desktop screenshot witness.
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    test(`closed floating picker yields to the inline index and poem text, then returns in biography: ${viewport.width}px`, async ({ page }, testInfo) => {
+      test.skip(!['chromium-core', 'iphone-safari', 'webkit-reader-desktop'].includes(testInfo.project.name),
+        'Inline index and poem-text overlap is certified in Chromium, iPhone Safari, and desktop WebKit');
+      test.skip(testInfo.project.name === 'iphone-safari' && viewport.width === 1440,
+        'Desktop viewport is covered by Chromium and desktop WebKit');
       await page.setViewportSize(viewport);
       await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
       const index = page.locator('.poet-reading-index');
@@ -350,8 +352,8 @@ test.describe('poets result status accessibility', () => {
         });
         throw error;
       }
-    }
-  });
+    });
+  }
 
   test('open or focused poem picker remains operable during reading-surface entry', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1230,47 +1232,76 @@ test.describe('poets result status accessibility', () => {
         for (const title of await cards.locator('h3').allTextContents()) {
           expect(title).not.toMatch(/««|»»/u);
         }
-        await expect(nav).toHaveAttribute('id', 'poem-contents');
-        // Native/WebKit fragment focus must not depend on a transient tabindex
-        // added and then removed by the shared scroll coordinator.
-        await expect(nav).toHaveAttribute('tabindex', '-1');
-        if (width >= 640) await expect(nav.locator('.poet-reading-count')).toBeHidden();
-        else await expect(nav.locator('.poet-reading-count')).toBeVisible();
-        const jump = page.getByRole('link', { name: 'К оглавлению стихов' });
-        await expect(jump).toHaveAttribute('href', '#poem-contents');
-        const columns = await nav.locator('ol').evaluate((node) => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/u).filter(Boolean).length);
-        expect(columns).toBe(width >= 640 ? 2 : 1);
-        expect(await nav.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
-        await jump.click();
-        await expect(page).toHaveURL(/#poem-contents$/);
-        // Hash navigation moves focus onto the section after two frames.
-        // Verify it settled before explicitly focusing an entry; otherwise
-        // the scheduled focus and this assertion race one another.
-        await expect(nav).toBeFocused();
-        await entries.last().focus();
-        await expect(entries.last()).toBeFocused();
-        if (width < 768) await assertReachableBeyondDock(entries.last());
-        if (testInfo.project.name === 'chromium-core') {
-          mkdirSync('qa-artifacts', { recursive: true });
-          await page.evaluate(() => document.fonts.ready);
-          await nav.screenshot({
-            path: `qa-artifacts/poet-reading-index-${poetId}-${width}-dark.png`,
-            style: READING_INDEX_CAPTURE_STYLE,
-          });
-          await page.evaluate(() => document.documentElement.classList.add('theme-light'));
-          await expect(nav.getByRole('heading', { name: 'Навигация по лирике' })).toHaveCSS('color', 'rgb(119, 86, 23)');
-          await nav.screenshot({
-            path: `qa-artifacts/poet-reading-index-${poetId}-${width}-light.png`,
-            style: READING_INDEX_CAPTURE_STYLE,
-          });
-          const analysis = cards.first().getByText('Литературный анализ');
-          if (await analysis.count()) await expect(analysis.locator('xpath=..')).toHaveCSS('background-color', 'rgb(244, 236, 219)');
-          await page.evaluate(() => document.documentElement.classList.remove('theme-light'));
+        if (poetId !== 'mikhail-lermontov' || width !== 390) {
+          await expectExpandedContentsNavigation(page, testInfo, poetId, width, nav, entries, cards);
         }
       });
     }
   }
 
+
+  async function expectExpandedContentsNavigation(page, testInfo, poetId, width, nav, entries, cards) {
+    await expect(nav).toHaveAttribute('id', 'poem-contents');
+    // Native/WebKit fragment focus must not depend on a transient tabindex
+    // added and then removed by the shared scroll coordinator.
+    await expect(nav).toHaveAttribute('tabindex', '-1');
+    if (width >= 640) await expect(nav.locator('.poet-reading-count')).toBeHidden();
+    else await expect(nav.locator('.poet-reading-count')).toBeVisible();
+    const jump = page.getByRole('link', { name: 'К оглавлению стихов' });
+    await expect(jump).toHaveAttribute('href', '#poem-contents');
+    const columns = await nav.locator('ol').evaluate((node) => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/u).filter(Boolean).length);
+    expect(columns).toBe(width >= 640 ? 2 : 1);
+    expect(await nav.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await jump.click();
+    await expect(page).toHaveURL(/#poem-contents$/);
+    // Hash navigation moves focus onto the section after two frames.
+    // Verify it settled before explicitly focusing an entry; otherwise
+    // the scheduled focus and this assertion race one another.
+    await expect(nav).toBeFocused();
+    await entries.last().focus();
+    await expect(entries.last()).toBeFocused();
+    if (width < 768) await assertReachableBeyondDock(entries.last());
+    if (testInfo.project.name === 'chromium-core') {
+      mkdirSync('qa-artifacts', { recursive: true });
+      await page.evaluate(() => document.fonts.ready);
+      await nav.screenshot({
+        path: `qa-artifacts/poet-reading-index-${poetId}-${width}-dark.png`,
+        style: READING_INDEX_CAPTURE_STYLE,
+      });
+      await page.evaluate(() => document.documentElement.classList.add('theme-light'));
+      await expect(nav.getByRole('heading', { name: 'Навигация по лирике' })).toHaveCSS('color', 'rgb(119, 86, 23)');
+      await nav.screenshot({
+        path: `qa-artifacts/poet-reading-index-${poetId}-${width}-light.png`,
+        style: READING_INDEX_CAPTURE_STYLE,
+      });
+      const analysis = cards.first().getByText('Литературный анализ');
+      if (await analysis.count()) await expect(analysis.locator('xpath=..')).toHaveCSS('background-color', 'rgb(244, 236, 219)');
+      await page.evaluate(() => document.documentElement.classList.remove('theme-light'));
+    }
+  }
+
+  // The trace on f78c0367 reached the real jump click only near the 45s
+  // deadline after the lengthy editorial checks. Keep every content
+  // assertion, and exercise the navigation after actual note interaction
+  // in an independent visit with the original per-test timeout.
+  test('Expanded classics preserve full canonical contents: mikhail-lermontov at 390px navigation after note interaction', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(BASE_URL + '/poets/mikhail-lermontov', { waitUntil: 'domcontentloaded' });
+    const nav = page.getByRole('navigation', { name: '\u041d\u0430\u0432\u0438\u0433\u0430\u0446\u0438\u044f \u043f\u043e \u043b\u0438\u0440\u0438\u043a\u0435' });
+    const entries = nav.locator('ol > li > a[href^="#poem-"]');
+    const cards = page.locator('div[id^="poem-"]');
+    await expect(nav).toBeVisible();
+    await expect(nav).toHaveClass(/poet-reading-index/);
+    await expect(cards).toHaveCount(17);
+    await expect(entries).toHaveCount(17);
+    const note = page.locator('#poem-lermontov-4 [data-poem-textual-note]');
+    const disclosure = note.locator('details');
+    await note.locator('summary').click();
+    await expect(disclosure).toHaveAttribute('open', '');
+    await note.locator('summary').click();
+    await expect(disclosure).not.toHaveAttribute('open', '');
+    await expectExpandedContentsNavigation(page, testInfo, 'mikhail-lermontov', 390, nav, entries, cards);
+  });
 
   // Keep the focus/resize runtime witness independent from the lengthy
   // canonical-corpus editorial audit, with the same per-test timeout.

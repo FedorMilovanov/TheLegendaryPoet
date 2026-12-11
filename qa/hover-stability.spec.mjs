@@ -30,7 +30,7 @@ fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 const surfaces = [
   { name: 'home', path: '/', minimum: 0 },
   { name: 'articles', path: '/articles', minimum: 1 },
-  { name: 'essay', path: '/essays/yesenin-duncan-first-meeting-documents', minimum: 1 },
+  { name: 'essay', path: '/essays/yesenin-duncan-first-meeting-documents', minimum: 0, faithfulMinimum: 1 },
   { name: 'poets', path: '/poets', minimum: 1 },
   { name: 'music', path: '/music', minimum: 1 },
   { name: 'archive', path: '/archive', minimum: 0 },
@@ -71,6 +71,11 @@ async function imageSnapshot(image) {
       visibility: style.visibility,
       display: style.display,
       transform: style.transform,
+      filter: style.filter,
+      scale: style.scale,
+      translate: style.translate,
+      rotate: style.rotate,
+      buttonTransform: node.closest('button[data-essay-image-presentation]') ? getComputedStyle(node.closest('button[data-essay-image-presentation]')).transform : null,
       transitionProperty: style.transitionProperty,
       backfaceVisibility: style.backfaceVisibility,
     };
@@ -271,6 +276,46 @@ for (const surface of surfaces) {
     const sampledImages = await getSampledImages(page);
     expect(sampledImages.length, `renderable interactive artwork on ${surface.path}`).toBeGreaterThanOrEqual(surface.minimum);
     const finePointer = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches);
+
+    // Documentary evidence is intentionally excluded from decorative hover
+    // motion. Require real painted faithful artwork on the existing essay
+    // route rather than treating an empty interactive selector as success.
+    if (surface.faithfulMinimum) {
+      const faithful = page.locator('button[data-essay-image-presentation="faithful"] img');
+      await expect.poll(() => faithful.count(), {
+        timeout: 15_000, message: 'faithful documentary artwork on ' + surface.path,
+      }).toBeGreaterThanOrEqual(surface.faithfulMinimum);
+      const count = await faithful.count();
+      for (let i = 0; i < Math.min(count, MAX_IMAGES_PER_SURFACE); i += 1) {
+        const image = faithful.nth(i);
+        await ensureNativeImageReady(image);
+        await expect.poll(async () => (await imageSnapshot(image)).opacity).toBeGreaterThanOrEqual(0.95);
+        const initial = await imageSnapshot(image);
+        expect(await image.evaluate((node, selector) => ({
+          interactive: node.matches(selector),
+          tilted: Boolean(node.closest('.tilt-card-inner')),
+          opensDialog: node.closest('button')?.getAttribute('aria-haspopup'),
+        }), INTERACTIVE_MEDIA_SELECTOR)).toEqual({
+          interactive: false, tilted: false, opensDialog: 'dialog',
+        });
+        const samples = await samplePointerInteraction(page, image, finePointer);
+        for (const sample of [initial, ...samples]) {
+          expect(sample.connected).toBe(true);
+          expect(sample.complete).toBe(true);
+          expect(sample.src).toBe(initial.src);
+          expect(sample.naturalWidth).toBe(initial.naturalWidth);
+          expect(sample.naturalHeight).toBe(initial.naturalHeight);
+          expect(sample.opacity).toBeGreaterThanOrEqual(0.9);
+          expect(sample.visibility).toBe('visible');
+          expect(sample.transform).toBe('none');
+          expect(sample.filter).toBe('none');
+          expect(sample.scale).toBe('none');
+          expect(sample.translate).toBe('none');
+          expect(sample.rotate).toBe('none');
+          expect(sample.buttonTransform).toBe('none');
+        }
+      }
+    }
 
     for (const image of sampledImages) {
       const { initial, enforceOpacity } = await prepareImageForSampling(image, finePointer);

@@ -76,7 +76,7 @@ export default function MusicArchiveBrowser({ tracks, featuredTrackId }: MusicAr
   return (
     <div aria-busy={searchPending}>
       <div className="relative overflow-hidden rounded-[2rem] border border-white/[0.08] bg-white/[0.018] p-4 shadow-[0_18px_70px_rgba(0,0,0,0.22)] sm:p-5">
-        <div className="pointer-events-none absolute right-[-5rem] top-[-6rem] h-52 w-52 rounded-full bg-cyan-300/[0.045] blur-3xl" />
+        <div className="pointer-events-none absolute music-archive-glow" />
         <div className="relative grid gap-3 lg:grid-cols-[minmax(260px,1fr)_auto] lg:items-center">
           <label className="group relative block">
             <span className="sr-only">Найти музыкальный релиз</span>

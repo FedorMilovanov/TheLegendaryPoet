@@ -110,6 +110,15 @@ test('Borodino visual manifest is registered and required', () => fixture(direct
   assert.throws(() => validateKit(directory), error =>
     error.message.split('\n').includes('missing ' + relative));
 }));
+test('Mayakovsky visual checkpoint is registered, required and discoverable', () => fixture(directory => {
+  const relative = 'suno/clips/projects/mayakovsky-elka-budet.md';
+  assert.ok(documents.includes(relative));
+  const readme = fs.readFileSync(path.join(directory, 'suno/clips/README.md'), 'utf8');
+  assert.ok(readme.includes('](./projects/mayakovsky-elka-budet.md)'));
+  fs.unlinkSync(path.join(directory, relative));
+  assert.throws(() => validateKit(directory), error =>
+    error.message.split('\n').includes('missing ' + relative));
+}));
 test('Arena reconstruction example respects the owner prompt budget', () => {
   const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
   const blocks = readFences(source).blocks.filter(block => block.language === 'arena-motion');

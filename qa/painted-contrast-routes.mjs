@@ -39,6 +39,14 @@ export const EXTENDED_PAINTED_ROUTES = [
   // New Fet essay: provisional nonempty-content floor, not a measured census.
   // Record all four cell counts and ratchet to floor(0.9 * min) after first exact-head evidence.
   { path: "/essays/fet-perepletis-novyi-god", heading: "Зимняя Поэзия Афанасия Фета", minimumNodes: 100 },
+  // Exact-head census 2026-12-01: dark desktop 67, dark mobile 61,
+  // light desktop 67, light mobile 61; zero text and gradient offenders.
+  // floor(0.90 * 61) = 54 measured nodes.
+  { path: "/music/fet-siyala-noch", heading: "Сияла ночь", minimumNodes: 54 },
+  // Exact-head census 2026-12-01: dark desktop 229, dark mobile 204,
+  // light desktop 235, light mobile 210; zero text and gradient offenders.
+  // floor(0.90 * 204) = 183 measured nodes.
+  { path: "/essays/fet-siyala-noch", heading: "Сияла Ночь", minimumNodes: 183 },
   { path: "/essays/simonov-syn-artillerista-realnaya-istoriya", heading: "\u041e\u0433\u043e\u043d\u044c", minimumNodes: 231 },
   { path: "/essays/galina-benislavskaya-yesenin-manuscripts-publishing-archive", heading: "\u0411\u0435\u043d\u0438\u0441\u043b\u0430\u0432\u0441\u043a\u0430\u044f", minimumNodes: 241 },
   { path: "/essays/yesenin-kutezhi", heading: "\u0415\u0441\u0435\u043d\u0438\u043d", minimumNodes: 306 },

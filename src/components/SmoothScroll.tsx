@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
-import { anchorScrollOffset, decodeHash, isSmoothScrollPaused } from '../utils/smoothScroll';
+import { anchorScrollOffset, decodeHash, isSmoothScrollPaused, registerBeforeScrollPause } from '../utils/smoothScroll';
+import { createReadingDepartureSampler, resolvePagePosition, type PagePosition } from '../utils/readingBookmark';
 
 const HASH_OBSERVER_TIMEOUT_MS = 15_000;
 
@@ -27,10 +28,13 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
   const activeHash = location.hash;
   const activeEntryKeyRef = useRef(stateKey);
   const entry = JSON.stringify([stateKey, location.pathname, location.search, activeHash]);
-  const positionsRef = useRef(new Map<string, number>());
+  const positionsRef = useRef(new Map<string, PagePosition>());
   const unrestoredEntryRef = useRef<string | null>(null);
   const previousRouteRef = useRef(`${location.pathname}${activeHash}`);
   const firstRouteRef = useRef(true);
+  const ownsEntry = () => window.location.pathname === location.pathname &&
+    window.location.search === location.search && window.location.hash === activeHash &&
+    (window.history.state?.key ?? 'default') === stateKey;
 
   useEffect(() => {
     const previousRestoration = window.history.scrollRestoration;
@@ -54,21 +58,25 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     // Sample the active entry while it is still painted. Reading scrollY in
     // a passive cleanup can capture the next page's clamped height or the
     // fixed-body scroll of an overlay instead of the departing position.
-    let lastY = window.scrollY;
+    const sampler = createReadingDepartureSampler(
+      () => ownsEntry() && unrestoredEntryRef.current !== entry, location.pathname,
+    );
+    const { remember, capture, position } = sampler;
+    const departure = () => unrestoredEntryRef.current === entry
+      ? positionsRef.current.get(entry) ?? position() : position();
     if (typeof window.history.state?.idx === 'number') historyIndexRef.current = window.history.state.idx;
     activeEntryKeyRef.current = stateKey;
-    const remember = () => {
-      if (!isSmoothScrollPaused()) lastY = window.scrollY;
-    };
     const rememberClick = (event: MouseEvent) => {
       remember();
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
           !(event.target instanceof Element)) return;
-      const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
-      if (!link || link.hash === (window.location?.hash ?? activeHash)) return;
+      const link = event.target.closest<HTMLAnchorElement>('a[href]');
+      if (!link || link.origin !== window.location.origin || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+      capture();
+      if (!link.getAttribute('href')?.startsWith('#') || link.hash === (window.location?.hash ?? activeHash)) return;
       nativeAnchorClickRef.current = true;
       popstateKeyRef.current = null;
-      positionsRef.current.set(entry, lastY);
+      positionsRef.current.set(entry, departure());
       unrestoredEntryRef.current = entry;
     };
     const assignEntryKey = (state: Record<string, unknown>) => {
@@ -107,7 +115,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       }
       nativeAnchorClickRef.current = false;
       if (!alreadyCommitted) {
-        if (!fromNativeClick) positionsRef.current.set(entry, lastY);
+        if (!fromNativeClick) positionsRef.current.set(entry, departure());
         unrestoredEntryRef.current = entry;
       }
     };
@@ -125,27 +133,34 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       nativeAnchorClickRef.current = false;
       popstateKeyRef.current = null;
       if (!wasNativeClick && !wasPop && popped === null) {
-        positionsRef.current.set(entry, lastY);
+        positionsRef.current.set(entry, departure());
         unrestoredEntryRef.current = entry;
       }
       if (!wasPop) syncRouter();
     };
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    const onScrollEnd = (event: Event) => { if (event.target === document) capture(); };
+    navigation?.addEventListener('navigate', capture);
+    document.addEventListener('scrollend', onScrollEnd);
+    const unregisterBeforePause = registerBeforeScrollPause(capture);
     window.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('click', rememberClick, { capture: true });
     window.addEventListener('keydown', remember, { capture: true });
     window.addEventListener('popstate', onPopState);
     window.addEventListener('hashchange', onHashChange);
     return () => {
+      navigation?.removeEventListener('navigate', capture);
+      document.removeEventListener('scrollend', onScrollEnd);
+      unregisterBeforePause();
       window.removeEventListener('scroll', remember);
       window.removeEventListener('click', rememberClick, { capture: true });
       window.removeEventListener('keydown', remember, { capture: true });
       window.removeEventListener('popstate', onPopState);
       window.removeEventListener('hashchange', onHashChange);
       // A short loading outlet must not overwrite an unfinished POP target.
-      const departingY = unrestoredEntryRef.current === entry
-        ? positionsRef.current.get(entry) ?? lastY : lastY;
+      const departing = departure();
       positionsRef.current.delete(entry);
-      positionsRef.current.set(entry, departingY);
+      positionsRef.current.set(entry, departing);
       if (positionsRef.current.size > 80) {
         const oldest = positionsRef.current.keys().next().value as string | undefined;
         if (oldest) positionsRef.current.delete(oldest);
@@ -156,7 +171,8 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     const routeIdentity = `${location.pathname}${activeHash}`;
     const firstRoute = firstRouteRef.current;
-    const savedY = !firstRoute && navigationType === 'POP' ? positionsRef.current.get(entry) : undefined;
+    const savedPosition = !firstRoute && navigationType === 'POP' ? positionsRef.current.get(entry) : undefined;
+    const savedY = savedPosition?.y;
     unrestoredEntryRef.current = savedY !== undefined ? entry : null;
     const sameRoute = previousRouteRef.current === routeIdentity;
     if (!firstRoute && sameRoute && savedY === undefined) return;
@@ -178,6 +194,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     let lastAnchorScrollY: number | null = null;
     let readerInteractedWithHash = false;
     let historyPending = savedY !== undefined;
+    let semanticPlaced = false;
     let hashDeferredByPause = false;
     let topDeferredByPause = false;
     let hashExpired = false;
@@ -198,6 +215,14 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       layoutObserver?.disconnect();
     };
     const onReaderFocus = (event: FocusEvent) => {
+      if (savedPosition?.reading && historyPending && ownsEntry()) {
+        // Route-settled landmark focus is part of navigation, not a reader
+        // claim. A real focused control must retire semantic placement.
+        const target = event.target;
+        if (target && target !== document.body && target !== document.documentElement &&
+            target !== document.getElementById('main-content')) onReaderGesture();
+        return;
+      }
       // Assistive technology and native focus changes can move the reader
       // without a pointer or key event. Do not re-anchor over that focus.
       if (lastAnchorScrollY !== null && event.target !== document.body &&
@@ -213,12 +238,32 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       window.addEventListener('touchstart', onReaderGesture, { passive: true });
       window.addEventListener('pointerdown', onReaderGesture, { passive: true });
       window.addEventListener('keydown', onReaderKey);
-      if (useHash) window.addEventListener('focusin', onReaderFocus);
+      if (useHash || savedPosition?.reading) window.addEventListener('focusin', onReaderFocus);
     }
 
     const scrollToNumber = (top: number) => {
       const safeTop = Math.max(0, Number.isFinite(top) ? top : 0);
       window.scrollTo({ top: safeTop, behavior: 'auto' });
+    };
+
+    const restoreHistory = () => {
+      if (!savedPosition || !historyPending || cancelled || readerInteractedWithHash ||
+          !ownsEntry() || isSmoothScrollPaused()) return false;
+      const resolved = resolvePagePosition(savedPosition, location.pathname);
+      // The outgoing animated route or a loading shell is not the saved passage.
+      if (savedPosition.reading && !resolved.passage) return false;
+      if (Math.abs(window.scrollY - resolved.y) >= 1) scrollToNumber(resolved.y);
+      if (Math.abs(window.scrollY - resolved.y) >= 1) return false;
+      unrestoredEntryRef.current = null;
+      if (savedPosition.reading) {
+        semanticPlaced = true;
+        // Keep the existing bounded observer for late font/media reflow.
+        return false;
+      }
+      historyPending = false;
+      layoutObserver?.disconnect();
+      stopHashObserver();
+      return true;
     };
 
     const yieldToFocusedDescendant = (target: HTMLElement) => {
@@ -274,14 +319,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       layoutFrame = requestAnimationFrame(() => {
         layoutFrame = 0;
         if (savedY !== undefined) {
-          if (cancelled || !historyPending || readerInteractedWithHash || isSmoothScrollPaused()) return;
-          if (Math.abs(window.scrollY - savedY) >= 1) scrollToNumber(savedY);
-          if (Math.abs(window.scrollY - savedY) < 1) {
-            historyPending = false;
-            unrestoredEntryRef.current = null;
-            layoutObserver?.disconnect();
-            stopHashObserver();
-          }
+          restoreHistory();
         } else if (topDeferredByPause) {
           if (isSmoothScrollPaused()) return;
           topDeferredByPause = false;
@@ -307,6 +345,10 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       if (!isSmoothScrollPaused() && (historyPending || topDeferredByPause || (hashDeferredByPause && !hashExpired))) scheduleHashLayoutAlignment();
     };
     window.addEventListener('tlp-scroll-resumed', onScrollResumed);
+    if (savedPosition?.reading) {
+      window.addEventListener('resize', scheduleHashLayoutAlignment, { passive: true });
+      document.fonts?.ready.then(scheduleHashLayoutAlignment);
+    }
 
     if (useHash || savedY !== undefined) {
       if (typeof ResizeObserver !== 'undefined') {
@@ -317,6 +359,12 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       // Corpus events and overlay releases can also schedule layout work.
       layoutTimeoutId = window.setTimeout(() => {
         layoutObserver?.disconnect();
+        if (savedPosition?.reading && historyPending && !semanticPlaced && ownsEntry() && !isSmoothScrollPaused()) {
+          // A removed passage may never appear. Fall back only at the deadline,
+          // never treat an outgoing page's matching pixel offset as readiness.
+          scrollToNumber(savedPosition.y);
+        }
+        stopHashObserver();
         historyPending = false;
         hashExpired = true;
         hashDeferredByPause = false;
@@ -340,23 +388,17 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
 
     const restore = () => {
       firstRouteRef.current = false;
-      if (cancelled || readerInteractedWithHash) return;
+      // The ownership deadline can fire while the first RAF is suspended.
+      // Never revive expired work by registering a new observer afterwards.
+      if (cancelled || readerInteractedWithHash || (useHash && hashExpired) ||
+          (savedY !== undefined && !historyPending)) return;
       if (savedY !== undefined) {
-        if (!isSmoothScrollPaused()) scrollToNumber(savedY);
-        if (Math.abs(window.scrollY - savedY) < 1 && !isSmoothScrollPaused()) {
-          historyPending = false;
-          unrestoredEntryRef.current = null;
-          layoutObserver?.disconnect();
-        } else {
-          // A short loading shell may clamp the requested offset. Retry only
-          // on actual DOM/layout changes, bounded by the existing deadline.
-          observer = new MutationObserver(scheduleHashLayoutAlignment);
-          observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true });
-          timeoutId = window.setTimeout(() => {
-            historyPending = false;
-            stopHashObserver();
-          }, HASH_OBSERVER_TIMEOUT_MS);
-        }
+        if (restoreHistory()) return;
+        // A short loading shell may clamp the offset or lack the passage.
+        // Retry only on actual DOM/layout changes and the existing deadline.
+        observer = new MutationObserver(scheduleHashLayoutAlignment);
+        observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true });
+        scheduleHashLayoutAlignment();
         return;
       }
       if (useHash) {
@@ -397,6 +439,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       cancelHashFocus?.();
       window.removeEventListener('tlp-poet-corpus-hydrated', onPoetCorpusHydrated);
       window.removeEventListener('tlp-scroll-resumed', onScrollResumed);
+      if (savedPosition?.reading) window.removeEventListener('resize', scheduleHashLayoutAlignment);
       layoutObserver?.disconnect();
       if (layoutTimeoutId) window.clearTimeout(layoutTimeoutId);
       if (layoutFrame) cancelAnimationFrame(layoutFrame);
@@ -405,7 +448,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
         window.removeEventListener('touchstart', onReaderGesture);
         window.removeEventListener('pointerdown', onReaderGesture);
         window.removeEventListener('keydown', onReaderKey);
-        if (useHash) window.removeEventListener('focusin', onReaderFocus);
+        if (useHash || savedPosition?.reading) window.removeEventListener('focusin', onReaderFocus);
       }
     };
   }, [entry, activeHash, location.pathname, navigationType]);
