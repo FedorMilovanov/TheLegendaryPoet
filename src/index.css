@@ -28,7 +28,7 @@
     will-change: opacity, filter, translate;
   }
   [data-reveal-state='visible'] {
-    animation: tlp-reveal-enter var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay) both;
+    animation: tlp-reveal-enter var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay) backwards;
   }
 }
 

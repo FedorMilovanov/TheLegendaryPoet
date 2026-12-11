@@ -57,7 +57,7 @@ for (const declaration of ['opacity: 0;', 'filter: var(--reveal-blur);', 'transl
 const revealMediaEnd = sharedCss.indexOf('\n}', revealMediaStart);
 assert.ok(revealMediaEnd > revealMediaStart, 'desktop Reveal media block is closed');
 const animatedOwner = sharedCss.slice(revealMediaStart, revealMediaEnd + 2);
-for (const declaration of ["[data-reveal-state='hidden'] {", 'will-change: opacity, filter, translate;', "[data-reveal-state='visible'] {", 'animation: tlp-reveal-enter var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay) both;']) {
+for (const declaration of ["[data-reveal-state='hidden'] {", 'will-change: opacity, filter, translate;', "[data-reveal-state='visible'] {", 'animation: tlp-reveal-enter var(--reveal-duration) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay) backwards;']) {
   assert.ok(animatedOwner.includes(declaration), declaration);
 }
 assert.doesNotMatch(animatedOwner, /transition:|transform: none|!important|display: none|visibility: hidden|pointer-events: none/);

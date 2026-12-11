@@ -50,8 +50,8 @@ for (const policy of [
         await expect.poll(() => owner.evaluate(node => node.getAnimations().filter(animation => animation.playState !== 'finished').length)).toBe(0);
       }
       await expect.poll(read).toMatchObject({ opacity: '1',
-        filter: policy.animated ? 'blur(0px)' : 'none',
-        translate: policy.animated ? '0px 0px' : 'none',
+        filter: 'none',
+        translate: 'none',
         animationName: policy.animated ? 'tlp-reveal-enter' : 'none',
         willChange: 'auto', belowViewport: false });
       await page.screenshot({ path: path.join(ARTIFACT_DIR, 'shared-reveal-' + policy.name.replaceAll(' ', '-') + '.png') });
