@@ -41,6 +41,27 @@ function escapeRegExp(value) {
 test.describe('reader outcome journeys', () => {
   test.use({ locale: 'ru-RU', timezoneId: 'Europe/Paris', colorScheme: 'dark' });
 
+  test('touch surfaces keep Reveal content readable without desktop observers', async ({ page }) => {
+    await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
+    await waitForRoute(page);
+
+    const revealNodes = page.locator('[data-reveal-motion]');
+    await expect.poll(() => revealNodes.count()).toBeGreaterThan(0);
+    const proof = await revealNodes.evaluateAll(nodes => ({
+      count: nodes.length,
+      nonStatic: nodes.filter(node => node.getAttribute('data-reveal-motion') !== 'static').length,
+      hidden: nodes.filter(node => {
+        const style = getComputedStyle(node);
+        return style.opacity !== '1' || style.visibility === 'hidden';
+      }).length,
+    }));
+
+    expect(proof.count).toBeGreaterThan(0);
+    expect(proof.nonStatic).toBe(0);
+    expect(proof.hidden).toBe(0);
+  });
+
+
   test('saved poem travels through archive search and returns to the exact poem', async ({ page }, testInfo) => {
     const runtime = attachRuntimeDiagnostics(page);
     await page.goto(`${BASE_URL}/poets/sergei-yesenin`, { waitUntil: 'domcontentloaded' });
