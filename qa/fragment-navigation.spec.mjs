@@ -8,47 +8,61 @@ async function openEssay(page, slug, hash = '') {
   await expect(page.locator('.essay-body > div').first()).toBeAttached();
 }
 
-// Sample the browser's real document position, not two potentially stale
-// reads during a compositor pause. A quiet period requires painted frames.
+// Sample the browser's real document position without making compositor RAF
+// cadence part of the navigation contract. iPhone WebKit can leave long gaps
+// between RAF callbacks while scrollY is already stationary; that must not
+// restart the quiet window. The independent 100ms sampler also catches a
+// position change if a browser coalesces or omits a scroll notification.
 async function settledDocument(page, differentFrom = null) {
   return page.evaluate(previousY => new Promise((resolve, reject) => {
     let lastY = window.scrollY;
-    let lastFrame = performance.now();
-    let quietSince = lastFrame;
-    let stableFrames = 0;
-    let frame = 0;
-    const deadline = setTimeout(() => {
-      cancelAnimationFrame(frame);
-      reject(new Error('Document did not settle: scrollY=' + scrollY + ', previous=' + previousY));
-    }, 5_000);
-    const tick = () => {
-      const now = performance.now();
-      const y = window.scrollY;
-      if (y !== lastY || now - lastFrame > 250) {
-        quietSince = now;
-        stableFrames = 0;
-      } else {
-        stableFrames++;
-      }
-      lastY = y;
-      lastFrame = now;
-      if (stableFrames >= 4 && now - quietSince >= 600 &&
-          (previousY === null || Math.round(y) !== previousY)) {
-        clearTimeout(deadline);
-        resolve({
-          historyState: history.state,
-          stateKey: history.state?.key ?? null,
-          stateIndex: history.state?.idx ?? null,
-          historyLength: history.length,
-          hash: location.hash,
-          rawScrollY: y,
-          scrollY: Math.round(y),
-        });
-        return;
-      }
-      frame = requestAnimationFrame(tick);
+    let quietSince = performance.now();
+    let samples = 0;
+    let timer;
+    let deadline;
+    const cleanup = () => {
+      clearInterval(timer);
+      clearTimeout(deadline);
+      window.removeEventListener('scroll', onScroll);
     };
-    frame = requestAnimationFrame(tick);
+    const observe = () => {
+      const y = window.scrollY;
+      if (y !== lastY) {
+        lastY = y;
+        quietSince = performance.now();
+        samples = 0;
+      }
+      return y;
+    };
+    const onScroll = () => {
+      observe();
+      quietSince = performance.now();
+      samples = 0;
+    };
+    const sample = () => {
+      const y = observe();
+      samples++;
+      if (samples < 4 || performance.now() - quietSince < 600 ||
+          (previousY !== null && Math.round(y) === previousY)) return;
+      cleanup();
+      resolve({
+        historyState: history.state,
+        stateKey: history.state?.key ?? null,
+        stateIndex: history.state?.idx ?? null,
+        historyLength: history.length,
+        hash: location.hash,
+        rawScrollY: y,
+        scrollY: Math.round(y),
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    timer = setInterval(sample, 100);
+    deadline = setTimeout(() => {
+      cleanup();
+      reject(new Error('Document did not settle: scrollY=' + window.scrollY +
+        ', previous=' + previousY + ', samples=' + samples));
+    }, 5_000);
+    sample();
   }), differentFrom);
 }
 
@@ -680,6 +694,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         // Save a reader-owned position using real input. Never seed history
         // restoration with window.scrollTo(), which bypasses the reader path.
         const beforeY = (await stationaryDocument(page)).scrollY;
+        const beforePaint = await page.screenshot({ animations: 'disabled', timeout: 5_000 });
         if (mobile) {
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {
@@ -701,6 +716,12 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
         const sample = await settledDocument(page, beforeY);
+        const afterPaint = await page.screenshot({ animations: 'disabled', timeout: 5_000 });
+        if (afterPaint.equals(beforePaint)) {
+          await testInfo.attach('fragment-viewport-before-' + label + '.png', { body: beforePaint, contentType: 'image/png' });
+          await testInfo.attach('fragment-viewport-after-' + label + '.png', { body: afterPaint, contentType: 'image/png' });
+        }
+        expect(afterPaint.equals(beforePaint), label + ' must paint the new viewport after PageDown').toBe(false);
         observations.activations.push({ label, ...sample });
         await mark('reading-position-sampled', label);
         expect(sample.scrollY).not.toBe(beforeY);
