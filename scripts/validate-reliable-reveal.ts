@@ -68,9 +68,12 @@ assert.match(reveal, /<div[\s\S]*ref=\{ref\}[\s\S]*style=\{style\}/);
 assert.doesNotMatch(reveal, /<motion\.div|initial=|animate=|variants=|makeVariants/);
 assert.doesNotMatch(reveal, /setInterval|classList\.(?:add|remove)|style\.opacity\s*=|setAttribute\(['"]style/);
 
-assert.match(home, /import Reveal, \{ useReliableInView \} from '\.\.\/components\/Reveal'/);
-assert.doesNotMatch(home, /\buseInView\b/);
-assert.match(home, /useReliableInView<HTMLDivElement>\(\{ once: true, threshold: 0\.1 \}\)/);
+assert.match(home, /import Reveal from '\.\.\/components\/Reveal'/);
+// The numeric facts must not depend on observer delivery, spring settling or RAF.
+// The containing Reveal retains its independent visual choreography.
+assert.doesNotMatch(home, /\b(?:AnimatedCounter|useInView|useReliableInView|useSpring|useTransform)\b/);
+assert.match(home, /value === null \? \([\s\S]*?<span aria-label="Количество исследований пока недоступно">—<\/span>[\s\S]*?\) : \(\s*<span>\{value\}<\/span>/);
+assert.match(home, /getValue: \(\) => canonicalPoemCount/);
 assert.match(home, /<Reveal[\s\S]*key=\{stat\.label\}[\s\S]*distance=\{20\}[\s\S]*blur=\{false\}/);
 assert.doesNotMatch(home, /whileInView=/);
 

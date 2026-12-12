@@ -710,8 +710,8 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     ).toBe(true);
 
     // Independent native observer: do not replace the app's observer, RAF,
-    // timers, styles or state. This is a geometry witness, not a read of
-    // React's private inView state or Motion's internal spring value.
+    // timers, styles or state. This is a geometry witness independent of the
+    // numeric content, which must be authoritative even before intersection.
     await grid.evaluate((node) => {
       const events = [];
       const observer = new IntersectionObserver((entries) => {
@@ -785,6 +785,21 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
       await page.screenshot({ path: path.join(ARTIFACT_DIR, stem + '.png'), fullPage: false }).catch(() => {});
     }
 
+    // Known facts must be correct even offscreen or while a browser delays
+    // observer/animation callbacks. Only the optional essay catalog can start
+    // as unavailable; after its count appears, it must never regress.
+    let essaysResolved = false;
+    for (const sample of timeline) {
+      expect(sample.cards.slice(0, 3).map(card => card.value), sample.phase + ': known facts').toEqual([
+        String(expected.poets), String(expected.poems), String(expected.audio),
+      ]);
+      const essayValue = sample.cards[3].value;
+      if (essayValue === String(expected.essays)) essaysResolved = true;
+      else {
+        expect(essaysResolved, 'resolved essay count must not regress').toBe(false);
+        expect(essayValue).toBe('—');
+      }
+    }
     const final = timeline.at(-1);
     expect(final.reduced).toBe(reducedMotion === 'reduce');
     expect(final.cards.map((card) => card.label)).toEqual([
