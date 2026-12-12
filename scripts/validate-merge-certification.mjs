@@ -16,7 +16,15 @@ const contract = JSON.parse(read('docs/merge-certification.json'));
 const SCRIPT_SOURCE_EXTENSIONS = new Set(['.mjs', '.cjs', '.js', '.ts', '.tsx', '.jsx', '.mts', '.cts']);
 const RELATIVE_IMPORT_EXTENSIONS = [...SCRIPT_SOURCE_EXTENSIONS, '.d.ts', '.json', '.css'];
 const isScriptSource = (file) => SCRIPT_SOURCE_EXTENSIONS.has(path.posix.extname(file));
-const repositoryPathExists = (file) => fs.existsSync(path.join(root, file));
+function regularFileExists(baseDirectory, file) {
+  try {
+    return fs.statSync(path.join(baseDirectory, file), { throwIfNoEntry: false })?.isFile() === true;
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return false;
+    throw error;
+  }
+}
+const repositoryPathExists = (file) => regularFileExists(root, file);
 
 function staticRelativeImportSpecifiers(file, source) {
   const extension = path.posix.extname(file);
@@ -516,6 +524,35 @@ const dottedGeneratedGraph = collectRelativeScriptImports(
 expect(dottedGeneratedGraph.files.has('src/data/essaySearchIndex.generated.ts') &&
   dottedGeneratedGraph.unresolved.length === 0,
   'extensionless imports with dotted generated basenames must resolve to their TypeScript source');
+
+// A real filesystem is necessary: Map.has does not model directories.
+// The bare directory must never shadow its actual index module.
+const directoryImportRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tlp-cert-directory-import-'));
+try {
+  fs.mkdirSync(path.join(directoryImportRoot, 'scripts', 'helper'), { recursive: true });
+  for (const [file, source] of [
+    ['scripts/entry.ts', "import { value } from './helper';"],
+    ['scripts/helper/index.ts', "export { value } from './nested';"],
+    ['scripts/helper/nested.ts', 'export const value = true;'],
+  ]) fs.writeFileSync(path.join(directoryImportRoot, file), source);
+  const exists = (file) => regularFileExists(directoryImportRoot, file);
+  const readSource = (file) => fs.readFileSync(path.join(directoryImportRoot, file), 'utf8');
+  expect(!exists('scripts/helper') && exists('scripts/helper/index.ts'),
+    'relative import resolution must accept regular files, never directories');
+  const graph = collectRelativeScriptImports(['scripts/entry.ts'], readSource, exists);
+  expect(graph.unresolved.length === 0 &&
+    graph.files.has('scripts/helper/index.ts') &&
+    graph.files.has('scripts/helper/nested.ts') &&
+    !graph.files.has('scripts/helper'),
+  'directory-index import must traverse the actual index file and its nested dependency');
+  const browserGraph = collectBrowserScriptReferences('scripts/entry.ts', readSource, exists);
+  expect(browserGraph.unresolved.length === 0 &&
+    browserGraph.files.has('scripts/helper/index.ts') &&
+    browserGraph.files.has('scripts/helper/nested.ts'),
+  'browser evidence graph must follow directory-index imports without reading a directory');
+} finally {
+  fs.rmSync(directoryImportRoot, { recursive: true, force: true });
+}
 
 const browserWorkflowEntry = '.github/workflows/manual-browser-qa.yml';
 for (const input of uncoveredBrowserScriptReferences(browserWorkflowEntry, read, contract)) {
