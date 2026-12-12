@@ -134,7 +134,10 @@ export default function CommandPalette() {
     setActiveIndex((index) => results.length > 0 ? Math.min(index, results.length - 1) : 0);
   }, [results.length]);
 
-  useEffect(() => {
+  // Close a search session in the same commit that changes routes. A passive
+  // effect leaves a paint/input window in which the user can reopen the palette
+  // and then have this stale route-change effect close the new session.
+  useLayoutEffect(() => {
     if (previousPathRef.current === location.pathname) return;
     previousPathRef.current = location.pathname;
     restoreFocusRef.current = false;
