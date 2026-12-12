@@ -1060,7 +1060,57 @@ test('mini player restores the explicit immersive invoker after native exit', as
     // Otherwise this can pass by restoring the still-connected original node.
     await expect.poll(() => original.evaluate(node => node.isConnected)).toBe(false);
     await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
+    try {
+      await expect(dialog).toHaveCount(0);
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => {
+        const node = document.querySelector('[role="dialog"][aria-labelledby="immersive-track-title"]');
+        const mini = document.querySelector('.global-audio-mini');
+        const describe = (element) => element instanceof HTMLElement ? {
+          connected: element.isConnected,
+          opacity: getComputedStyle(element).opacity,
+          inlineStyle: element.getAttribute('style'),
+          className: typeof element.className === 'string' ? element.className : '',
+          animations: element.getAnimations().map(animation => ({
+            playState: animation.playState,
+            currentTime: animation.currentTime,
+            pending: animation.pending,
+            progress: animation.effect?.getComputedTiming?.().progress ?? null,
+          })),
+        } : null;
+        const active = document.activeElement;
+        return {
+          at: performance.now(),
+          visibility: document.visibilityState,
+          focused: document.hasFocus(),
+          modalOpen: window.__TLP_MODAL_OPEN ?? null,
+          overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+          dialog: describe(node),
+          mini: mini ? {
+            ...describe(mini),
+            invokerTrack: mini.querySelector('[data-mini-immersive-track]')?.getAttribute('data-mini-immersive-track') ?? null,
+          } : null,
+          root: {
+            inert: document.getElementById('root')?.inert ?? null,
+            ariaHidden: document.getElementById('root')?.getAttribute('aria-hidden') ?? null,
+          },
+          activeElement: active instanceof HTMLElement ? {
+            tagName: active.tagName, id: active.id,
+            ariaLabel: active.getAttribute('aria-label'),
+            insideDialog: Boolean(node?.contains(active)),
+            connected: active.isConnected,
+          } : null,
+        };
+      }).catch(captureError => ({ captureError: String(captureError) }));
+      const body = JSON.stringify(diagnostic, null, 2);
+      console.error('MINI_PLAYER_SECOND_ESCAPE_FAILURE', body);
+      try {
+        await testInfo.attach('mini-player-second-escape-failure.json', { body, contentType: 'application/json' });
+      } catch (attachError) {
+        console.error('MINI_PLAYER_SECOND_ESCAPE_ATTACH_FAILED', String(attachError));
+      }
+      throw error;
+    }
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     await expect(mini).toHaveAttribute('data-mini-immersive-track', track);
     await expect(mini).toBeFocused();
