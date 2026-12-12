@@ -66,8 +66,8 @@ async function settledDocument(page, differentFrom = null) {
   }), differentFrom);
 }
 
-// Observe stationary geometry using real scroll events and live reads, not a
-// minimum compositor frame rate. A moving-reader sample still requires RAF.
+// Observe settled reader position using real scroll events and interval reads,
+// not RAF cadence. The before/after screenshots above remain the compositor paint witness.
 async function stationaryDocument(page, expectedY = null) {
   return page.evaluate(expected => new Promise((resolve, reject) => {
     let lastY = window.scrollY;
