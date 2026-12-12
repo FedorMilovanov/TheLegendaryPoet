@@ -556,14 +556,14 @@ expect(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, mappe
  * graph above.
  */
 function extractWorkflowRunBlocks(workflowText) {
-  const lines = workflowText.split(/\\r?\\n/);
+  const lines = workflowText.split(/\r?\n/);
   const blocks = [];
   for (let index = 0; index < lines.length; index += 1) {
-    const match = /^(\\s*)run:\\s*(.*)$/.exec(lines[index]);
+    const match = /^(\s*)run:\s*(.*)$/.exec(lines[index]);
     if (!match) continue;
     const indent = match[1].length;
     const inline = match[2].trim();
-    if (inline && !/^[|>][-+]?\\s*$/.test(inline)) {
+    if (inline && !/^[|>][-+]?\s*$/.test(inline)) {
       blocks.push(inline);
       continue;
     }
@@ -574,31 +574,27 @@ function extractWorkflowRunBlocks(workflowText) {
         body.push('');
         continue;
       }
-      const nextIndent = /^\\s*/.exec(line)[0].length;
+      const nextIndent = /^\s*/.exec(line)[0].length;
       if (nextIndent <= indent) break;
       body.push(line.slice(indent + 2));
       index = next;
     }
-    blocks.push(body.join('\\n'));
+    blocks.push(body.join('\n'));
   }
   return blocks;
 }
 
 function collectCiCommandGraph(workflowText, scripts, readSource, exists) {
   const runBlocks = extractWorkflowRunBlocks(workflowText);
-  const commandText = runBlocks.join('\\n');
+  const commandText = runBlocks.join('\n');
   const directNpmRoots = new Set(
-    [...commandText.matchAll(/\\bnpm\\s+run\\s+([\\w:-]+)/g)].map(([, name]) => name),
+    [...commandText.matchAll(/\bnpm\s+run\s+([\w:-]+)/g)].map(([, name]) => name),
   );
-  const directScriptRoots = new Set(
-    [...commandText.matchAll(/\\b(scripts\\/[\\w./-]+\\.(?:mjs|cjs|js|ts|json))\\b/g)]
-      .map(([, file]) => file)
-      .filter((file) => exists(file)),
-  );
+  const scriptPathPattern = /\b(scripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json))\b/g;
+  const directScriptReferences = [...commandText.matchAll(scriptPathPattern)].map(([, file]) => file);
+  const directScriptRoots = new Set(directScriptReferences.filter((file) => exists(file)));
   const missingDirectScriptRoots = [
-    ...new Set([...commandText.matchAll(/\\b(scripts\\/[\\w./-]+\\.(?:mjs|cjs|js|ts|json))\\b/g)]
-      .map(([, file]) => file)
-      .filter((file) => !exists(file))),
+    ...new Set(directScriptReferences.filter((file) => !exists(file))),
   ];
   const packageScriptNames = new Set();
   const scriptRoots = new Set(directScriptRoots);
@@ -611,10 +607,10 @@ function collectCiCommandGraph(workflowText, scripts, readSource, exists) {
       missingPackageScripts.push(name);
       return;
     }
-    for (const [, dependency] of command.matchAll(/\\bnpm\\s+run\\s+([\\w:-]+)/g)) {
+    for (const [, dependency] of command.matchAll(/\bnpm\s+run\s+([\w:-]+)/g)) {
       visitPackageScript(dependency);
     }
-    for (const [file] of command.matchAll(/\\bscripts\\/[\\w./-]+\\.(?:mjs|cjs|js|ts|json)\\b/g)) {
+    for (const [file] of command.matchAll(scriptPathPattern)) {
       scriptRoots.add(file);
     }
   }
@@ -719,7 +715,7 @@ const ciFixtureWorkflow = [
   '      - run: node scripts/direct-ci.mjs',
   '      - run: |',
   '          npm run root',
-].join('\\n');
+].join('\n');
 const ciFixtureScripts = {
   root: 'npm run nested',
   nested: 'node scripts/nested-ci.mjs',
