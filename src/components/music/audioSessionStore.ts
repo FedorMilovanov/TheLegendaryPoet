@@ -258,15 +258,41 @@ export function createAudioSessionReplica(
     return true;
   };
 
+  const seedRegisterIfMissing = (key: string, value: unknown) => {
+    // A retry may follow a partially completed migration. Preserve a valid
+    // physical v3 register written by this or another tab; it may be newer than
+    // the legacy/v2 snapshot being migrated. A stale in-memory observation is
+    // not a migration source: storage can be cleared independently of this tab.
+    if (!storage) return false;
+    let physical: AudioSessionRegister | null;
+    try {
+      physical = parseRegister(storage.getItem(key));
+    } catch {
+      return false;
+    }
+    if (physical) {
+      knownRegisters.set(key, physical);
+      observe(physical);
+      return true;
+    }
+    knownRegisters.delete(key);
+    return writeRegister(key, value);
+  };
+
   const seedSnapshot = (snapshot: AudioSessionSnapshot) => {
-    writeRegister(AUDIO_SESSION_LAST_TRACK_KEY, snapshot.lastTrackId);
-    writeRegister(AUDIO_SESSION_VOLUME_KEY, { volume: snapshot.volume, muted: snapshot.muted });
+    let complete = true;
+    const seed = (key: string, value: unknown) => {
+      complete = seedRegisterIfMissing(key, value) && complete;
+    };
+    seed(AUDIO_SESSION_LAST_TRACK_KEY, snapshot.lastTrackId);
+    seed(AUDIO_SESSION_VOLUME_KEY, { volume: snapshot.volume, muted: snapshot.muted });
     for (const [id, position] of Object.entries(snapshot.positions)) {
-      writeRegister(`${AUDIO_SESSION_POSITION_PREFIX}${id}`, position);
+      seed(`${AUDIO_SESSION_POSITION_PREFIX}${id}`, position);
     }
     for (const id of snapshot.completedTrackIds) {
-      writeRegister(`${AUDIO_SESSION_COMPLETED_PREFIX}${id}`, true);
+      seed(`${AUDIO_SESSION_COMPLETED_PREFIX}${id}`, true);
     }
+    return complete;
   };
 
   const ensureMigrated = () => {
@@ -287,13 +313,18 @@ export function createAudioSessionReplica(
         snapshot = null;
       }
       if (!snapshot) snapshot = migrateLegacySnapshot(storage, now);
-      seedSnapshot(snapshot);
+      if (!seedSnapshot(snapshot)) return;
+
+      // The ready marker is a commit record, not best-effort bookkeeping. Do
+      // not delete the only durable copy until every migrated register is
+      // written and the marker can be read back on a later reload.
       try {
         storage.setItem(AUDIO_SESSION_READY_KEY, '1');
+        if (storage.getItem(AUDIO_SESSION_READY_KEY) !== '1') return;
         storage.removeItem(AUDIO_SESSION_STORAGE_KEY);
         clearLegacySnapshot(storage);
       } catch {
-        // Register writes remain self-validating; a later read can retry cleanup.
+        // Keep the original snapshots; a later visit can retry the commit.
       }
     } finally {
       migrating = false;
