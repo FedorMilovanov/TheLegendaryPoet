@@ -61,7 +61,7 @@ for (const policy of [
       });
       if (policy.animated) {
         await expect(owner).toHaveAttribute('data-reveal-state', 'hidden');
-        await expect(owner).toHaveAttribute('data-reveal-motion', 'desktop');
+        await expect(owner).toHaveAttribute('data-reveal-motion', 'active');
       } else {
         await expect(owner).toHaveAttribute('data-reveal-motion', 'static');
         if (policy.reduced) await expect(owner).toHaveAttribute('data-reveal-state', 'visible');
