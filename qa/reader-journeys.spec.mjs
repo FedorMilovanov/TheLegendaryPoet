@@ -633,7 +633,12 @@ test.describe('animated modal exit lifetime', () => {
               visibility: document.visibilityState, hasFocus: document.hasFocus(), connected: node.isConnected };
             stable = node.isConnected && document.visibilityState === 'visible' &&
               opacity >= 0.99 && runningOpacity.length === 0 ? stable + 1 : 0;
-            if (stable >= 3) {
+            // Two consecutive visible, opaque, animation-free samples establish a
+            // settled entrance. On iPhone Safari a measured 4.5s rAF gap left
+            // only three callbacks inside the existing 5s deadline despite
+            // opacity=1 and no running opacity animation. Keep the deadline and
+            // the real-paint/animation checks; do not require a third callback.
+            if (stable >= 2) {
               finish();
               resolve({ samples, maxGap, elapsed: now - started, last, diagnostics: diagnostics() });
             } else frame = requestAnimationFrame(observe);
