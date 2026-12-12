@@ -48,7 +48,13 @@ function resolveRelativeImport(importer, specifier, exists) {
   const cleanSpecifier = specifier.split(/[?#]/, 1)[0];
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(importer), cleanSpecifier));
   if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return null;
-  const extension = path.posix.extname(base);
+  const rawExtension = path.posix.extname(base);
+  // Dotted basenames such as essaySearchIndex.generated are still extensionless
+  // module specifiers. Only treat a suffix as an extension when it is a known
+  // source/asset extension; otherwise try the normal TypeScript/Node candidates.
+  const extension = [...SCRIPT_SOURCE_EXTENSIONS, ...RELATIVE_IMPORT_EXTENSIONS].includes(rawExtension)
+    ? rawExtension
+    : '';
   const importerExtension = path.posix.extname(importer);
   const typeScriptImporter = ['.ts', '.tsx', '.mts', '.cts'].includes(importerExtension);
   const substitutions = typeScriptImporter ? {
@@ -498,6 +504,18 @@ const tsFixtureRead = (input) => tsImportFixture.get(input);
 const tsImportGraph = collectRelativeScriptImports(['scripts/entry.ts'], tsFixtureRead, tsFixtureExists);
 expect(tsImportGraph.files.has('scripts/typed-helper.ts') && tsImportGraph.unresolved.length === 0,
   'TypeScript .js import specifier must resolve to its .ts source dependency');
+const dottedGeneratedFixture = new Map([
+  ['scripts/validate.ts', "import { value } from '../src/data/essaySearchIndex.generated';"],
+  ['src/data/essaySearchIndex.generated.ts', 'export const value = true;'],
+]);
+const dottedGeneratedGraph = collectRelativeScriptImports(
+  ['scripts/validate.ts'],
+  (input) => dottedGeneratedFixture.get(input),
+  (input) => dottedGeneratedFixture.has(input),
+);
+expect(dottedGeneratedGraph.files.has('src/data/essaySearchIndex.generated.ts') &&
+  dottedGeneratedGraph.unresolved.length === 0,
+  'extensionless imports with dotted generated basenames must resolve to their TypeScript source');
 
 const browserWorkflowEntry = '.github/workflows/manual-browser-qa.yml';
 for (const input of uncoveredBrowserScriptReferences(browserWorkflowEntry, read, contract)) {
@@ -509,7 +527,7 @@ const scriptReferenceFixture = new Map([
   [browserWorkflowEntry, 'node scripts/run-webkit-home-reveal-process-isolated.mjs'],
   ['scripts/run-webkit-home-reveal-process-isolated.mjs', "spawnSync(process.execPath, ['scripts/future-browser-evidence.mjs'])"],
   ['scripts/future-browser-evidence.mjs', "import './future-browser-helper'; import 'scripts/run-webkit-home-reveal-process-isolated.mjs'"],
-  ['scripts/future-browser-helper.mjs', "export { future } from '../future-browser-evidence.mjs'"],
+  ['scripts/future-browser-helper.mjs', "export { future } from './future-browser-evidence.mjs'"],
 ]);
 const fixtureRead = (input) => {
   if (!scriptReferenceFixture.has(input)) throw new Error('Unexpected fixture script: ' + input);
