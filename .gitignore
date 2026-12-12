@@ -58,3 +58,10 @@ pnpm-debug.log*
 
 # Unlicensed facsimile candidates: local review only, never commit to public repo
 /public/images/facsimile-review/
+
+# Arena working candidates per suno/clips/STORAGE.md: not automatically in Git.
+/image-search/
+
+# Curated visual masters and the frames the owner is reviewing ARE versioned:
+# suno/clips/references/<pack>/. The owner reviews frames in the PR diff, so the
+# curated set must not be caught by the image-search rule below. Keep it small.
