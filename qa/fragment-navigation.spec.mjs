@@ -10,6 +10,48 @@ async function openEssay(page, slug, hash = '') {
 
 // Sample the browser's real document position, not two potentially stale
 // reads during a compositor pause. A quiet period requires painted frames.
+async function settledDocument(page, differentFrom = null) {
+  return page.evaluate(previousY => new Promise((resolve, reject) => {
+    let lastY = window.scrollY;
+    let lastFrame = performance.now();
+    let quietSince = lastFrame;
+    let stableFrames = 0;
+    let frame = 0;
+    const deadline = setTimeout(() => {
+      cancelAnimationFrame(frame);
+      reject(new Error('Document did not settle: scrollY=' + scrollY + ', previous=' + previousY));
+    }, 5_000);
+    const tick = () => {
+      const now = performance.now();
+      const y = window.scrollY;
+      if (y !== lastY || now - lastFrame > 250) {
+        quietSince = now;
+        stableFrames = 0;
+      } else {
+        stableFrames++;
+      }
+      lastY = y;
+      lastFrame = now;
+      if (stableFrames >= 4 && now - quietSince >= 600 &&
+          (previousY === null || Math.round(y) !== previousY)) {
+        clearTimeout(deadline);
+        resolve({
+          historyState: history.state,
+          stateKey: history.state?.key ?? null,
+          stateIndex: history.state?.idx ?? null,
+          historyLength: history.length,
+          hash: location.hash,
+          rawScrollY: y,
+          scrollY: Math.round(y),
+        });
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  }), differentFrom);
+}
+
 // Observe stationary geometry using real scroll events and live reads, not a
 // minimum compositor frame rate. A moving-reader sample still requires RAF.
 async function stationaryDocument(page, expectedY = null) {
@@ -658,10 +700,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           await page.mouse.wheel(0, scrollInput);
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
-        // This assertion certifies a new settled reading position, not RAF
-        // cadence. WebKit can pause RAF for seconds while scrollY is already
-        // stable; use the event/interval-based observer for the actual position.
-        const sample = await stationaryDocument(page);
+        const sample = await settledDocument(page, beforeY);
         observations.activations.push({ label, ...sample });
         await mark('reading-position-sampled', label);
         expect(sample.scrollY).not.toBe(beforeY);
@@ -757,7 +796,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
             ? flow.getBoundingClientRect().top + flow.clientTop + node.offsetTop : rect.top;
           return Math.abs(top + rect.height * address.fraction + address.gap - line);
         }, readingAddress), { timeout: 10_000, message: 'Forward restores the same passage after viewport-only reflow' }).toBeLessThanOrEqual(2);
-        observations.reflow = { address: readingAddress, ...(await stationaryDocument(page)) };
+        observations.reflow = { address: readingAddress, ...(await settledDocument(page)) };
         expect(observations.reflow.stateKey).toBe(a2.stateKey);
         expect(observations.reflow.stateIndex).toBe(a2.stateIndex);
         expect(Math.abs(observations.reflow.scrollY - a2.scrollY), 'semantic regression must exercise a different raw offset').toBeGreaterThan(10);
