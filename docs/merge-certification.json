@@ -170,7 +170,8 @@
         "qa/brand-reference-comparison.spec.mjs",
         "scripts/tests/qa-media-contract.test.mjs",
         "docs/project-contract.json",
-        "scripts/lib/runtime-documentation.mjs"
+        "scripts/lib/runtime-documentation.mjs",
+        "scripts/indexnow-delta.mjs"
       ],
       "waiterJob": "brand-painted-contrast",
       "waiterJobTimeoutMinutes": 180
@@ -253,7 +254,8 @@
         "docs/project-contract.json",
         "scripts/lib/source-contract-ast.ts",
         "scripts/validate-theme-contract.ts",
-        "scripts/lib/runtime-documentation.mjs"
+        "scripts/lib/runtime-documentation.mjs",
+        "scripts/indexnow-delta.mjs"
       ],
       "waiterJob": "site-browser-qa",
       "waiterJobTimeoutMinutes": 150,
