@@ -41,7 +41,7 @@ function escapeRegExp(value) {
 test.describe('reader outcome journeys', () => {
   test.use({ locale: 'ru-RU', timezoneId: 'Europe/Paris', colorScheme: 'dark' });
 
-  test('touch surfaces keep Reveal content readable', async ({ page, hasTouch }) => {
+  test('touch surfaces keep Reveal content readable', async ({ page, hasTouch }, testInfo) => {
     test.skip(!hasTouch, 'touch-primary profile only; desktop animation is covered by the positive control');
     await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
@@ -56,7 +56,9 @@ test.describe('reader outcome journeys', () => {
     expect(media.eligible).toBe(false);
     expect(media.hover).toBe(false);
     expect(media.coarse).toBe(true);
-    expect(media.maxTouchPoints).toBeGreaterThan(0);
+    // Keep the original capability gate, but still measure product visibility when it fails.
+    expect.soft(media.maxTouchPoints, 'native navigator touch capability').toBeGreaterThan(0);
+    expect(media.fine).toBe(false);
 
     const revealNodes = page.locator('[data-reveal-motion]');
     await expect.poll(() => revealNodes.count()).toBeGreaterThan(0);
@@ -72,6 +74,43 @@ test.describe('reader outcome journeys', () => {
     expect(proof.count).toBeGreaterThan(0);
     expect(proof.nonStatic).toBe(0);
     expect(proof.hidden).toBe(0);
+
+    // Independent trusted input witness in the same context. No navigator or
+    // media overrides, no dispatchEvent, no fabricated touch capability.
+    const inputPage = await page.context().newPage();
+    let input = null;
+    try {
+      await inputPage.setContent('<button type="button" id="touch-witness" style="width:120px;height:60px">Touch witness</button>');
+      await inputPage.evaluate(() => {
+        window.__tlpTouchWitness = [];
+        const button = document.querySelector('#touch-witness');
+        for (const type of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click']) {
+          button.addEventListener(type, event => {
+            window.__tlpTouchWitness.push({
+              type, trusted: event.isTrusted, pointerType: event.pointerType ?? null,
+              touches: event.touches?.length ?? null,
+            });
+          });
+        }
+      });
+      await inputPage.locator('#touch-witness').tap({ timeout: 5000 });
+      input = await inputPage.evaluate(() => ({
+        maxTouchPoints: navigator.maxTouchPoints,
+        coarse: matchMedia('(pointer: coarse)').matches,
+        hover: matchMedia('(hover: hover)').matches,
+        events: window.__tlpTouchWitness,
+      }));
+    } finally {
+      await testInfo.attach('touch-profile-and-reveal-witness', {
+        body: JSON.stringify({ media, proof, input }, null, 2), contentType: 'application/json',
+      });
+      await inputPage.close();
+    }
+    expect(input.coarse).toBe(true);
+    expect(input.hover).toBe(false);
+    expect(input.events.some(e => e.trusted && e.type === 'touchstart' && e.touches > 0)).toBe(true);
+    expect(input.events.some(e => e.trusted && e.type === 'touchend')).toBe(true);
+    expect(input.events.some(e => e.trusted && e.type === 'click')).toBe(true);
   });
 
 
