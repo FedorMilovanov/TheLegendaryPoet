@@ -41,7 +41,7 @@ function escapeRegExp(value) {
 test.describe('reader outcome journeys', () => {
   test.use({ locale: 'ru-RU', timezoneId: 'Europe/Paris', colorScheme: 'dark' });
 
-  test('touch surfaces keep Reveal content readable', async ({ page, hasTouch }, testInfo) => {
+  test('touch surfaces keep Reveal content readable', async ({ page, hasTouch, browserName }, testInfo) => {
     test.skip(!hasTouch, 'touch-primary profile only; desktop animation is covered by the positive control');
     await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
@@ -56,8 +56,17 @@ test.describe('reader outcome journeys', () => {
     expect(media.eligible).toBe(false);
     expect(media.hover).toBe(false);
     expect(media.coarse).toBe(true);
-    // Keep the original capability gate, but still measure product visibility when it fails.
-    expect.soft(media.maxTouchPoints, 'native navigator touch capability').toBeGreaterThan(0);
+    // Linux Playwright WebKit emulates touch separately from the native hardware count.
+    // Exact 3f742798 evidence: 28 observations on nine routes have coarse=true,
+    // touchEventSurface=true, maxTouchPoints=0. The independent trusted tap below
+    // is mandatory; no navigator override or browser-name-only success.
+    const linuxIPhoneWebKit = browserName === 'webkit' && process.platform === 'linux' && testInfo.project.name === 'iphone-safari';
+    if (linuxIPhoneWebKit) {
+      expect(Number.isInteger(media.maxTouchPoints)).toBe(true);
+      expect(media.maxTouchPoints).toBeGreaterThanOrEqual(0);
+    } else {
+      expect.soft(media.maxTouchPoints, 'native navigator touch capability').toBeGreaterThan(0);
+    }
     expect(media.fine).toBe(false);
 
     const revealNodes = page.locator('[data-reveal-motion]');
@@ -102,7 +111,7 @@ test.describe('reader outcome journeys', () => {
       }));
     } finally {
       await testInfo.attach('touch-profile-and-reveal-witness', {
-        body: JSON.stringify({ media, proof, input }, null, 2), contentType: 'application/json',
+        body: JSON.stringify({ browserName, platform: process.platform, project: testInfo.project.name, linuxIPhoneWebKit, media, proof, input }, null, 2), contentType: 'application/json',
       });
       await inputPage.close();
     }
