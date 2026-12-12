@@ -596,26 +596,27 @@ function extractWorkflowRunBlocks(workflowText) {
   const lines = workflowText.split(/\r?\n/);
   const blocks = [];
   for (let index = 0; index < lines.length; index += 1) {
-    const match = /^(\s*)run:\s*(.*)$/.exec(lines[index]);
+    const match = /^([ \t]*)(-\s+)?run:\s*(.*)$/.exec(lines[index]);
     if (!match) continue;
-    const indent = match[1].length;
-    const inline = match[2].trim();
-    if (inline && !/^[|>][-+]?\s*$/.test(inline)) {
+    const indent = match[1].length + (match[2]?.length ?? 0);
+    const inline = match[3].trim();
+    if (inline && !/^[|>](?:[1-9][-+]?|[-+][1-9]?|[-+])?(?:\s+#.*)?$/.test(inline)) {
       blocks.push(inline);
       continue;
     }
     const body = [];
-    for (let next = index + 1; next < lines.length; next += 1) {
+    let next = index + 1;
+    for (; next < lines.length; next += 1) {
       const line = lines[next];
       if (!line.trim()) {
         body.push('');
         continue;
       }
-      const nextIndent = /^\s*/.exec(line)[0].length;
+      const nextIndent = /^[ \t]*/.exec(line)[0].length;
       if (nextIndent <= indent) break;
-      body.push(line.slice(indent + 2));
-      index = next;
+      body.push(line.slice(indent + 1));
     }
+    index = next - 1;
     blocks.push(body.join('\n'));
   }
   return blocks;
@@ -753,6 +754,32 @@ const ciFixtureWorkflow = [
   '      - run: |',
   '          npm run root',
 ].join('\n');
+const workflowRunFixture = [
+  'jobs:',
+  '  verify:',
+  '    steps:',
+  '      - run: node scripts/direct-ci.mjs',
+  '      - run: |',
+  '          npm run root',
+  '          run: shell text, not YAML',
+  '        env:',
+  '          FOO: bar',
+  '      - name: folded',
+  '        run: >- # comment',
+  '          npm run next',
+  '          && npm run last',
+  '      - run: node scripts/final.mjs',
+].join('\n');
+const workflowRunBlocks = extractWorkflowRunBlocks(workflowRunFixture);
+expect(workflowRunBlocks.length === 4 &&
+  workflowRunBlocks[0] === 'node scripts/direct-ci.mjs' &&
+  workflowRunBlocks[1].includes('npm run root') &&
+  workflowRunBlocks[1].includes('run: shell text, not YAML') &&
+  !workflowRunBlocks[1].includes('FOO') &&
+  workflowRunBlocks[2].includes('npm run next') &&
+  workflowRunBlocks[2].includes('npm run last') &&
+  workflowRunBlocks[3] === 'node scripts/final.mjs',
+  'workflow command extraction must support sequence/mapping run keys and literal/folded block boundaries');
 const ciFixtureScripts = {
   root: 'npm run nested',
   nested: 'node scripts/nested-ci.mjs',
