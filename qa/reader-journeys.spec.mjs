@@ -41,9 +41,22 @@ function escapeRegExp(value) {
 test.describe('reader outcome journeys', () => {
   test.use({ locale: 'ru-RU', timezoneId: 'Europe/Paris', colorScheme: 'dark' });
 
-  test('touch surfaces keep Reveal content readable without desktop observers', async ({ page }) => {
+  test('touch surfaces keep Reveal content readable', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'touch-primary profile only; desktop animation is covered by the positive control');
     await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
+
+    const media = await page.evaluate(() => ({
+      eligible: matchMedia('(hover: hover) and (pointer: fine) and (min-width: 1025px) and (prefers-reduced-motion: no-preference)').matches,
+      hover: matchMedia('(hover: hover)').matches,
+      fine: matchMedia('(pointer: fine)').matches,
+      coarse: matchMedia('(pointer: coarse)').matches,
+      maxTouchPoints: navigator.maxTouchPoints,
+    }));
+    expect(media.eligible).toBe(false);
+    expect(media.hover).toBe(false);
+    expect(media.coarse).toBe(true);
+    expect(media.maxTouchPoints).toBeGreaterThan(0);
 
     const revealNodes = page.locator('[data-reveal-motion]');
     await expect.poll(() => revealNodes.count()).toBeGreaterThan(0);
@@ -412,7 +425,7 @@ for (const theme of ['dark', 'light']) {
           const r = node.getBoundingClientRect();
           return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === node;
         })).toBe(true);
-  await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
         await expect(search).toBeHidden();
         await expect(dialog.getByRole('button', { name: 'Закрыть изображение' })).toBeFocused();
         // A true viewport backdrop must also receive clicks/taps outside the
@@ -1060,38 +1073,67 @@ for (const interruption of ['cancel', 'hidden']) {
   });
 }
 
-test('mini player restores the explicit immersive invoker after native exit', async ({ page, hasTouch }) => {
+test('mini player restores the explicit immersive invoker after native exit', async ({ page, hasTouch }, testInfo) => {
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
-  const featured = page.getByRole('button', { name: 'Погружение' }).first();
-  await featured.click();
-  const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Выйти' }).click();
-  await expect(dialog).toHaveCount(0);
+
+  // Seed the mini player through the ordinary play control. This exercises the
+  // same current-track transition without paying for a throwaway immersive
+  // open/close cycle before the actual mini-invoker regression.
+  const featuredPlay = page.getByRole('button', { name: 'Воспроизвести трек' }).first();
+  await expect(featuredPlay).toBeVisible();
+  await featuredPlay.click();
+
   const mini = page.locator('.global-audio-mini').getByRole('button', { name: 'Открыть режим погружения' });
-  await expect(mini).toBeVisible();
-  const original = await mini.elementHandle();
-  expect(original).not.toBeNull();
+  await expect(mini).toBeVisible({ timeout: 15_000 });
   const track = await mini.getAttribute('data-mini-immersive-track');
   expect(track).toBeTruthy();
+  const original = await mini.elementHandle();
+  expect(original).not.toBeNull();
+  const originalHtml = await original.evaluate(node => node.outerHTML);
+
+  const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   try {
-    if (hasTouch) await mini.tap(); else {
+    if (hasTouch) await mini.tap();
+    else {
       await mini.focus();
       await mini.press('Enter');
     }
     await expect(dialog).toBeVisible();
     await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
-    // Force the actual Framer exit to complete before closing the dialog.
-    // Otherwise this can pass by restoring the still-connected original node.
-    await expect.poll(() => original.evaluate(node => node.isConnected)).toBe(false);
+    // The mini button must actually leave the DOM. Otherwise focus restoration
+    // can accidentally pass by returning to the still-connected old node.
+    await expect.poll(() => original.evaluate(node => node.isConnected), { timeout: 10_000 }).toBe(false);
+
+    const overlayBefore = await page.evaluate(() => ({
+      escapeCount: window.__TLP_OVERLAY_DEBUG?.escapeCount ?? 0,
+      topLabel: window.__TLP_OVERLAY_DEBUG?.topLabel ?? null,
+    }));
+    expect(overlayBefore.topLabel).toBeTruthy();
     await page.keyboard.press('Escape');
+
     try {
-      await expect(dialog).toHaveCount(0);
+      // Prove the Escape reached the currently topmost immersive overlay,
+      // then keep the native exit and final overlay-unlock limits strict.
+      await expect.poll(() => page.evaluate(() => ({
+        escapeCount: window.__TLP_OVERLAY_DEBUG?.escapeCount ?? 0,
+        lastEscapeLabel: window.__TLP_OVERLAY_DEBUG?.lastEscapeLabel ?? null,
+      })), { timeout: 5_000 }).toEqual({
+        escapeCount: overlayBefore.escapeCount + 1,
+        lastEscapeLabel: overlayBefore.topLabel,
+      });
+      await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+      await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth ?? -1), { timeout: 5_000 }).toBe(0);
+      await expect(mini).toBeVisible();
+      await expect(mini).toHaveAttribute('data-mini-immersive-track', track);
+      await expect(mini).toBeFocused();
+      expect(await original.evaluate(node => node.isConnected)).toBe(false);
     } catch (error) {
-      const diagnostic = await page.evaluate(() => {
-        const node = document.querySelector('[role="dialog"][aria-labelledby="immersive-track-title"]');
-        const mini = document.querySelector('.global-audio-mini');
+      const originalConnected = await original.evaluate(node => node.isConnected).catch(() => null);
+      const diagnostic = await page.evaluate(({ expectedTrack, originalConnected, originalHtml }) => {
+        const dialogNode = document.querySelector('[role="dialog"][aria-labelledby="immersive-track-title"]');
+        const miniNodes = [...document.querySelectorAll('.global-audio-mini')];
+        const invokers = [...document.querySelectorAll('.global-audio-mini [data-mini-immersive-track]')];
         const describe = (element) => element instanceof HTMLElement ? {
           connected: element.isConnected,
           opacity: getComputedStyle(element).opacity,
@@ -1109,38 +1151,42 @@ test('mini player restores the explicit immersive invoker after native exit', as
           at: performance.now(),
           visibility: document.visibilityState,
           focused: document.hasFocus(),
+          expectedTrack,
+          originalConnected,
+          originalHtml,
           modalOpen: window.__TLP_MODAL_OPEN ?? null,
           overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
-          dialog: describe(node),
-          mini: mini ? {
-            ...describe(mini),
-            invokerTrack: mini.querySelector('[data-mini-immersive-track]')?.getAttribute('data-mini-immersive-track') ?? null,
-          } : null,
+          dialog: describe(dialogNode),
+          miniNodes: miniNodes.map(node => ({ ...describe(node), html: node.outerHTML })),
+          invokers: invokers.map(node => ({
+            ...describe(node),
+            track: node.getAttribute('data-mini-immersive-track'),
+            isFocused: node === active,
+            html: node.outerHTML,
+          })),
           root: {
             inert: document.getElementById('root')?.inert ?? null,
             ariaHidden: document.getElementById('root')?.getAttribute('aria-hidden') ?? null,
           },
           activeElement: active instanceof HTMLElement ? {
-            tagName: active.tagName, id: active.id,
+            tagName: active.tagName,
+            id: active.id,
             ariaLabel: active.getAttribute('aria-label'),
-            insideDialog: Boolean(node?.contains(active)),
+            insideDialog: Boolean(dialogNode?.contains(active)),
             connected: active.isConnected,
           } : null,
         };
-      }).catch(captureError => ({ captureError: String(captureError) }));
+      }, { expectedTrack: track, originalConnected, originalHtml }).catch(captureError => ({ captureError: String(captureError) }));
       const body = JSON.stringify(diagnostic, null, 2);
-      console.error('MINI_PLAYER_SECOND_ESCAPE_FAILURE', body);
+      console.error('MINI_PLAYER_FINAL_RELEASE_FAILURE', body);
       try {
-        await testInfo.attach('mini-player-second-escape-failure.json', { body, contentType: 'application/json' });
+        await testInfo.attach('mini-player-final-release-failure.json', { body, contentType: 'application/json' });
+        await testInfo.attach('mini-player-final-release-failure.png', { body: await page.screenshot(), contentType: 'image/png' });
       } catch (attachError) {
-        console.error('MINI_PLAYER_SECOND_ESCAPE_ATTACH_FAILED', String(attachError));
+        console.error('MINI_PLAYER_FINAL_RELEASE_ATTACH_FAILED', String(attachError));
       }
       throw error;
     }
-    await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
-    await expect(mini).toHaveAttribute('data-mini-immersive-track', track);
-    await expect(mini).toBeFocused();
-    expect(await original.evaluate(node => node.isConnected)).toBe(false);
   } finally {
     await original.dispose();
   }

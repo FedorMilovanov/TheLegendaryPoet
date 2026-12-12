@@ -13,15 +13,21 @@ fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 
 // The desktop animation remains a positive control; static readability is
 // proved before intersection, not just after waiting for a transition.
+const REVEAL_MOTION_QUERY = '(hover: hover) and (pointer: fine) and (min-width: 1025px) and (prefers-reduced-motion: no-preference)';
+
 for (const policy of [
-  { name: 'fine desktop', width: 1440, touch: false, reduced: false, animated: true },
-  { name: 'compact fine pointer', width: 390, touch: false, reduced: false, animated: false },
-  { name: 'wide touch', width: 1280, touch: true, reduced: false, animated: false },
-  { name: 'reduced motion desktop', width: 1440, touch: false, reduced: true, animated: false },
+  { name: 'fine desktop', width: 1440, touch: false, mobile: false, reduced: false, animated: true },
+  { name: 'threshold 1024 fine pointer', width: 1024, touch: false, mobile: false, reduced: false, animated: false },
+  { name: 'threshold 1025 fine pointer', width: 1025, touch: false, mobile: false, reduced: false, animated: true },
+  { name: 'compact fine pointer', width: 390, touch: false, mobile: false, reduced: false, animated: false },
+  { name: 'wide touch-primary', width: 1280, touch: true, mobile: true, reduced: false, animated: false },
+  { name: 'reduced motion desktop', width: 1440, touch: false, mobile: false, reduced: true, animated: false },
 ]) {
   test('shared Reveal presentation: ' + policy.name, async ({ browser }) => {
     const context = await browser.newContext({
-      viewport: { width: policy.width, height: 720 }, hasTouch: policy.touch,
+      viewport: { width: policy.width, height: 720 },
+      hasTouch: policy.touch,
+      isMobile: policy.mobile,
       reducedMotion: policy.reduced ? 'reduce' : 'no-preference',
     });
     try {
@@ -29,13 +35,37 @@ for (const policy of [
       await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded' });
       const owner = page.locator('[data-reveal-state]').filter({ has: page.getByText('\u0421\u0442\u0438\u0445\u043e\u0442\u0432\u043e\u0440\u0435\u043d\u0438\u0435 \u0434\u043d\u044f', { exact: true }) });
       await expect(owner).toHaveCount(1);
+      const media = await page.evaluate((query) => ({
+        eligible: matchMedia(query).matches,
+        hover: matchMedia('(hover: hover)').matches,
+        fine: matchMedia('(pointer: fine)').matches,
+        coarse: matchMedia('(pointer: coarse)').matches,
+        maxTouchPoints: navigator.maxTouchPoints,
+      }), REVEAL_MOTION_QUERY);
+      expect(media.eligible).toBe(policy.animated);
+      if (policy.touch) {
+        expect(media.hover).toBe(false);
+        expect(media.coarse).toBe(true);
+        expect(media.maxTouchPoints).toBeGreaterThan(0);
+      }
+      if (policy.name === 'compact fine pointer') {
+        expect(media.hover).toBe(true);
+        expect(media.fine).toBe(true);
+      }
       const read = () => owner.evaluate(node => {
         const style = getComputedStyle(node);
         return { opacity: style.opacity, filter: style.filter, transform: style.transform,
           translate: style.translate, animationName: style.animationName, willChange: style.willChange,
+          motion: node.getAttribute('data-reveal-motion'),
           belowViewport: node.getBoundingClientRect().top >= innerHeight };
       });
-      if (!policy.reduced) await expect(owner).toHaveAttribute('data-reveal-state', 'hidden');
+      if (policy.animated) {
+        await expect(owner).toHaveAttribute('data-reveal-state', 'hidden');
+        await expect(owner).toHaveAttribute('data-reveal-motion', 'desktop');
+      } else {
+        await expect(owner).toHaveAttribute('data-reveal-motion', 'static');
+        if (policy.reduced) await expect(owner).toHaveAttribute('data-reveal-state', 'visible');
+      }
       if (policy.animated) {
         await expect.poll(read).toMatchObject({ opacity: '0', filter: 'blur(6px)',
           translate: '0px 30px', animationName: 'none',
@@ -45,7 +75,7 @@ for (const policy of [
           animationName: 'none', willChange: 'auto', belowViewport: true });
       }
       await owner.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await expect(owner).toHaveAttribute('data-reveal-state', 'visible');
+      if (policy.animated || policy.reduced) await expect(owner).toHaveAttribute('data-reveal-state', 'visible');
       if (policy.animated) {
         await expect.poll(() => owner.evaluate(node => node.getAnimations().filter(animation => animation.playState !== 'finished').length)).toBe(0);
       }

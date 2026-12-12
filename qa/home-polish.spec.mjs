@@ -693,6 +693,10 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     await expect(page.locator('.page-wipe')).toBeHidden();
     const grid = page.getByText('Поэтов в базе', { exact: true }).locator('..').locator('..');
     await expect(grid.locator(':scope > .luxury-card')).toHaveCount(4);
+    await expect.poll(
+      () => catalogResponses.some(response => response.status >= 200 && response.status < 300),
+      { timeout: 10_000, message: 'the browser page must successfully fetch the essay catalog' },
+    ).toBe(true);
 
     // Independent native observer: do not replace the app's observer, RAF,
     // timers, styles or state. This is a geometry witness, not a read of
@@ -781,10 +785,41 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     // Record its value and reject a false zero without inventing an exact count.
     expect(final.cards[1].value).toMatch(/^[1-9][0-9]*$/);
     expect(final.cards[2].value).toBe(String(expected.audio));
-    if (catalogResponses.some((response) => response.status >= 200 && response.status < 300)) {
-      expect(final.cards[3].value).toBe(String(expected.essays));
-    } else {
-      expect(final.cards[3].value).toBe('—');
-    }
+    expect(catalogResponses.some((response) => response.status >= 200 && response.status < 300)).toBe(true);
+    expect(final.cards[3].value).toBe(String(expected.essays));
   });
 }
+
+// Negative control: the dashboard fallback is accepted only when the actual
+// browser catalog request fails. The preflight remains a separate proof that
+// the authoritative catalog exists and contains a non-zero inventory.
+test('home essay count uses fallback only after a failed browser catalog response', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'home-desktop', 'one deterministic negative control in the premium home matrix');
+  const preflight = await page.request.get(new URL('/data/essays/catalog.json', BASE_URL).href, { timeout: 10_000 });
+  expect(preflight.ok()).toBe(true);
+  const catalog = await preflight.json();
+  expect(catalog.length).toBeGreaterThan(0);
+
+  const catalogResponses = [];
+  await page.route('**/data/essays/catalog.json', route => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'controlled catalog outage' }),
+  }));
+  page.on('response', response => {
+    if (new URL(response.url()).pathname === '/data/essays/catalog.json') {
+      catalogResponses.push({ status: response.status(), url: response.url() });
+    }
+  });
+
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.page-wipe')).toBeHidden();
+  const grid = page.getByText('Поэтов в базе', { exact: true }).locator('..').locator('..');
+  await expect(grid.locator(':scope > .luxury-card')).toHaveCount(4);
+  await expect.poll(() => catalogResponses.some(response => response.status === 503), {
+    timeout: 10_000,
+    message: 'the browser page must receive the controlled catalog failure',
+  }).toBe(true);
+  const essayCount = grid.locator(':scope > .luxury-card').nth(3).locator('.font-serif.text-4xl');
+  await expect(essayCount).toHaveText('—');
+});
