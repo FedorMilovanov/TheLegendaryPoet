@@ -694,6 +694,8 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         // Save a reader-owned position using real input. Never seed history
         // restoration with window.scrollTo(), which bypasses the reader path.
         const beforeY = (await stationaryDocument(page)).scrollY;
+        // A compositor screenshot is the paint witness; do not make RAF cadence a navigation prerequisite.
+        const beforePaint = await page.screenshot({ animations: 'disabled', timeout: 5_000 });
         if (mobile) {
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {
@@ -715,6 +717,12 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
         const sample = await settledDocument(page, beforeY);
+        const afterPaint = await page.screenshot({ animations: 'disabled', timeout: 5_000 });
+        if (afterPaint.equals(beforePaint)) {
+          await testInfo.attach('fragment-viewport-before-' + label + '.png', { body: beforePaint, contentType: 'image/png' });
+          await testInfo.attach('fragment-viewport-after-' + label + '.png', { body: afterPaint, contentType: 'image/png' });
+        }
+        expect(afterPaint.equals(beforePaint), label + ' must paint the new viewport after PageDown').toBe(false);
         observations.activations.push({ label, ...sample });
         await mark('reading-position-sampled', label);
         expect(sample.scrollY).not.toBe(beforeY);
