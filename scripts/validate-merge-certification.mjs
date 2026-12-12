@@ -645,6 +645,10 @@ function collectCiCommandGraph(workflowText, scripts, readSource, exists) {
       missingPackageScripts.push(name);
       return;
     }
+    // npm automatically runs existing pre/post scripts around each npm run.
+    for (const hook of ['pre' + name, 'post' + name]) {
+      if (Object.hasOwn(scripts, hook)) visitPackageScript(hook);
+    }
     for (const [, dependency] of command.matchAll(/\bnpm\s+run\s+([\w:-]+)/g)) {
       visitPackageScript(dependency);
     }
@@ -716,12 +720,16 @@ function ciOwnershipIssues(graph, candidateContract) {
 
 const ciWorkflowPath = '.github/workflows/ci.yml';
 const ciGraph = collectCiCommandGraph(read(ciWorkflowPath), packageScripts, read, repositoryPathExists);
-expect(ciGraph.directNpmRoots.size === 26,
-  'CI workflow direct npm run roots changed: expected 26, found ' + ciGraph.directNpmRoots.size);
-expect(ciGraph.packageScriptNames.size === 63,
-  'CI recursive package-script graph changed: expected 63, found ' + ciGraph.packageScriptNames.size);
-expect(ciGraph.files.size === 78,
-  'CI executable script graph changed: expected 78, found ' + ciGraph.files.size);
+// Counts are diagnostics, not a fixed schema. Coverage and ownership below
+// must reject unclassified additions or missing/stale dependencies.
+expect(ciGraph.runBlocks.length > 0 && ciGraph.directNpmRoots.size > 0 &&
+  ciGraph.packageScriptNames.size > 0 && ciGraph.files.size > 0,
+  'CI command graph extraction returned an empty required contour');
+console.log('CI command graph:', JSON.stringify({
+  directNpmRoots: ciGraph.directNpmRoots.size,
+  packageScripts: ciGraph.packageScriptNames.size,
+  files: ciGraph.files.size,
+}));
 expect(ciGraph.missingDirectScriptRoots.length === 0,
   'CI workflow references missing direct script paths: ' + ciGraph.missingDirectScriptRoots.join(', '));
 expect(ciGraph.missingPackageScripts.length === 0,
@@ -783,12 +791,17 @@ expect(workflowRunBlocks.length === 4 &&
 const ciFixtureScripts = {
   root: 'npm run nested',
   nested: 'node scripts/nested-ci.mjs',
+  preroot: 'node scripts/pre-root-ci.mjs',
+  postnested: 'npm run cleanup',
+  cleanup: 'node scripts/post-nested-ci.mjs',
 };
 const ciFixtureSources = new Map([
   ['scripts/direct-ci.mjs', "import './relative-ci.mjs'; spawnSync(process.execPath, ['scripts/child-ci.mjs']);"],
   ['scripts/relative-ci.mjs', 'export const ok = true;'],
   ['scripts/child-ci.mjs', 'export const ok = true;'],
   ['scripts/nested-ci.mjs', 'export const ok = true;'],
+  ['scripts/pre-root-ci.mjs', 'export const ok = true;'],
+  ['scripts/post-nested-ci.mjs', 'export const ok = true;'],
 ]);
 const ciFixtureExists = (input) => ciFixtureSources.has(input);
 const ciFixtureRead = (input) => ciFixtureSources.get(input);
@@ -798,10 +811,17 @@ const ciFixtureGraph = collectCiCommandGraph(
 expect(ciFixtureGraph.directNpmRoots.has('root') &&
   ciFixtureGraph.packageScriptNames.has('root') &&
   ciFixtureGraph.packageScriptNames.has('nested') &&
-  ['scripts/direct-ci.mjs', 'scripts/relative-ci.mjs', 'scripts/child-ci.mjs', 'scripts/nested-ci.mjs']
+  ['preroot', 'postnested', 'cleanup'].every((name) => ciFixtureGraph.packageScriptNames.has(name)) &&
+  ['scripts/direct-ci.mjs', 'scripts/relative-ci.mjs', 'scripts/child-ci.mjs', 'scripts/nested-ci.mjs',
+    'scripts/pre-root-ci.mjs', 'scripts/post-nested-ci.mjs']
     .every((input) => ciFixtureGraph.files.has(input)) &&
   ciFixtureGraph.unresolved.length === 0,
-  'CI graph mutation must discover direct node, nested npm run, child process, and relative import paths');
+  'CI graph mutation must discover direct node, nested npm run, lifecycle hooks, child process, and relative import paths');
+const missingLifecycleGraph = collectCiCommandGraph(ciFixtureWorkflow, {
+  ...ciFixtureScripts, postroot: 'node scripts/missing-post-root-ci.mjs',
+}, ciFixtureRead, ciFixtureExists);
+expect(missingLifecycleGraph.missingScriptRoots.includes('scripts/missing-post-root-ci.mjs'),
+  'an automatically invoked lifecycle hook must not conceal a missing script');
 const ciFixtureContract = {
   lanes: {},
   ciOnly: [...ciFixtureGraph.files].map((path) => ({
