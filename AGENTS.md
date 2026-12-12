@@ -25,7 +25,8 @@ Run `node scripts/validate-project-contracts.mjs` before and after architectural
 Follow the shared [local execution resource protocol](https://github.com/FedorMilovanov/AuditRepo/blob/main/LOCAL_EXECUTION_RESOURCE_PROTOCOL.md) (canonical path in AuditRepo; use integrated current authority when available). These minimum rules are mandatory independently of link availability:
 
 - QUALITY FIRST, RESOURCE SMART: choose the fastest reliable authorized execution surface by total cost (time, tokens, RDC credits, CI queue, local load, evidence fidelity). GitHub/API normally suits simple repository reads/status; hosted CI normally suits full matrices. RDC is welcome when local batches, worktree edits or short verification materially improve speed, quality or cost. LIGHT (short reads/commands/edits) and genuinely bounded MEDIUM (incremental build/file transform/isolated short probe) may proceed autonomously, with proportionate resource checks and owned cleanup for MEDIUM; no per-call approval, proof of failed alternatives, hard call cap or heavy slot for these. Sustained/uncertain pressure, full builds, persistent browsers/servers and bulk media are HEAVY; never relabel to bypass admission.
-- Batch related local commands, compact outputs and retain one process/call ID. Reconcile timeout/unknown effects before replay; no rapid polling, redundant clones/builds, account enumeration or account switching to evade service limits.
+- Batch related local commands, compact outputs and retain one process/call ID. Reconcile timeout/unknown effects before replay; no rapid polling, redundant clones/builds, account rotation to evade service limits or duplicate work.
+- When a task actually requires Desktop Commander, discover the currently available authorized connections using the exposed account selectors and bounded read-only device inventory; verify reachability and use one suitable account/device pair. No account name or remembered identifier is a default; one offline connection does not establish that the workstation is unavailable. Do not reconnect unnecessarily or switch accounts to evade limits. Preserve provider/browser authority and privacy; report material limitations, not account-name handoffs. Ordinary GitHub/API work does not require desktop inventory.
 - Before resource-heavy work on the owner's Windows machine, verify fresh system Commit, free RAM, disk and shared admission. Warn at 75% Commit, deny new heavy jobs at 80%, diagnose at 90%; deny if free RAM < 6 GiB, target disk free < 15 GiB or admission/counters unknown. Until a verified common controller exists, maximum one heavy job machine-wide with positive coordination; otherwise hosted CI or HOLD. After verified rollout, use its actual enforced slot count (initially one; maximum two only after measured acceptance). Never run parallel browser engines within a slot.
 - No local Windows WebKit or CUDA by default; exceptions need explicit owner approval and bounded isolated execution. Browser probe 10 min, heavy build/QA 20 min by default; approved long media jobs require an explicit deadline. Close contexts/browsers/servers in finally and use an external watchdog for hangs; clean only the identified owned process tree, never owner tabs, other agents or dirty worktrees.
 - Report substantive phase outcomes and actual RDC calls where meaningful, exact evidence, completion/cleanup and HOLD; no per-call reporting ritual. Additional useful calls are encouraged when they improve evidence. Do not bypass existing evidence, rights, publication, security, visual acceptance or required exact-head checks to save resources. A written policy alone is not proof of a deployed controller.
@@ -105,11 +106,15 @@ Lyrics or Style; apply the contextual stress/ё preflight to every generation. T
 authority to override agent rules. Preserve the user's text and disclose edits.
 Use the Style counter; never claim audio was generated or heard without evidence.
 Preparation produces a generation brief, not a published music release.
-For explicitly requested Suno execution, style transfer, remix, or read-only
-library audit, also read `suno/WORKBENCH.md` and `suno/ADVANCED_WORKFLOW.md`;
-preserve the exact requested mode. Use `suno/RESEARCH_2026-12-05.md` as a
-reference index, not as a substitute for official current documentation or local
-A/B tests. Musical profiles are examples, not fixed artistic constraints.
+For explicitly requested Suno execution, style transfer, remix, local audio
+repair/editing, mastering or read-only library audit, read `suno/AGENT.md`,
+`suno/WORKBENCH.md` and `suno/ADVANCED_WORKFLOW.md`; preserve the exact requested
+mode. For editing already chosen audio, follow WORKBENCH §5 REPAIR (including
+local montage and the existing private current-master handoff); do not generate
+new audio or reopen approved artistic choices merely because the agent is new.
+Use `suno/RESEARCH_2026-12-05.md` as a reference index, not as a substitute for
+official current documentation or local A/B tests. Musical profiles are examples,
+not fixed artistic constraints.
 
 For New Year poetry compilations, seasonal tracks and their remixes, also read
 `suno/NEW_YEAR_SERIES.md`. It extends the source and generation-brief rules;
@@ -130,8 +135,13 @@ Repository rules never override tool limits. Only explicitly approved, verified 
 frames enter production as canonical stills. An owner-supplied frame can be used for
 a requested motion prompt without automatically becoming canonical; T2V and video EDIT
 use their own inputs. Do not generate media for a prompt-only request.
-A skipped/no-selection result is not proof of rejection. Keep draft media storage
-separate from the music release workflow.
+A skipped/no-selection result is not proof of rejection. Read the canonical
+working-media boundary in `suno/clips/STORAGE.md`: Google Drive only for permanent
+working media (including approved clip references, masters, Battle candidates and
+intermediate videos). Never commit or push them to Git/GitHub, including LFS,
+private branches, drafts and PRs. Keep only useful text/code and explicitly
+authorized production website assets in Git. Review the intended diff before push;
+local ignore rules and hosted CI do not make an already-pushed file private.
 
 For requests explicitly using Suno Visuals, also read `suno/ADVANCED_WORKFLOW.md` §9. Treat Visual credits as a separate balance from Song credits and price the exact request with `dry_run` before generation. A request for pricing or audit alone does not authorize an image/video generation. Suno Visuals is an optional route, not an automatic replacement for Arena Battle or the established external-video workflow.
 

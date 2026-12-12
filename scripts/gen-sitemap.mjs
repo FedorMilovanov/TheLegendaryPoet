@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getAllEssays } from '../src/data/essays/index.ts';
-import { allMusicTracks, poets } from '../src/data/poets.ts';
+import { allMusicTracks, canonicalPoemCount, poets } from '../src/data/poets.ts';
 import { poets as canonicalPoets } from '../src/data/library/index.ts';
 import { getMemoryPlaces } from '../src/data/memory-places/index.ts';
 import { poetryCollections, collectionsForPoet, collectionsForEssay } from '../src/data/poetryCollections.ts';
@@ -173,7 +173,7 @@ const globalAuthority = {
 const globalAuthorityHash = sha256(globalAuthority);
 
 const dataDependencies = {
-  home: { essays, poets, publishedTracks },
+  home: { essays, poets, publishedTracks, canonicalPoemCount },
   poets,
   ratings: poets,
   articles: essays,

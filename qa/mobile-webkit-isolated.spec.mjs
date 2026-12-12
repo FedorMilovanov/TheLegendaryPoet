@@ -48,7 +48,7 @@ async function locateHomeRevealSurface(page, { slug, label, exact }) {
     let animatedSurface = null;
     while (current && current.id !== 'main-content') {
       const inlineStyle = current.getAttribute('style') || '';
-      if (/(?:^|;)\s*(?:opacity|filter|transform)\s*:/.test(inlineStyle)) {
+      if (current.hasAttribute('data-reveal-state') || /(?:^|;)\s*(?:opacity|filter|transform)\s*:/.test(inlineStyle)) {
         animatedSurface = current;
         break;
       }
@@ -138,6 +138,24 @@ for (const section of HOME_SECTIONS) {
     const runtime = attachRuntimeDiagnostics(page);
     await gotoRoute(page, '/');
     const { target, surface } = await locateHomeRevealSurface(page, section);
+    const sharedOwner = section.slug !== 'faith-culture';
+    const staticPresentation = await surface.evaluate(node => {
+      const style = getComputedStyle(node);
+      return { owner: node.hasAttribute('data-reveal-state'), opacity: style.opacity,
+        transform: style.transform, filter: style.filter, translate: style.translate,
+        transition: style.transitionProperty, willChange: style.willChange, animationName: style.animationName,
+        inlineOpacity: node.style.opacity, inlineTransform: node.style.transform,
+        inlineFilter: node.style.filter, inlineTranslate: node.style.translate };
+    });
+    if (sharedOwner) {
+      expect(staticPresentation, section.label + ': readable before entrance').toMatchObject({
+        owner: true, opacity: '1', filter: 'none', animationName: 'none',
+        inlineOpacity: '', inlineTransform: '', inlineFilter: '', inlineTranslate: '',
+      });
+      if (section.slug === 'poet-count') {
+        expect(staticPresentation.transition, 'the stat card keeps its authored hover transition').toContain('transform');
+      }
+    }
 
     // A locator action waits for Framer Motion's transformed surface to become
     // stable and can terminate Linux WebKit. The shared helper performs at most
@@ -158,13 +176,14 @@ for (const section of HOME_SECTIONS) {
     writeArtifact(`iphone-safari-home-${section.slug}.json`, {
       project: testInfo.project.name,
       section,
+      staticPresentation,
       visual,
       diagnostics,
       alphaPlane,
       runtime,
     });
     writeArtifact(`iphone-safari-home-${section.slug}-attempt-${testInfo.retry}.json`, {
-      project: testInfo.project.name, section, visual, diagnostics, alphaPlane, runtime,
+      project: testInfo.project.name, section, staticPresentation, visual, diagnostics, alphaPlane, runtime,
     });
     expect(alphaPlane.nonopaque, `${section.label}: opaque page viewport must have no transparent pixels`).toBe(0);
 

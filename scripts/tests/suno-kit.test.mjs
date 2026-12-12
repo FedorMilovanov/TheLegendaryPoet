@@ -62,6 +62,27 @@ function fixture(run) {
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 }
 
+for (const relative of [
+  'suno/clips/references/new-pack/unapproved.jpg',
+  'suno/clips/projects/intermediate.mp4',
+  'suno/working-media.zip',
+]) {
+  test('new working media is forbidden: ' + relative, () => fixture(directory => {
+    const file = path.join(directory, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'negative control, not a real media asset');
+    assert.throws(() => validateKit(directory), error =>
+      error.message.split('\n').includes('working media belongs in Google Drive, not Git: ' + relative));
+  }));
+}
+
+test('legacy reference filename is not permission to replace its bytes', () => fixture(directory => {
+  const relative = 'suno/clips/references/legendary-poet/mantle-full-body.jpg';
+  fs.appendFileSync(path.join(directory, relative), 'changed');
+  assert.throws(() => validateKit(directory), error =>
+    error.message.split('\n').includes('historical reference bytes changed; preserve original and use Google Drive: ' + relative));
+}));
+
 test('missing document is a failure', () => fixture(directory => {
   fs.unlinkSync(path.join(directory, 'suno/CASES.md'));
   assert.throws(() => validateKit(directory), /missing suno\/CASES/);
@@ -126,22 +147,35 @@ test('Arena expansion and reconstruction examples respect the owner prompt budge
     assert.equal(blocks.filter(block => block.language === 'arena-motion ' + mode).length, 1);
   }
   for (const block of blocks) assert.ok(block.text.trim() && block.text.length <= 2400);
+  const expansion = blocks.find(block => block.language === 'arena-motion expansion');
+  assert.ok(expansion.text.length <= 2100,
+    'universal EXPANSION master must remain within the 2100-unit budget');
+  assert.ok((expansion.text + '\n\n' + 'x'.repeat(300)).length <= 2400,
+    'universal EXPANSION master must leave 300 UTF-16 units including the two-newline separator');
+  const windowsExpansion = readFences(source.replace(/\r?\n/g, '\r\n')).blocks
+    .find(block => block.language === 'arena-motion expansion');
+  assert.equal(windowsExpansion.text, expansion.text, 'CRLF must not consume the LF prompt budget');
 });
 test('Arena expansion adapts to the actual source and requires real development', () => {
   const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
   const block = readFences(source).blocks.find(block => block.language === 'arena-motion expansion');
   assert.ok(block);
   for (const phrase of [
-    'Identify the actual main subject(s) and situation.',
-    'For an active subject, choose a natural next beat or alternate moment',
-    'Also use a substantially different shot composition or viewpoint',
-    'For a static subject, reveal a genuinely new aspect',
-    'Groups: preserve meaningful participants and relationships.',
-    'Animals: same appearance and anatomy, with plausible new behavior.',
+    'Identify the actual main subject(s);',
+    'do not assume people, faces, dialogue or a conventional story are present.',
+    'PRESERVE recognizable identity/design',
+    'Preserve WHAT is shown, not the exact pose, gesture, action, composition or camera move.',
+    'MAKE SOMETHING NEW HAPPEN.',
+    'For an active subject, show a plausible new beat that changes its action, pose, state, interaction or position',
+    'use a substantially different composition or viewpoint.',
+    'A camera move around an unchanged subject is not enough',
+    'For a static subject, reveal a new aspect, spatial relationship or meaningful environmental development.',
+    'Groups: preserve meaningful participants and relationships',
+    'Animals: same appearance/anatomy; plausible new behavior.',
     'Objects, vehicles, machines or processes: reveal a different operation, state, detail or stage.',
-    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective',
-    'Do not assume people, faces, dialogue or a conventional story are present.',
-    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective or meaningful visual development; do not invent people or an unrelated story.',
+    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective or meaningful development',
+    'Use a new camera position, framing, trajectory or motivated cut.',
+    'Preserve emotional energy and visual character;',
     'Carry over audio or exact lip-sync only when supported and appropriate.'
   ]) assert.ok(block.text.includes(phrase), 'missing adaptive development rule: ' + phrase);
 });

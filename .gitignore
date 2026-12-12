@@ -58,3 +58,9 @@ pnpm-debug.log*
 
 # Unlicensed facsimile candidates: local review only, never commit to public repo
 /public/images/facsimile-review/
+
+# Working creative media belongs in Google Drive, never in Git/GitHub.
+/image-search/
+/suno/clips/references/**/*
+!/suno/clips/references/**/
+!/suno/clips/references/**/*.md

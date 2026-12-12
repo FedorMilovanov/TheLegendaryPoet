@@ -339,6 +339,74 @@ test('cutout reveals its documentary original and falls back without a second ga
     return [[20,20],[410,450],[400,800]].map(([x,y]) => [...ctx.getImageData(x,y,1,1).data]);
   });
   const preview = await sample(image);
+  if (preview[0][3] !== 0 || preview[1][3] !== 255 || preview[2][3] !== 255) {
+    // Diagnostic only: the original failed sample below remains authoritative.
+    // Never let a later successful paint convert this attempt into a PASS.
+    const evidence = { initial: preview, observations: [] };
+    const observe = async label => {
+      try {
+        const value = await image.evaluate(node => {
+          const canvas = document.createElement('canvas');
+          canvas.width = node.naturalWidth; canvas.height = node.naturalHeight;
+          const ctx = canvas.getContext('2d'); ctx.drawImage(node, 0, 0);
+          const rect = node.getBoundingClientRect();
+          const style = getComputedStyle(node);
+          const owner = node.closest('.memory-photo-trigger');
+          return {
+            at: performance.now(), src: node.currentSrc, complete: node.complete,
+            natural: [node.naturalWidth, node.naturalHeight],
+            rect: [rect.x, rect.y, rect.width, rect.height], scrollY: window.scrollY,
+            viewport: [innerWidth, innerHeight], state: node.dataset.imageState,
+            cutout: owner?.dataset.cutout, opacity: style.opacity, visibility: style.visibility,
+            display: style.display, transform: style.transform,
+            pixels: [[20,20],[410,450],[400,800]].map(([x,y]) => [...ctx.getImageData(x,y,1,1).data]),
+          };
+        });
+        evidence.observations.push({ label, value });
+      } catch (error) {
+        evidence.observations.push({ label, error: String(error) });
+      }
+    };
+    await observe('immediately-after-failed-sample');
+    try {
+      await info.attach('cutout-failed-viewport', {
+        body: await page.screenshot({ fullPage: false, timeout: 3000 }), contentType: 'image/png',
+      });
+    } catch (error) {
+      evidence.screenshotError = String(error);
+    }
+    await observe('after-viewport-capture');
+    try {
+      evidence.detachedImage = await image.evaluate(async node => {
+        const detached = new Image();
+        detached.src = node.currentSrc;
+        let timer;
+        try {
+          await Promise.race([
+            detached.decode(),
+            new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('diagnostic decode deadline')), 750); }),
+          ]);
+          const canvas = document.createElement('canvas');
+          canvas.width = detached.naturalWidth; canvas.height = detached.naturalHeight;
+          const ctx = canvas.getContext('2d'); ctx.drawImage(detached, 0, 0);
+          return {
+            at: performance.now(), natural: [canvas.width, canvas.height],
+            pixels: [[20,20],[410,450],[400,800]].map(([x,y]) => [...ctx.getImageData(x,y,1,1).data]),
+          };
+        } catch (error) {
+          return { error: String(error) };
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+    } catch (error) {
+      evidence.detachedImage = { error: String(error) };
+    }
+    await observe('after-independent-image-decode');
+    await info.attach('cutout-original-failure-diagnostics', {
+      body: JSON.stringify(evidence, null, 2), contentType: 'application/json',
+    });
+  }
   expect(preview[0][3]).toBe(0);
   expect(preview[1][3]).toBe(255);
   expect(preview[2][3]).toBe(255);
