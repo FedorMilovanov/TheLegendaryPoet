@@ -126,22 +126,28 @@ test('Arena expansion and reconstruction examples respect the owner prompt budge
     assert.equal(blocks.filter(block => block.language === 'arena-motion ' + mode).length, 1);
   }
   for (const block of blocks) assert.ok(block.text.trim() && block.text.length <= 2400);
+  const expansion = blocks.find(block => block.language === 'arena-motion expansion');
+  assert.ok(expansion.text.length <= 2100,
+    'universal EXPANSION master must leave at least 300 characters for a source-specific direction');
 });
 test('Arena expansion adapts to the actual source and requires real development', () => {
   const source = fs.readFileSync('suno/clips/ANIMATION.md', 'utf8');
   const block = readFences(source).blocks.find(block => block.language === 'arena-motion expansion');
   assert.ok(block);
   for (const phrase of [
-    'Identify the actual main subject(s) and situation.',
-    'For an active subject, choose a natural next beat or alternate moment',
-    'Also use a substantially different shot composition or viewpoint',
-    'For a static subject, reveal a genuinely new aspect',
-    'Groups: preserve meaningful participants and relationships.',
-    'Animals: same appearance and anatomy, with plausible new behavior.',
+    'Identify the actual main subject(s);',
+    'do not assume people, faces, dialogue or a conventional story are present.',
+    'PRESERVE recognizable identity/design',
+    'Preserve WHAT is shown, not the exact pose, gesture, action, composition or camera move.',
+    'MAKE SOMETHING NEW HAPPEN.',
+    'For an active subject, show a plausible new beat that changes its action, pose, state, interaction or position',
+    'use a substantially different composition or viewpoint.',
+    'A camera move around an unchanged subject is not enough',
+    'For a static subject, reveal a new aspect, spatial relationship or meaningful environmental development.',
+    'Groups: preserve meaningful participants and relationships',
+    'Animals: same appearance/anatomy; plausible new behavior.',
     'Objects, vehicles, machines or processes: reveal a different operation, state, detail or stage.',
-    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective',
-    'Do not assume people, faces, dialogue or a conventional story are present.',
-    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective or meaningful visual development; do not invent people or an unrelated story.',
+    'Landscapes, buildings, natural phenomena or abstract scenes: reveal a fresh perspective or meaningful development',
     'Carry over audio or exact lip-sync only when supported and appropriate.'
   ]) assert.ok(block.text.includes(phrase), 'missing adaptive development rule: ' + phrase);
 });
