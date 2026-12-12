@@ -85,36 +85,35 @@ test.describe('reader outcome journeys', () => {
     expect(proof.nonStatic).toBe(0);
     expect(proof.hidden).toBe(0);
 
-    // Independent trusted input witness in the same context. No navigator or
-    // media overrides, no dispatchEvent, no fabricated touch capability.
-    const inputPage = await page.context().newPage();
+    // Exercise a live link with the same mobile viewport and hit testing.
+    const catalogLink = page.locator('#main-content').getByRole('link', { name: /Каталог.*Исследовать поэтов/i });
+    await expect(catalogLink).toBeVisible();
+    await catalogLink.evaluate(link => {
+      window.__tlpTouchWitness = [];
+      for (const type of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click']) {
+        link.addEventListener(type, event => {
+          window.__tlpTouchWitness.push({
+            type, trusted: event.isTrusted, pointerType: event.pointerType ?? null,
+            touches: event.touches?.length ?? null,
+          });
+        });
+      }
+    });
     let input = null;
     try {
-      await inputPage.setContent('<button type="button" id="touch-witness" style="width:120px;height:60px">Touch witness</button>');
-      await inputPage.evaluate(() => {
-        window.__tlpTouchWitness = [];
-        const button = document.querySelector('#touch-witness');
-        for (const type of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click']) {
-          button.addEventListener(type, event => {
-            window.__tlpTouchWitness.push({
-              type, trusted: event.isTrusted, pointerType: event.pointerType ?? null,
-              touches: event.touches?.length ?? null,
-            });
-          });
-        }
-      });
-      await inputPage.locator('#touch-witness').tap({ timeout: 5000 });
-      input = await inputPage.evaluate(() => ({
+      await catalogLink.tap({ timeout: 5000 });
+      await expect(page).toHaveURL(url => url.pathname === '/poets');
+    } finally {
+      input = await page.evaluate(() => ({
+        pathname: location.pathname,
         maxTouchPoints: navigator.maxTouchPoints,
         coarse: matchMedia('(pointer: coarse)').matches,
         hover: matchMedia('(hover: hover)').matches,
-        events: window.__tlpTouchWitness,
+        events: window.__tlpTouchWitness ?? [],
       }));
-    } finally {
       await testInfo.attach('touch-profile-and-reveal-witness', {
         body: JSON.stringify({ browserName, platform: process.platform, project: testInfo.project.name, linuxIPhoneWebKit, media, proof, input }, null, 2), contentType: 'application/json',
       });
-      await inputPage.close();
     }
     expect(input.coarse).toBe(true);
     expect(input.hover).toBe(false);

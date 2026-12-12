@@ -334,7 +334,9 @@ for (const surface of surfaces) {
           expect(sample.src).toBe(initial.src);
           expect(sample.naturalWidth).toBe(initial.naturalWidth);
           expect(sample.naturalHeight).toBe(initial.naturalHeight);
+          expect(sample.state).toBe('ready');
           expect(sample.opacity).toBeGreaterThanOrEqual(0.9);
+          expect(sample.transitionProperty).toBe('none');
           expect(sample.visibility).toBe('visible');
           expect(sample.transform).toBe('none');
           expect(sample.filter).toBe('none');
