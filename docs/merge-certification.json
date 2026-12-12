@@ -238,6 +238,7 @@
         "scripts/validate-analytics-consent.ts",
         "scripts/validate-interaction-runtime.ts",
         "scripts/validate-scroll-runtime.ts",
+        "scripts/tests/scroll-coordinator.test.mjs",
         "scripts/validate-essay-lightbox-runtime.ts",
         "scripts/validate-hover-stability.ts",
         "scripts/validate-site-route-audit.ts",
@@ -302,6 +303,11 @@
       "path": "scripts/check-suno-style.mjs",
       "workflow": ".github/workflows/ci.yml",
       "rationale": "Imported by Suno payload and kit validators and executed by offline fixture tests; measures text units without provider calls or publication."
+    },
+    {
+      "path": "scripts/clip-shot-controller.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Invoked by offline clip-shot and image-integrity regressions through a module-relative file URL; validates local candidate ledger operations without external generation, publication or site rendering."
     },
     {
       "path": "scripts/lib/clip-shot-state.mjs",

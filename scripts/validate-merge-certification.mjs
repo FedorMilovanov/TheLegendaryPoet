@@ -492,6 +492,8 @@ function executableScriptReferences(file, source) {
   const childProcessNamespaces = new Set();
   const pathNames = new Set();
   const pathNamespaces = new Set();
+  const urlNames = new Set();
+  const urlNamespaces = new Set();
   const bindings = new Map();
   const commands = new Set(['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']);
   const scriptToken = /^(?:\.\/)?(scripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json))$/;
@@ -531,8 +533,9 @@ function executableScriptReferences(file, source) {
       const clause = node.importClause;
       const child = module === 'node:child_process' || module === 'child_process';
       const paths = module === 'node:path' || module === 'path';
-      if (clause && (child || paths)) {
-        const namespaces = child ? childProcessNamespaces : pathNamespaces;
+      const urls = module === 'node:url' || module === 'url';
+      if (clause && (child || paths || urls)) {
+        const namespaces = child ? childProcessNamespaces : paths ? pathNamespaces : urlNamespaces;
         if (clause.name) namespaces.add(clause.name.text);
         const named = clause.namedBindings;
         if (named && ts.isNamespaceImport(named)) namespaces.add(named.name.text);
@@ -541,6 +544,7 @@ function executableScriptReferences(file, source) {
             const imported = (element.propertyName ?? element.name).text;
             if (child && commands.has(imported)) childProcessNames.set(element.name.text, imported);
             if (paths && ['join', 'resolve'].includes(imported)) pathNames.add(element.name.text);
+            if (urls && imported === 'fileURLToPath') urlNames.add(element.name.text);
           }
         }
       }
@@ -569,6 +573,23 @@ function executableScriptReferences(file, source) {
     return ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) &&
       pathNamespaces.has(callee.expression.text) && ['join', 'resolve'].includes(callee.name.text);
   }
+  function isFileURLToPath(callee) {
+    if (ts.isIdentifier(callee)) return urlNames.has(callee.text);
+    return ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) &&
+      urlNamespaces.has(callee.expression.text) && callee.name.text === 'fileURLToPath';
+  }
+  function relativeModuleURL(node) {
+    // Resolve only the static module-relative URL form actually used by CI
+    // subprocesses. Reading a URL as data elsewhere does not create an edge.
+    if (!node || !ts.isNewExpression(node) || !ts.isIdentifier(node.expression) ||
+        node.expression.text !== 'URL' || node.arguments?.length !== 2) return null;
+    const [target, base] = node.arguments;
+    if (!ts.isStringLiteralLike(target) || !/^\.\.?\//.test(target.text) || /[?#%\\]/.test(target.text) ||
+        !ts.isPropertyAccessExpression(base) || base.name.text !== 'url' ||
+        !ts.isMetaProperty(base.expression) || base.expression.keywordToken !== ts.SyntaxKind.ImportKeyword ||
+        base.expression.name.text !== 'meta') return null;
+    return path.posix.normalize(path.posix.join(path.posix.dirname(file), target.text));
+  }
   function inspectArgument(node, add, visited = new Set()) {
     if (!node || visited.has(node)) return;
     visited.add(node);
@@ -584,6 +605,9 @@ function executableScriptReferences(file, source) {
     } else if (ts.isConditionalExpression(node)) {
       inspectArgument(node.whenTrue, add, visited);
       inspectArgument(node.whenFalse, add, visited);
+    } else if (ts.isCallExpression(node) && isFileURLToPath(node.expression)) {
+      const target = relativeModuleURL(node.arguments[0]);
+      if (target) add(target);
     } else if (ts.isCallExpression(node) && isPathCall(node.expression)) {
       // Only treat an explicit repo-relative script argument as a candidate.
       // Do not scrape arbitrary strings from the enclosing function.
@@ -723,6 +747,9 @@ const executableFixture = new Map([
   ['scripts/entry.mjs', [
     "import { spawnSync as launch } from 'node:child_process';",
     "import { resolve } from 'node:path';",
+    "import { fileURLToPath as toPath } from 'node:url';",
+    "import * as url from 'node:url';",
+    "const unusedURL = toPath(new URL('./fixture-only.mjs', import.meta.url));",
     "const fixture = ['scripts/nonexistent-fixture.mjs'];",
     "const obsolete = !existsSync('scripts/obsolete.mjs');",
     "// launch('node', ['scripts/comment-only.mjs']);",
@@ -731,18 +758,24 @@ const executableFixture = new Map([
     "const args = [target, ...common];",
     "launch(process.execPath, args);",
     "launch(process.execPath, ['scripts/genuine-missing.mjs']);",
+    "const urlTarget = toPath(new URL('./nested/url-child.mjs', import.meta.url));",
+    "launch(process.execPath, [urlTarget]);",
+    "launch(process.execPath, [url.fileURLToPath(new URL('./url-missing.mjs', import.meta.url))]);",
   ].join('\n')],
   ['scripts/child.mjs', "import './entry.mjs';"],
+  ['scripts/nested/url-child.mjs', "import { spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'; spawnSync(process.execPath, [fileURLToPath(new URL('../url-parent.mjs', import.meta.url))]);"],
+  ['scripts/url-parent.mjs', "import './entry.mjs';"],
   ['scripts/report.mjs', 'export default class Reporter {}'],
 ]);
 const executableGraph = collectBrowserScriptReferences('scripts/entry.mjs',
   (file) => executableFixture.get(file), (file) => executableFixture.has(file));
 expect(JSON.stringify([...executableGraph.files].sort()) === JSON.stringify([
-  'scripts/child.mjs', 'scripts/entry.mjs', 'scripts/report.mjs',
-]), 'executable graph must follow aliases, lexical arguments and reporters, not fixture data/comments');
+  'scripts/child.mjs', 'scripts/entry.mjs', 'scripts/nested/url-child.mjs', 'scripts/report.mjs', 'scripts/url-parent.mjs',
+]), 'executable graph must follow aliases, lexical arguments, module-relative executable URLs and reporters, not fixture data/comments');
 expect(JSON.stringify(executableGraph.unresolved) === JSON.stringify([
   { file: 'scripts/entry.mjs', specifier: 'scripts/genuine-missing.mjs' },
-]), 'a genuine missing subprocess path must be reported, not silently filtered');
+  { file: 'scripts/entry.mjs', specifier: 'scripts/url-missing.mjs' },
+]), 'a genuine missing subprocess path including a module-relative URL must be reported, not silently filtered');
 const mappedFixtureContract = structuredClone(contract);
 mappedFixtureContract.lanes['site-browser-release'].paths.push(
   'scripts/future-browser-evidence.mjs',
