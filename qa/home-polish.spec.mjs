@@ -657,3 +657,134 @@ test('desktop keyboard activation opens the exact poet route', async ({ page }, 
   await expect(page).toHaveURL(/\/poets\/sergei-yesenin$/);
   await expect(page.locator('#main-content')).toBeVisible();
 });
+
+// #696: record actual numeric content independently of the outer Reveal paint
+// contract. The bounded timeline is evidence, not an added production delay.
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  test('home stat counts report authoritative values (' + reducedMotion + ')', async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.startsWith('home-'), 'owned by the premium home process matrix');
+    await page.emulateMedia({ reducedMotion });
+    const readPayload = async (relative) => {
+      const response = await page.request.get(new URL(relative, BASE_URL).href, { timeout: 10_000 });
+      expect(response.ok(), relative).toBe(true);
+      return response.json();
+    };
+    const [discovery, audio, essays] = await Promise.all([
+      readPayload('/discovery-manifest.json'),
+      readPayload('/audio/manifest.json'),
+      readPayload('/data/essays/catalog.json'),
+    ]);
+    const expected = {
+      poets: discovery.canonicalUrls.filter((entry) => entry.routeId === 'poet-detail').length,
+      audio: audio.tracks.length,
+      essays: essays.length,
+    };
+    expect(expected.poets).toBeGreaterThan(0);
+    expect(expected.audio).toBeGreaterThan(0);
+    expect(expected.essays).toBeGreaterThan(0);
+
+    const catalogResponses = [];
+    page.on('response', (response) => {
+      if (new URL(response.url()).pathname === '/data/essays/catalog.json') {
+        catalogResponses.push({ status: response.status(), url: response.url() });
+      }
+    });
+    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.page-wipe')).toBeHidden();
+    const grid = page.getByText('Поэтов в базе', { exact: true }).locator('..').locator('..');
+    await expect(grid.locator(':scope > .luxury-card')).toHaveCount(4);
+
+    // Independent native observer: do not replace the app's observer, RAF,
+    // timers, styles or state. This is a geometry witness, not a read of
+    // React's private inView state or Motion's internal spring value.
+    await grid.evaluate((node) => {
+      const events = [];
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const card = entry.target.closest('.luxury-card');
+          events.push({
+            at: performance.now(), label: card?.lastElementChild?.textContent?.trim(),
+            target: entry.target === card ? 'outer' : 'nested',
+            isIntersecting: entry.isIntersecting, ratio: entry.intersectionRatio,
+          });
+        }
+        if (events.length > 200) events.splice(0, events.length - 200);
+      }, { threshold: [0, 0.1, 0.55, 1] });
+      for (const card of node.children) {
+        observer.observe(card);
+        const nested = card.querySelector('.font-serif.text-4xl > *');
+        if (nested) observer.observe(nested);
+      }
+      window.__tlpHomeCountWitness = { observer, events };
+    });
+
+    const timeline = [];
+    const read = () => grid.evaluate((node) => {
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const right = left + (viewport?.width ?? innerWidth);
+      const bottom = top + (viewport?.height ?? innerHeight);
+      return {
+        at: performance.now(), scrollY: window.scrollY,
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        cards: Array.from(node.children, (card) => {
+          const count = card.querySelector('.font-serif.text-4xl');
+          if (!count) throw new Error('stat count node missing');
+          const nested = count.firstElementChild || count;
+          const rect = nested.getBoundingClientRect();
+          const intersection = Math.max(0, Math.min(rect.right, right) - Math.max(rect.left, left))
+            * Math.max(0, Math.min(rect.bottom, bottom) - Math.max(rect.top, top));
+          return {
+            label: card.lastElementChild?.textContent?.trim(),
+            value: count.textContent?.trim(),
+            reveal: card.getAttribute('data-reveal-state'),
+            opacity: getComputedStyle(card).opacity,
+            ratio: intersection / Math.max(1, rect.width * rect.height),
+            rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+          };
+        }),
+      };
+    });
+
+    try {
+      timeline.push({ phase: 'before-scroll', ...await read() });
+      await grid.evaluate((node) => node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
+      const start = Date.now();
+      for (const offset of [0, 150, 500, 1800, 3000, 5000, 8000]) {
+        const remaining = start + offset - Date.now();
+        if (remaining > 0) await page.waitForTimeout(remaining);
+        timeline.push({ phase: 'after-scroll', elapsed: Date.now() - start, ...await read() });
+      }
+    } finally {
+      const observerEvents = await page.evaluate(() => {
+        const witness = window.__tlpHomeCountWitness;
+        witness?.observer.disconnect();
+        return witness?.events ?? [];
+      }).catch(() => []);
+      const evidence = { testedSha: process.env.TESTED_SHA ?? process.env.GITHUB_SHA ?? null,
+        project: testInfo.project.name, reducedMotion, expected, catalogResponses, timeline, observerEvents };
+      const stem = 'home-stat-counts-' + testInfo.project.name + '-' + reducedMotion + '-attempt-' + testInfo.retry;
+      fs.writeFileSync(path.join(ARTIFACT_DIR, stem + '.json'), JSON.stringify(evidence, null, 2));
+      await testInfo.attach(stem, { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' });
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, stem + '.png'), fullPage: false }).catch(() => {});
+    }
+
+    const final = timeline.at(-1);
+    expect(final.reduced).toBe(reducedMotion === 'reduce');
+    expect(final.cards.map((card) => card.label)).toEqual([
+      'Поэтов в базе', 'Текстов стихов', 'Аудио-треков', 'Больших исследований',
+    ]);
+    for (const card of final.cards) expect(card.ratio, card.label + ' must be in the actual viewport').toBeGreaterThanOrEqual(0.55);
+    expect(final.cards[0].value).toBe(String(expected.poets));
+    // The full poem inventory is not owned by the discovery route manifest.
+    // Record its value and reject a false zero without inventing an exact count.
+    expect(final.cards[1].value).toMatch(/^[1-9][0-9]*$/);
+    expect(final.cards[2].value).toBe(String(expected.audio));
+    if (catalogResponses.some((response) => response.status >= 200 && response.status < 300)) {
+      expect(final.cards[3].value).toBe(String(expected.essays));
+    } else {
+      expect(final.cards[3].value).toBe('—');
+    }
+  });
+}

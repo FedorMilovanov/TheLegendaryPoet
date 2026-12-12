@@ -41,6 +41,27 @@ function escapeRegExp(value) {
 test.describe('reader outcome journeys', () => {
   test.use({ locale: 'ru-RU', timezoneId: 'Europe/Paris', colorScheme: 'dark' });
 
+  test('touch surfaces keep Reveal content readable without desktop observers', async ({ page }) => {
+    await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
+    await waitForRoute(page);
+
+    const revealNodes = page.locator('[data-reveal-motion]');
+    await expect.poll(() => revealNodes.count()).toBeGreaterThan(0);
+    const proof = await revealNodes.evaluateAll(nodes => ({
+      count: nodes.length,
+      nonStatic: nodes.filter(node => node.getAttribute('data-reveal-motion') !== 'static').length,
+      hidden: nodes.filter(node => {
+        const style = getComputedStyle(node);
+        return style.opacity !== '1' || style.visibility === 'hidden';
+      }).length,
+    }));
+
+    expect(proof.count).toBeGreaterThan(0);
+    expect(proof.nonStatic).toBe(0);
+    expect(proof.hidden).toBe(0);
+  });
+
+
   test('saved poem travels through archive search and returns to the exact poem', async ({ page }, testInfo) => {
     const runtime = attachRuntimeDiagnostics(page);
     await page.goto(`${BASE_URL}/poets/sergei-yesenin`, { waitUntil: 'domcontentloaded' });
@@ -391,7 +412,7 @@ for (const theme of ['dark', 'light']) {
           const r = node.getBoundingClientRect();
           return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === node;
         })).toBe(true);
-        await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
         await expect(search).toBeHidden();
         await expect(dialog.getByRole('button', { name: 'Закрыть изображение' })).toBeFocused();
         // A true viewport backdrop must also receive clicks/taps outside the
@@ -633,7 +654,12 @@ test.describe('animated modal exit lifetime', () => {
               visibility: document.visibilityState, hasFocus: document.hasFocus(), connected: node.isConnected };
             stable = node.isConnected && document.visibilityState === 'visible' &&
               opacity >= 0.99 && runningOpacity.length === 0 ? stable + 1 : 0;
-            if (stable >= 3) {
+            // Two consecutive visible, opaque, animation-free samples establish a
+            // settled entrance. On iPhone Safari a measured 4.5s rAF gap left
+            // only three callbacks inside the existing 5s deadline despite
+            // opacity=1 and no running opacity animation. Keep the deadline and
+            // the real-paint/animation checks; do not require a third callback.
+            if (stable >= 2) {
               finish();
               resolve({ samples, maxGap, elapsed: now - started, last, diagnostics: diagnostics() });
             } else frame = requestAnimationFrame(observe);
@@ -1060,7 +1086,57 @@ test('mini player restores the explicit immersive invoker after native exit', as
     // Otherwise this can pass by restoring the still-connected original node.
     await expect.poll(() => original.evaluate(node => node.isConnected)).toBe(false);
     await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
+    try {
+      await expect(dialog).toHaveCount(0);
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => {
+        const node = document.querySelector('[role="dialog"][aria-labelledby="immersive-track-title"]');
+        const mini = document.querySelector('.global-audio-mini');
+        const describe = (element) => element instanceof HTMLElement ? {
+          connected: element.isConnected,
+          opacity: getComputedStyle(element).opacity,
+          inlineStyle: element.getAttribute('style'),
+          className: typeof element.className === 'string' ? element.className : '',
+          animations: element.getAnimations().map(animation => ({
+            playState: animation.playState,
+            currentTime: animation.currentTime,
+            pending: animation.pending,
+            progress: animation.effect?.getComputedTiming?.().progress ?? null,
+          })),
+        } : null;
+        const active = document.activeElement;
+        return {
+          at: performance.now(),
+          visibility: document.visibilityState,
+          focused: document.hasFocus(),
+          modalOpen: window.__TLP_MODAL_OPEN ?? null,
+          overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+          dialog: describe(node),
+          mini: mini ? {
+            ...describe(mini),
+            invokerTrack: mini.querySelector('[data-mini-immersive-track]')?.getAttribute('data-mini-immersive-track') ?? null,
+          } : null,
+          root: {
+            inert: document.getElementById('root')?.inert ?? null,
+            ariaHidden: document.getElementById('root')?.getAttribute('aria-hidden') ?? null,
+          },
+          activeElement: active instanceof HTMLElement ? {
+            tagName: active.tagName, id: active.id,
+            ariaLabel: active.getAttribute('aria-label'),
+            insideDialog: Boolean(node?.contains(active)),
+            connected: active.isConnected,
+          } : null,
+        };
+      }).catch(captureError => ({ captureError: String(captureError) }));
+      const body = JSON.stringify(diagnostic, null, 2);
+      console.error('MINI_PLAYER_SECOND_ESCAPE_FAILURE', body);
+      try {
+        await testInfo.attach('mini-player-second-escape-failure.json', { body, contentType: 'application/json' });
+      } catch (attachError) {
+        console.error('MINI_PLAYER_SECOND_ESCAPE_ATTACH_FAILED', String(attachError));
+      }
+      throw error;
+    }
     await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
     await expect(mini).toHaveAttribute('data-mini-immersive-track', track);
     await expect(mini).toBeFocused();
@@ -1319,6 +1395,7 @@ test('immersive root reverses one native entrance without competing opacity writ
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
   const opener = page.getByRole('button', { name: 'Погружение' }).first();
+  await opener.evaluate(node => { window.__qaOriginalImmersiveOpener = node; });
   await page.evaluate(() => {
     window.__qaInputTrace = [];
     for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) {
@@ -1342,6 +1419,57 @@ test('immersive root reverses one native entrance without competing opacity writ
       }, true);
     }
   });
+  await page.evaluate(() => {
+    window.__qaFocusReturn = { capture: false, calls: [], events: [], frames: [], lastFrameAt: null };
+    const nativeFocus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (...args) {
+      const trace = window.__qaFocusReturn;
+      if (trace?.capture && trace.calls.length < 60) {
+        trace.calls.push({
+          at: performance.now(),
+          target: {
+            tagName: this.tagName, id: this.id,
+            ariaLabel: this.getAttribute('aria-label'),
+            text: (this.textContent ?? '').trim().slice(0, 80),
+            connected: this.isConnected,
+            disabled: this instanceof HTMLButtonElement ? this.disabled : false,
+            tabIndex: this.tabIndex,
+          },
+          activeBefore: document.activeElement instanceof HTMLElement ? {
+            tagName: document.activeElement.tagName, id: document.activeElement.id,
+            ariaLabel: document.activeElement.getAttribute('aria-label'),
+          } : null,
+        });
+      }
+      return nativeFocus.apply(this, args);
+    };
+    for (const type of ['focusin', 'focusout']) {
+      document.addEventListener(type, event => {
+        const trace = window.__qaFocusReturn;
+        if (!trace?.capture || trace.events.length >= 60) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        trace.events.push({
+          type, at: performance.now(),
+          target: target ? {
+            tagName: target.tagName, id: target.id,
+            ariaLabel: target.getAttribute('aria-label'),
+            text: (target.textContent ?? '').trim().slice(0, 80),
+            connected: target.isConnected,
+          } : null,
+        });
+      }, true);
+    }
+    const nativeRequestAnimationFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = callback => nativeRequestAnimationFrame(timestamp => {
+      const trace = window.__qaFocusReturn;
+      if (trace?.capture && trace.frames.length < 120) {
+        const at = performance.now();
+        trace.frames.push({ at, timestamp, gap: trace.lastFrameAt === null ? null : at - trace.lastFrameAt });
+        trace.lastFrameAt = at;
+      }
+      callback(timestamp);
+    });
+  });
   await opener.press('Enter');
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   await expect(dialog).toBeVisible();
@@ -1363,6 +1491,7 @@ test('immersive root reverses one native entrance without competing opacity writ
       });
     }, true);
   });
+  await page.evaluate(() => { if (window.__qaFocusReturn) window.__qaFocusReturn.capture = true; });
   await page.keyboard.press('Escape');
   try {
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
@@ -1414,5 +1543,48 @@ test('immersive root reverses one native entrance without competing opacity writ
   expect(proof.from).toBeCloseTo(opacity, 3);
   expect(proof).toMatchObject({ oldState: 'idle', active: 1, duration: 450 });
   await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
-  await expect(opener).toBeFocused();
+  try {
+    await expect(opener).toBeFocused();
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const describe = element => element instanceof HTMLElement ? {
+        tagName: element.tagName, id: element.id,
+        ariaLabel: element.getAttribute('aria-label'),
+        text: (element.textContent ?? '').trim().slice(0, 100),
+        connected: element.isConnected, disabled: element instanceof HTMLButtonElement ? element.disabled : false,
+        tabIndex: element.tabIndex, hidden: element.hidden,
+        ariaHidden: element.getAttribute('aria-hidden'),
+        inert: element.inert,
+        rect: (() => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })(),
+      } : null;
+      const original = window.__qaOriginalImmersiveOpener;
+      const current = Array.from(document.querySelectorAll('button'))
+        .find(node => (node.textContent ?? '').trim().includes('Погружение'));
+      const ancestors = [];
+      for (let node = current; node instanceof HTMLElement; node = node.parentElement) {
+        if (node.inert || node.hidden || node.getAttribute('aria-hidden') === 'true') {
+          ancestors.push({ tagName: node.tagName, id: node.id, className: typeof node.className === 'string' ? node.className : '',
+            inert: node.inert, hidden: node.hidden, ariaHidden: node.getAttribute('aria-hidden') });
+        }
+      }
+      return {
+        at: performance.now(), visibility: document.visibilityState, focused: document.hasFocus(),
+        route: location.href, historyKey: history.state?.key ?? null,
+        originalOpener: describe(original), currentOpener: describe(current), sameNode: original === current,
+        activeElement: describe(document.activeElement), inertAncestors: ancestors,
+        root: { inert: document.getElementById('root')?.inert,
+          ariaHidden: document.getElementById('root')?.getAttribute('aria-hidden') },
+        overlay: window.__TLP_OVERLAY_DEBUG ? { ...window.__TLP_OVERLAY_DEBUG } : null,
+        focusTrace: window.__qaFocusReturn ?? null,
+      };
+    }).catch(captureError => ({ captureError: String(captureError) }));
+    const body = JSON.stringify(diagnostic, null, 2);
+    console.error('IMMERSIVE_FOCUS_RETURN_FAILURE', body);
+    try {
+      await testInfo.attach('immersive-focus-return-failure.json', { body, contentType: 'application/json' });
+    } catch (attachError) {
+      console.error('IMMERSIVE_FOCUS_RETURN_ATTACH_FAILED', String(attachError));
+    }
+    throw error;
+  }
 });
