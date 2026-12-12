@@ -263,7 +263,8 @@
         "scripts/validate-music-runtime.ts",
         "scripts/validate-personal-archive-store.ts",
         "scripts/validate-audio-session-store.ts",
-        "scripts/validate-audio-coordination.ts"
+        "scripts/validate-audio-coordination.ts",
+        "workers/community-api/src/**"
       ],
       "waiterJob": "site-browser-qa",
       "waiterJobTimeoutMinutes": 150,
@@ -278,6 +279,56 @@
   },
   "ciOnly": [
     {
+      "path": "scripts/audit-audio-candidate.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported by the offline audio candidate audit fixture; checks metadata, checksums and silence-analysis classifications. Does not publish media or certify live playback."
+    },
+    {
+      "path": "scripts/browser-install-timeouts.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Shared CI installation-timeout contract imported by the browser-install timeout validator. Checks workflow budget configuration, not browser execution or rendering."
+    },
+    {
+      "path": "scripts/check-suno-lyrics.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported and invoked by the offline Suno lyrics fixtures to verify literal source-text integrity; no generation, provider request or publication occurs."
+    },
+    {
+      "path": "scripts/check-suno-payload.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported by the Suno kit fixture for deterministic payload structure and length validation. It does not send provider requests or certify generated audio."
+    },
+    {
+      "path": "scripts/check-suno-style.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported by Suno payload and kit validators and executed by offline fixture tests; measures text units without provider calls or publication."
+    },
+    {
+      "path": "scripts/lib/clip-shot-state.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported by offline clip-shot controller regression tests; replays local ledger transitions and evidence contracts without generating media or rendering the site."
+    },
+    {
+      "path": "scripts/lib/validate-poetry-collections.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported by the deterministic library validator to enforce public collection data, source and anchor contracts; actual reader and Music-page behavior has independent browser ownership."
+    },
+    {
+      "path": "scripts/mp3-frame-header.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported by the offline MP3-frame fixtures and audio asset validator; validates stream metadata from bytes, not browser playback."
+    },
+    {
+      "path": "scripts/mp3-id3-lyrics.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported by the offline ID3 lyrics fixtures and audio asset validator; validates published master metadata without playback, modification or publication."
+    },
+    {
+      "path": "scripts/poet-authoring-contract.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Shared editorial source and image-provenance contract imported by poet-authority and essay-figure validators; CI owns these deterministic authoring checks, while visible catalog content has separate browser coverage."
+    },
+    {
       "path": "scripts/report-yesenin-part-two-scope.ts",
       "workflow": ".github/workflows/ci.yml",
       "rationale": "Editorial source-provenance, rights, archive, and publication-eligibility validation. CI invokes this deterministic validator and the dedicated publication workflow supplies domain-specific evidence; this is not a browser-rendering or painted-UI owner."
@@ -286,6 +337,16 @@
       "path": "scripts/tests/audio-candidate-audit.test.mjs",
       "workflow": ".github/workflows/ci.yml",
       "rationale": "Offline fixture-based audio, MP3 frame/ID3, candidate-audit, and Suno kit/lyric tests. They do not perform live playback, provider calls, publication, or user-facing rendering; the exact CI verify run is their evidence owner."
+    },
+    {
+      "path": "scripts/tests/build-tools-setup.test.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Executed by workflow-consolidation validation; tests CI package-install behavior against isolated shell fixtures, not production user-facing behavior."
+    },
+    {
+      "path": "scripts/tests/clip-shot-controller.test.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Imported by the offline Suno kit suite to verify clip-controller state transitions and negative controls without invoking external generation or rendering services."
     },
     {
       "path": "scripts/tests/mp3-frame-header.test.mjs",
