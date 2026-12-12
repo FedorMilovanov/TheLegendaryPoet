@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import { Link } from '../components/ui/Link';
 import { motion, useSpring, useTransform } from 'framer-motion';
-import { poets, musicTracks } from '../data/poets';
+import { canonicalPoemCount, poets, musicTracks } from '../data/poets';
 import { getBrowserEssayCatalog } from '../data/essays/browserEssayData';
 import PoetCard from '../components/PoetCard';
 import MagneticButton from '../components/MagneticButton';
@@ -177,7 +177,7 @@ function AnimatedCounter({ value }: { value: number }) {
 
 const staticStats = [
   { icon: BookOpen, label: 'Поэтов в базе', getValue: () => poets.length },
-  { icon: FileText, label: 'Текстов стихов', getValue: () => poets.reduce((acc, p) => acc + p.poems.length, 0) },
+  { icon: FileText, label: 'Текстов стихов', getValue: () => canonicalPoemCount },
   { icon: AudioWaveform, label: 'Аудио-треков', getValue: () => musicTracks.length },
 ];
 

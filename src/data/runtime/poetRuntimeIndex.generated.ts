@@ -7,6 +7,8 @@ import { nikolayGumilev } from '../library/nikolayGumilev';
 import { annaAkhmatova } from '../library/annaAkhmatova';
 import { supplementaryPoets } from './supplementaryPoets.generated';
 
+export const canonicalPoemCount = 115;
+
 export const poets: Poet[] = [
   supplementaryPoets[9],
   vladimirMayakovsky,

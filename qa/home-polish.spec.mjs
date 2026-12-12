@@ -674,12 +674,23 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
       readPayload('/audio/manifest.json'),
       readPayload('/data/essays/catalog.json'),
     ]);
+    // The W10 inventory is independently checked against the full canonical library by validate:library.
+    // Do not infer the full count from the deliberately abbreviated browser author projection.
+    const registry = fs.readFileSync(new URL('../docs/CANONICAL_POEM_REGISTRY.md', import.meta.url), 'utf8');
+    const inventory = registry.split('<!-- BEGIN CANONICAL POEM INVENTORY -->');
+    expect(inventory).toHaveLength(2);
+    const end = inventory[1].split('<!-- END CANONICAL POEM INVENTORY -->');
+    expect(end).toHaveLength(2);
+    const poemIds = [...end[0].matchAll(/^\|\s*`([a-z0-9-]+)`\s*\|/gm)].map(match => match[1]);
+    expect(new Set(poemIds).size).toBe(poemIds.length);
     const expected = {
       poets: discovery.canonicalUrls.filter((entry) => entry.routeId === 'poet-detail').length,
+      poems: poemIds.length,
       audio: audio.tracks.length,
       essays: essays.length,
     };
     expect(expected.poets).toBeGreaterThan(0);
+    expect(expected.poems).toBeGreaterThan(0);
     expect(expected.audio).toBeGreaterThan(0);
     expect(expected.essays).toBeGreaterThan(0);
 
@@ -781,9 +792,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     ]);
     for (const card of final.cards) expect(card.ratio, card.label + ' must be in the actual viewport').toBeGreaterThanOrEqual(0.55);
     expect(final.cards[0].value).toBe(String(expected.poets));
-    // The full poem inventory is not owned by the discovery route manifest.
-    // Record its value and reject a false zero without inventing an exact count.
-    expect(final.cards[1].value).toMatch(/^[1-9][0-9]*$/);
+    expect(final.cards[1].value).toBe(String(expected.poems));
     expect(final.cards[2].value).toBe(String(expected.audio));
     expect(catalogResponses.some((response) => response.status >= 200 && response.status < 300)).toBe(true);
     expect(final.cards[3].value).toBe(String(expected.essays));
