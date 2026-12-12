@@ -359,6 +359,11 @@
       "rationale": "Offline fixture-based audio, MP3 frame/ID3, candidate-audit, and Suno kit/lyric tests. They do not perform live playback, provider calls, publication, or user-facing rendering; the exact CI verify run is their evidence owner."
     },
     {
+      "path": "scripts/tests/runtime-documentation.test.mjs",
+      "workflow": ".github/workflows/project-contracts.yml",
+      "rationale": "Executed by the project-contracts validator to verify canonical documentation projections and negative drift mutations. Offline assertions only; runtime rendering has separate evidence ownership."
+    },
+    {
       "path": "scripts/tests/suno-kit.test.mjs",
       "workflow": ".github/workflows/ci.yml",
       "rationale": "Offline fixture-based audio, MP3 frame/ID3, candidate-audit, and Suno kit/lyric tests. They do not perform live playback, provider calls, publication, or user-facing rendering; the exact CI verify run is their evidence owner."
@@ -432,6 +437,11 @@
       "path": "scripts/validate-content-model.mjs",
       "workflow": ".github/workflows/ci.yml",
       "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-daily-content.mjs",
+      "workflow": ".github/workflows/project-contracts.yml",
+      "rationale": "Direct Project contracts step enforcing deterministic UTC daily-rotation source invariants and midnight boundaries. Browser-visible daily content remains owned by the application lane."
     },
     {
       "path": "scripts/validate-essay-covers.ts",

@@ -849,14 +849,15 @@ function collectCiCommandGraph(workflowText, scripts, readSource, exists) {
   };
 }
 
-function ciOwnershipIssues(graph, candidateContract) {
+function ciOwnershipIssues(workflowGraphs, candidateContract) {
+  const files = new Set([...workflowGraphs.values()].flatMap((graph) => [...graph.files]));
   const records = Array.isArray(candidateContract.ciOnly) ? candidateContract.ciOnly : [];
   const ciOnlyByPath = new Map();
   const malformed = [];
   const duplicateRecords = [];
   for (const record of records) {
     if (!record || typeof record.path !== 'string' ||
-      typeof record.workflow !== 'string' || record.workflow !== '.github/workflows/ci.yml' ||
+      typeof record.workflow !== 'string' || !workflowGraphs.has(record.workflow) ||
       typeof record.rationale !== 'string' || record.rationale.trim().length < 40) {
       malformed.push(record?.path ?? '<missing path>');
       continue;
@@ -867,7 +868,7 @@ function ciOwnershipIssues(graph, candidateContract) {
 
   const unowned = [];
   const duplicateLaneOwnership = [];
-  for (const input of graph.files) {
+  for (const input of files) {
     const scope = classifyChangedFiles([input], candidateContract);
     const owners = Object.entries(scope.lanes)
       .filter(([, lane]) => lane.required)
@@ -875,7 +876,11 @@ function ciOwnershipIssues(graph, candidateContract) {
     if (owners.length === 0 && !ciOnlyByPath.has(input)) unowned.push(input);
     if (owners.length > 0 && ciOnlyByPath.has(input)) duplicateLaneOwnership.push(input);
   }
-  const stale = [...ciOnlyByPath.keys()].filter((input) => !graph.files.has(input));
+  // A record must be reachable from its stated owner, not merely from
+  // another workflow in the union.
+  const stale = [...ciOnlyByPath.values()]
+    .filter((record) => !workflowGraphs.get(record.workflow).files.has(record.path))
+    .map((record) => record.path);
   return {
     unowned: unowned.sort(),
     duplicateLaneOwnership: duplicateLaneOwnership.sort(),
@@ -885,36 +890,39 @@ function ciOwnershipIssues(graph, candidateContract) {
   };
 }
 
+// The required static gates run in two actual workflows. Preserve their
+// provenance so a project-contract-only dependency cannot be assigned to CI.
 const ciWorkflowPath = '.github/workflows/ci.yml';
-const ciGraph = collectCiCommandGraph(read(ciWorkflowPath), packageScripts, read, repositoryPathExists);
-// Counts are diagnostics, not a fixed schema. Coverage and ownership below
-// must reject unclassified additions or missing/stale dependencies.
-expect(ciGraph.runBlocks.length > 0 && ciGraph.directNpmRoots.size > 0 &&
-  ciGraph.packageScriptNames.size > 0 && ciGraph.files.size > 0,
-  'CI command graph extraction returned an empty required contour');
-console.log('CI command graph:', JSON.stringify({
-  directNpmRoots: ciGraph.directNpmRoots.size,
-  packageScripts: ciGraph.packageScriptNames.size,
-  files: ciGraph.files.size,
-}));
-expect(ciGraph.missingDirectScriptRoots.length === 0,
-  'CI workflow references missing direct script paths: ' + ciGraph.missingDirectScriptRoots.join(', '));
-expect(ciGraph.missingPackageScripts.length === 0,
-  'CI workflow invokes unknown package scripts: ' + ciGraph.missingPackageScripts.join(', '));
-expect(ciGraph.missingScriptRoots.length === 0,
-  'CI package scripts reference missing script roots: ' + ciGraph.missingScriptRoots.join(', '));
-expect(ciGraph.unresolved.length === 0,
-  'CI script graph has unresolved executable/import dependencies: ' + ciGraph.unresolved.map(({ file, specifier }) => file + ' -> ' + specifier).join(', '));
-
-const ciOwnership = ciOwnershipIssues(ciGraph, contract);
+const projectWorkflowPath = '.github/workflows/project-contracts.yml';
+const ciWorkflowGraphs = new Map();
+for (const workflow of [ciWorkflowPath, projectWorkflowPath]) {
+  const graph = collectCiCommandGraph(read(workflow), packageScripts, read, repositoryPathExists);
+  ciWorkflowGraphs.set(workflow, graph);
+  // Counts are diagnostics, not fixed cardinalities.
+  expect(graph.runBlocks.length > 0 && graph.scriptRoots.size > 0 && graph.files.size > 0,
+    workflow + ': command graph extraction returned an empty required contour');
+  console.log('CI command graph:', JSON.stringify({
+    workflow, directNpmRoots: graph.directNpmRoots.size,
+    packageScripts: graph.packageScriptNames.size, files: graph.files.size,
+  }));
+  expect(graph.missingDirectScriptRoots.length === 0,
+    workflow + ': missing direct script paths: ' + graph.missingDirectScriptRoots.join(', '));
+  expect(graph.missingPackageScripts.length === 0,
+    workflow + ': unknown package scripts: ' + graph.missingPackageScripts.join(', '));
+  expect(graph.missingScriptRoots.length === 0,
+    workflow + ': missing package script roots: ' + graph.missingScriptRoots.join(', '));
+  expect(graph.unresolved.length === 0,
+    workflow + ': unresolved executable/import dependencies: ' + graph.unresolved.map(({ file, specifier }) => file + ' -> ' + specifier).join(', '));
+}
+const ciOwnership = ciOwnershipIssues(ciWorkflowGraphs, contract);
 expect(ciOwnership.unowned.length === 0,
   'unowned CI executable script paths: ' + ciOwnership.unowned.join(', '));
 expect(ciOwnership.duplicateLaneOwnership.length === 0,
   'CI paths cannot be both ciOnly and lane-owned: ' + ciOwnership.duplicateLaneOwnership.join(', '));
 expect(ciOwnership.stale.length === 0,
-  'stale ciOnly records are not invoked by CI: ' + ciOwnership.stale.join(', '));
+  'stale ciOnly records are not invoked by their stated workflow: ' + ciOwnership.stale.join(', '));
 expect(ciOwnership.malformed.length === 0,
-  'ciOnly records require an exact CI workflow and substantive rationale: ' + ciOwnership.malformed.join(', '));
+  'ciOnly records require a tracked static-gate workflow and substantive rationale: ' + ciOwnership.malformed.join(', '));
 expect(ciOwnership.duplicateRecords.length === 0,
   'ciOnly paths must be unique: ' + ciOwnership.duplicateRecords.join(', '));
 
@@ -989,6 +997,7 @@ const missingLifecycleGraph = collectCiCommandGraph(ciFixtureWorkflow, {
 }, ciFixtureRead, ciFixtureExists);
 expect(missingLifecycleGraph.missingScriptRoots.includes('scripts/missing-post-root-ci.mjs'),
   'an automatically invoked lifecycle hook must not conceal a missing script');
+const ciFixtureGraphs = new Map([[ciWorkflowPath, ciFixtureGraph]]);
 const ciFixtureContract = {
   lanes: {},
   ciOnly: [...ciFixtureGraph.files].map((path) => ({
@@ -997,16 +1006,16 @@ const ciFixtureContract = {
     rationale: 'Deterministic fixture-only CI validator with no browser or painted runtime surface.',
   })),
 };
-const validCiFixtureIssues = ciOwnershipIssues(ciFixtureGraph, ciFixtureContract);
+const validCiFixtureIssues = ciOwnershipIssues(ciFixtureGraphs, ciFixtureContract);
 expect(validCiFixtureIssues.unowned.length === 0 &&
   validCiFixtureIssues.stale.length === 0 &&
   validCiFixtureIssues.malformed.length === 0,
   'a fully and explicitly classified CI-only graph must pass');
 
-const unownedCiFixtureIssues = ciOwnershipIssues(ciFixtureGraph, { lanes: {}, ciOnly: [] });
+const unownedCiFixtureIssues = ciOwnershipIssues(ciFixtureGraphs, { lanes: {}, ciOnly: [] });
 expect(unownedCiFixtureIssues.unowned.length === ciFixtureGraph.files.size,
   'an unowned direct/nested CI script must fail the ownership contract');
-const staleCiFixtureIssues = ciOwnershipIssues(ciFixtureGraph, {
+const staleCiFixtureIssues = ciOwnershipIssues(ciFixtureGraphs, {
   lanes: {},
   ciOnly: [...ciFixtureContract.ciOnly, {
     path: 'scripts/stale-ci.mjs',
@@ -1023,8 +1032,44 @@ duplicateCiFixtureContract.ciOnly = [{
   workflow: '.github/workflows/ci.yml',
   rationale: 'A deliberately duplicated fixture path already owned by a browser lane.',
 }];
-expect(ciOwnershipIssues(ciFixtureGraph, duplicateCiFixtureContract).duplicateLaneOwnership.includes('scripts/direct-ci.mjs'),
+expect(ciOwnershipIssues(ciFixtureGraphs, duplicateCiFixtureContract).duplicateLaneOwnership.includes('scripts/direct-ci.mjs'),
   'a CI path cannot be simultaneously ciOnly and owned by an execution lane');
+
+// Cross-workflow mutation: an owner must actually execute its path.
+// Shared dependencies need only one real evidence owner.
+const projectFixtureSources = new Map(ciFixtureSources);
+projectFixtureSources.set('scripts/project-only.mjs', "import './child-ci.mjs';");
+const projectFixtureGraph = collectCiCommandGraph(
+  'jobs:\n  contracts:\n    steps:\n      - run: node scripts/project-only.mjs',
+  ciFixtureScripts, (file) => projectFixtureSources.get(file),
+  (file) => projectFixtureSources.has(file),
+);
+const multiWorkflowFixtureGraphs = new Map([
+  [ciWorkflowPath, ciFixtureGraph], [projectWorkflowPath, projectFixtureGraph],
+]);
+const projectOnlyRecord = {
+  path: 'scripts/project-only.mjs', workflow: projectWorkflowPath,
+  rationale: 'Deterministic project contract fixture with a distinct real workflow evidence owner.',
+};
+const multiWorkflowContract = {
+  lanes: {}, ciOnly: [...ciFixtureContract.ciOnly, projectOnlyRecord],
+};
+const multiWorkflowIssues = ciOwnershipIssues(multiWorkflowFixtureGraphs, multiWorkflowContract);
+expect(Object.values(multiWorkflowIssues).every((issues) => issues.length === 0),
+  'shared paths and project-only paths must have one real owner across static workflows');
+const wrongWorkflowIssues = ciOwnershipIssues(multiWorkflowFixtureGraphs, {
+  ...multiWorkflowContract, ciOnly: [...ciFixtureContract.ciOnly, { ...projectOnlyRecord, workflow: ciWorkflowPath }],
+});
+expect(wrongWorkflowIssues.stale.includes(projectOnlyRecord.path),
+  'a path discovered only by Project contracts cannot claim CI as its evidence owner');
+expect(ciOwnershipIssues(multiWorkflowFixtureGraphs, ciFixtureContract).unowned.includes(projectOnlyRecord.path),
+  'project-only unowned paths must fail rather than disappearing from the CI census');
+const nonexistentWorkflowIssues = ciOwnershipIssues(multiWorkflowFixtureGraphs, {
+  ...multiWorkflowContract,
+  ciOnly: [...ciFixtureContract.ciOnly, { ...projectOnlyRecord, workflow: '.github/workflows/invented.yml' }],
+});
+expect(nonexistentWorkflowIssues.malformed.includes(projectOnlyRecord.path),
+  'an invented evidence workflow must be rejected');
 
 // Concrete relative-import owners independently reproduced by ASTRO W05.
 const relativeImportOwners = [
