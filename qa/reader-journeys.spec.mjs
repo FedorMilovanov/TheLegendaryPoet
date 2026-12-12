@@ -1466,7 +1466,7 @@ test('immersive root reverses one native entrance without competing opacity writ
     }
   });
   await page.evaluate(() => {
-    window.__qaFocusReturn = { capture: false, calls: [], events: [], frames: [], lastFrameAt: null };
+    window.__qaFocusReturn = { capture: false, calls: [], events: [], frames: [] };
     const nativeFocus = HTMLElement.prototype.focus;
     HTMLElement.prototype.focus = function (...args) {
       const trace = window.__qaFocusReturn;
@@ -1508,10 +1508,19 @@ test('immersive root reverses one native entrance without competing opacity writ
     const nativeRequestAnimationFrame = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = callback => nativeRequestAnimationFrame(timestamp => {
       const trace = window.__qaFocusReturn;
-      if (trace?.capture && trace.frames.length < 120) {
-        const at = performance.now();
-        trace.frames.push({ at, timestamp, gap: trace.lastFrameAt === null ? null : at - trace.lastFrameAt });
-        trace.lastFrameAt = at;
+      if (trace?.capture) {
+        // Several callbacks can belong to the same native RAF frame.
+        // Cap distinct timestamps, not callback invocations.
+        const last = trace.frames.at(-1);
+        if (last?.timestamp === timestamp) {
+          last.callbacks += 1;
+        } else if (trace.frames.length < 120) {
+          trace.frames.push({
+            at: performance.now(), timestamp,
+            gap: last ? timestamp - last.timestamp : null,
+            callbacks: 1,
+          });
+        }
       }
       callback(timestamp);
     });
