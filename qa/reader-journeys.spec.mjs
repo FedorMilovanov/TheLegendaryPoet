@@ -43,7 +43,8 @@ test.describe('reader outcome journeys', () => {
 
   test('touch surfaces keep Reveal content readable', async ({ page, hasTouch, browserName }, testInfo) => {
     test.skip(!hasTouch, 'touch-primary profile only; desktop animation is covered by the positive control');
-    await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
+    // Home renders Reveal in the statistics and featured-poet sections.
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
 
     const media = await page.evaluate(() => ({
@@ -69,7 +70,7 @@ test.describe('reader outcome journeys', () => {
     }
     expect(media.fine).toBe(false);
 
-    const revealNodes = page.locator('[data-reveal-motion]');
+    const revealNodes = page.locator('#main-content [data-reveal-motion]');
     await expect.poll(() => revealNodes.count()).toBeGreaterThan(0);
     const proof = await revealNodes.evaluateAll(nodes => ({
       count: nodes.length,
