@@ -474,19 +474,160 @@ for (const input of browserGateInputs) {
     input + ': canonical browser acceptance script must require browser evidence');
 }
 
-// Recursively follow literal repository script references from the canonical
-// Browser QA workflow, including child processes and reporter arguments.
-// Scope: literal scripts/... paths, not arbitrary dynamic JS expressions.
-// A future referenced script must acquire an explicit browser-evidence owner.
+// Follow executable repository script arguments and static imports, not every
+// string that happens to look like a script path. This is a bounded static
+// graph: literal arguments, lexical variable initializers, argument arrays
+// and spreads, conditional branches and path.join/resolve expressions.
+// Dynamic command construction is outside this grammar; source assertions
+// and negative-control fixture data are not subprocess dependencies.
+function executableScriptReferences(file, source) {
+  const extension = path.posix.extname(file);
+  const kind = extension === '.tsx' ? ts.ScriptKind.TSX
+    : extension === '.jsx' ? ts.ScriptKind.JSX
+    : ['.mjs', '.cjs', '.js'].includes(extension) ? ts.ScriptKind.JS
+    : ts.ScriptKind.TS;
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+  const references = new Set();
+  const childProcessNames = new Map();
+  const childProcessNamespaces = new Set();
+  const pathNames = new Set();
+  const pathNamespaces = new Set();
+  const bindings = new Map();
+  const commands = new Set(['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']);
+  const scriptToken = /^(?:\.\/)?(scripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json))$/;
+  function addToken(value) {
+    const match = scriptToken.exec(value);
+    if (match) references.add(path.posix.normalize(match[1]));
+    if (value.startsWith('--reporter=')) {
+      for (const reporter of value.slice('--reporter='.length).split(',')) addToken(reporter);
+    }
+  }
+  function scope(node) {
+    for (let parent = node.parent; parent; parent = parent.parent) {
+      if (ts.isSourceFile(parent) || ts.isBlock(parent) ||
+          ts.isFunctionLike(parent) || ts.isForStatement(parent) ||
+          ts.isForOfStatement(parent) || ts.isForInStatement(parent) ||
+          ts.isCaseBlock(parent)) return parent;
+    }
+    return ast;
+  }
+  function bind(node, name, initializer) {
+    const owner = scope(node);
+    if (!bindings.has(owner)) bindings.set(owner, new Map());
+    const local = bindings.get(owner);
+    // Ambiguous/reassigned declarations are not evaluated as constants.
+    local.set(name, local.has(name) ? null : initializer ?? null);
+  }
+  function collectDeclarations(node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      bind(node, node.name.text, node.initializer);
+    }
+    if (ts.isParameter(node) && ts.isIdentifier(node.name)) {
+      bind(node, node.name.text, null);
+    }
+    if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      const module = node.moduleSpecifier.text;
+      addToken(module);
+      const clause = node.importClause;
+      const child = module === 'node:child_process' || module === 'child_process';
+      const paths = module === 'node:path' || module === 'path';
+      if (clause && (child || paths)) {
+        const namespaces = child ? childProcessNamespaces : pathNamespaces;
+        if (clause.name) namespaces.add(clause.name.text);
+        const named = clause.namedBindings;
+        if (named && ts.isNamespaceImport(named)) namespaces.add(named.name.text);
+        if (named && ts.isNamedImports(named)) {
+          for (const element of named.elements) {
+            const imported = (element.propertyName ?? element.name).text;
+            if (child && commands.has(imported)) childProcessNames.set(element.name.text, imported);
+            if (paths && ['join', 'resolve'].includes(imported)) pathNames.add(element.name.text);
+          }
+        }
+      }
+    }
+    if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      addToken(node.moduleSpecifier.text);
+    }
+    ts.forEachChild(node, collectDeclarations);
+  }
+  collectDeclarations(ast);
+  function initializer(node) {
+    for (let parent = node.parent; parent; parent = parent.parent) {
+      const local = bindings.get(parent);
+      if (local?.has(node.text)) return local.get(node.text);
+    }
+    return null;
+  }
+  function commandName(callee) {
+    if (ts.isIdentifier(callee)) return childProcessNames.get(callee.text);
+    if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) &&
+        childProcessNamespaces.has(callee.expression.text) && commands.has(callee.name.text)) return callee.name.text;
+    return undefined;
+  }
+  function isPathCall(callee) {
+    if (ts.isIdentifier(callee)) return pathNames.has(callee.text);
+    return ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) &&
+      pathNamespaces.has(callee.expression.text) && ['join', 'resolve'].includes(callee.name.text);
+  }
+  function inspectArgument(node, add, visited = new Set()) {
+    if (!node || visited.has(node)) return;
+    visited.add(node);
+    if (ts.isStringLiteralLike(node)) {
+      add(node.text);
+    } else if (ts.isIdentifier(node)) {
+      inspectArgument(initializer(node), add, visited);
+    } else if (ts.isArrayLiteralExpression(node)) {
+      for (const element of node.elements) inspectArgument(element, add, visited);
+    } else if (ts.isSpreadElement(node) || ts.isParenthesizedExpression(node) ||
+               ts.isAsExpression(node) || ts.isNonNullExpression(node)) {
+      inspectArgument(node.expression, add, visited);
+    } else if (ts.isConditionalExpression(node)) {
+      inspectArgument(node.whenTrue, add, visited);
+      inspectArgument(node.whenFalse, add, visited);
+    } else if (ts.isCallExpression(node) && isPathCall(node.expression)) {
+      // Only treat an explicit repo-relative script argument as a candidate.
+      // Do not scrape arbitrary strings from the enclosing function.
+      for (const argument of node.arguments) inspectArgument(argument, add, visited);
+    }
+  }
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const command = commandName(node.expression);
+      if (command) {
+        if (command === 'exec' || command === 'execSync') {
+          inspectArgument(node.arguments[0], (shell) => {
+            for (const [script] of shell.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) addToken(script);
+          });
+        } else {
+          inspectArgument(node.arguments[0], addToken);
+          inspectArgument(node.arguments[1], addToken);
+        }
+      }
+      if (node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0]) &&
+          (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+            (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) addToken(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  return references;
+}
 
 function collectBrowserScriptReferences(entry, readSource, exists, visited = new Set(), unresolved = []) {
   if (visited.has(entry)) return { files: visited, unresolved };
   visited.add(entry);
+  // src/** already has an explicit broad owner; do not expand application data.
+  if (entry.startsWith('src/') || (!isScriptSource(entry) && !/\.ya?ml$/.test(entry))) return { files: visited, unresolved };
   const source = readSource(entry);
-  for (const [file] of source.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)) {
-    collectBrowserScriptReferences(file, readSource, exists, visited, unresolved);
+  const references = isScriptSource(entry)
+    ? executableScriptReferences(entry, source)
+    : new Set(extractWorkflowRunBlocks(source).flatMap((run) =>
+      [...run.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|cjs|js|ts|json)\b/g)].map(([file]) => file)));
+  for (const file of references) {
+    if (!exists(file)) unresolved.push({ file: entry, specifier: file });
+    else collectBrowserScriptReferences(file, readSource, exists, visited, unresolved);
   }
-  if (isScriptSource(entry) && !entry.startsWith('src/')) {
+  if (isScriptSource(entry)) {
     for (const specifier of staticRelativeImportSpecifiers(entry, source)) {
       const resolved = resolveRelativeImport(entry, specifier, exists);
       if (!resolved) unresolved.push({ file: entry, specifier });
@@ -499,7 +640,7 @@ function uncoveredBrowserScriptReferences(entry, readSource, candidateContract, 
   const graph = collectBrowserScriptReferences(entry, readSource, exists);
   const uncovered = [...graph.files]
     .filter((input) => !classifyChangedFiles([input], candidateContract).lanes['site-browser-release']?.required);
-  const unresolved = graph.unresolved.map(({ file, specifier }) => 'unresolved relative import: ' + file + ' -> ' + specifier);
+  const unresolved = graph.unresolved.map(({ file, specifier }) => 'unresolved executable/import dependency: ' + file + ' -> ' + specifier);
   return [...uncovered, ...unresolved].sort();
 }
 // TypeScript's NodeNext-style .js specifiers can resolve to .ts source files.
@@ -561,8 +702,8 @@ for (const input of uncoveredBrowserScriptReferences(browserWorkflowEntry, read,
 // Negative control: nested literal script references, relative imports and cycles
 // must be discovered; explicit ownership must satisfy the mutation control.
 const scriptReferenceFixture = new Map([
-  [browserWorkflowEntry, 'node scripts/run-webkit-home-reveal-process-isolated.mjs'],
-  ['scripts/run-webkit-home-reveal-process-isolated.mjs', "spawnSync(process.execPath, ['scripts/future-browser-evidence.mjs'])"],
+  [browserWorkflowEntry, 'jobs:\n  qa:\n    steps:\n      - run: node scripts/run-webkit-home-reveal-process-isolated.mjs'],
+  ['scripts/run-webkit-home-reveal-process-isolated.mjs', "import { spawnSync } from 'node:child_process'; spawnSync(process.execPath, ['scripts/future-browser-evidence.mjs'])"],
   ['scripts/future-browser-evidence.mjs', "import './future-browser-helper'; import 'scripts/run-webkit-home-reveal-process-isolated.mjs'"],
   ['scripts/future-browser-helper.mjs', "export { future } from './future-browser-evidence.mjs'"],
 ]);
@@ -576,6 +717,32 @@ expect(JSON.stringify(fixtureUncovered) === JSON.stringify([
   'scripts/future-browser-evidence.mjs',
   'scripts/future-browser-helper.mjs',
 ]), 'browser reference mutation must expose nested relative helper and literal subprocess without looping');
+// Source-level negative controls must not be interpreted as executable paths.
+// An actual missing subprocess path, including an alias or spread, must fail.
+const executableFixture = new Map([
+  ['scripts/entry.mjs', [
+    "import { spawnSync as launch } from 'node:child_process';",
+    "import { resolve } from 'node:path';",
+    "const fixture = ['scripts/nonexistent-fixture.mjs'];",
+    "const obsolete = !existsSync('scripts/obsolete.mjs');",
+    "// launch('node', ['scripts/comment-only.mjs']);",
+    "const common = ['--reporter=line,./scripts/report.mjs'];",
+    "const target = resolve(repoRoot, 'scripts/child.mjs');",
+    "const args = [target, ...common];",
+    "launch(process.execPath, args);",
+    "launch(process.execPath, ['scripts/genuine-missing.mjs']);",
+  ].join('\n')],
+  ['scripts/child.mjs', "import './entry.mjs';"],
+  ['scripts/report.mjs', 'export default class Reporter {}'],
+]);
+const executableGraph = collectBrowserScriptReferences('scripts/entry.mjs',
+  (file) => executableFixture.get(file), (file) => executableFixture.has(file));
+expect(JSON.stringify([...executableGraph.files].sort()) === JSON.stringify([
+  'scripts/child.mjs', 'scripts/entry.mjs', 'scripts/report.mjs',
+]), 'executable graph must follow aliases, lexical arguments and reporters, not fixture data/comments');
+expect(JSON.stringify(executableGraph.unresolved) === JSON.stringify([
+  { file: 'scripts/entry.mjs', specifier: 'scripts/genuine-missing.mjs' },
+]), 'a genuine missing subprocess path must be reported, not silently filtered');
 const mappedFixtureContract = structuredClone(contract);
 mappedFixtureContract.lanes['site-browser-release'].paths.push(
   'scripts/future-browser-evidence.mjs',
@@ -737,7 +904,7 @@ expect(ciGraph.missingPackageScripts.length === 0,
 expect(ciGraph.missingScriptRoots.length === 0,
   'CI package scripts reference missing script roots: ' + ciGraph.missingScriptRoots.join(', '));
 expect(ciGraph.unresolved.length === 0,
-  'CI script graph has unresolved relative imports: ' + ciGraph.unresolved.map(({ file, specifier }) => file + ' -> ' + specifier).join(', '));
+  'CI script graph has unresolved executable/import dependencies: ' + ciGraph.unresolved.map(({ file, specifier }) => file + ' -> ' + specifier).join(', '));
 
 const ciOwnership = ciOwnershipIssues(ciGraph, contract);
 expect(ciOwnership.unowned.length === 0,
@@ -796,7 +963,7 @@ const ciFixtureScripts = {
   cleanup: 'node scripts/post-nested-ci.mjs',
 };
 const ciFixtureSources = new Map([
-  ['scripts/direct-ci.mjs', "import './relative-ci.mjs'; spawnSync(process.execPath, ['scripts/child-ci.mjs']);"],
+  ['scripts/direct-ci.mjs', "import './relative-ci.mjs'; import { spawnSync } from 'node:child_process'; spawnSync(process.execPath, ['scripts/child-ci.mjs']);"],
   ['scripts/relative-ci.mjs', 'export const ok = true;'],
   ['scripts/child-ci.mjs', 'export const ok = true;'],
   ['scripts/nested-ci.mjs', 'export const ok = true;'],
