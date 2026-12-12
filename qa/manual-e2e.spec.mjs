@@ -11,6 +11,56 @@ const BASE_URL = process.env.QA_BASE_URL || 'http://127.0.0.1:4173';
 const ARTIFACT_DIR = path.resolve('qa-artifacts');
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 
+// The desktop animation remains a positive control; static readability is
+// proved before intersection, not just after waiting for a transition.
+for (const policy of [
+  { name: 'fine desktop', width: 1440, touch: false, reduced: false, animated: true },
+  { name: 'compact fine pointer', width: 390, touch: false, reduced: false, animated: false },
+  { name: 'wide touch', width: 1280, touch: true, reduced: false, animated: false },
+  { name: 'reduced motion desktop', width: 1440, touch: false, reduced: true, animated: false },
+]) {
+  test('shared Reveal presentation: ' + policy.name, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: policy.width, height: 720 }, hasTouch: policy.touch,
+      reducedMotion: policy.reduced ? 'reduce' : 'no-preference',
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded' });
+      const owner = page.locator('[data-reveal-state]').filter({ has: page.getByText('\u0421\u0442\u0438\u0445\u043e\u0442\u0432\u043e\u0440\u0435\u043d\u0438\u0435 \u0434\u043d\u044f', { exact: true }) });
+      await expect(owner).toHaveCount(1);
+      const read = () => owner.evaluate(node => {
+        const style = getComputedStyle(node);
+        return { opacity: style.opacity, filter: style.filter, transform: style.transform,
+          translate: style.translate, animationName: style.animationName, willChange: style.willChange,
+          belowViewport: node.getBoundingClientRect().top >= innerHeight };
+      });
+      if (!policy.reduced) await expect(owner).toHaveAttribute('data-reveal-state', 'hidden');
+      if (policy.animated) {
+        await expect.poll(read).toMatchObject({ opacity: '0', filter: 'blur(6px)',
+          translate: '0px 30px', animationName: 'none',
+          willChange: 'opacity, filter, translate', belowViewport: true });
+      } else {
+        await expect.poll(read).toMatchObject({ opacity: '1', filter: 'none',
+          animationName: 'none', willChange: 'auto', belowViewport: true });
+      }
+      await owner.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect(owner).toHaveAttribute('data-reveal-state', 'visible');
+      if (policy.animated) {
+        await expect.poll(() => owner.evaluate(node => node.getAnimations().filter(animation => animation.playState !== 'finished').length)).toBe(0);
+      }
+      await expect.poll(read).toMatchObject({ opacity: '1',
+        filter: 'none',
+        translate: 'none',
+        animationName: policy.animated ? 'tlp-reveal-enter' : 'none',
+        willChange: 'auto', belowViewport: false });
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'shared-reveal-' + policy.name.replaceAll(' ', '-') + '.png') });
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 const routes = [
   ['home', '/'],
   ['poets', '/poets'],
