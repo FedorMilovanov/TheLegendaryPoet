@@ -255,7 +255,15 @@
         "scripts/lib/source-contract-ast.ts",
         "scripts/validate-theme-contract.ts",
         "scripts/lib/runtime-documentation.mjs",
-        "scripts/indexnow-delta.mjs"
+        "scripts/indexnow-delta.mjs",
+        "scripts/validate-command-search.ts",
+        "scripts/validate-reader-text.mjs",
+        "scripts/validate-essay-browser-data.ts",
+        "scripts/validate-music-catalog.ts",
+        "scripts/validate-music-runtime.ts",
+        "scripts/validate-personal-archive-store.ts",
+        "scripts/validate-audio-session-store.ts",
+        "scripts/validate-audio-coordination.ts"
       ],
       "waiterJob": "site-browser-qa",
       "waiterJobTimeoutMinutes": 150,
@@ -267,5 +275,217 @@
         "premium-iphone-critical-qa"
       ]
     }
-  }
+  },
+  "ciOnly": [
+    {
+      "path": "scripts/report-yesenin-part-two-scope.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Editorial source-provenance, rights, archive, and publication-eligibility validation. CI invokes this deterministic validator and the dedicated publication workflow supplies domain-specific evidence; this is not a browser-rendering or painted-UI owner."
+    },
+    {
+      "path": "scripts/tests/audio-candidate-audit.test.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline fixture-based audio, MP3 frame/ID3, candidate-audit, and Suno kit/lyric tests. They do not perform live playback, provider calls, publication, or user-facing rendering; the exact CI verify run is their evidence owner."
+    },
+    {
+      "path": "scripts/tests/mp3-frame-header.test.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline fixture-based audio, MP3 frame/ID3, candidate-audit, and Suno kit/lyric tests. They do not perform live playback, provider calls, publication, or user-facing rendering; the exact CI verify run is their evidence owner."
+    },
+    {
+      "path": "scripts/tests/mp3-id3-lyrics.test.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline fixture-based audio, MP3 frame/ID3, candidate-audit, and Suno kit/lyric tests. They do not perform live playback, provider calls, publication, or user-facing rendering; the exact CI verify run is their evidence owner."
+    },
+    {
+      "path": "scripts/tests/suno-kit.test.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline fixture-based audio, MP3 frame/ID3, candidate-audit, and Suno kit/lyric tests. They do not perform live playback, provider calls, publication, or user-facing rendering; the exact CI verify run is their evidence owner."
+    },
+    {
+      "path": "scripts/tests/suno-lyrics.test.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline fixture-based audio, MP3 frame/ID3, candidate-audit, and Suno kit/lyric tests. They do not perform live playback, provider calls, publication, or user-facing rendering; the exact CI verify run is their evidence owner."
+    },
+    {
+      "path": "scripts/validate-audio-assets.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline audio asset and release-gate validation. This checks local media metadata and deterministic release conditions, not live player behavior; live music runtime and session behavior are separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-audio-release-gate.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline audio asset and release-gate validation. This checks local media metadata and deterministic release conditions, not live player behavior; live music runtime and session behavior are separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-benislavskaya-publication.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Editorial source-provenance, rights, archive, and publication-eligibility validation. CI invokes this deterministic validator and the dedicated publication workflow supplies domain-specific evidence; this is not a browser-rendering or painted-UI owner."
+    },
+    {
+      "path": "scripts/validate-browser-install-timeouts.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "CI infrastructure and workflow-topology guard. It validates automation configuration itself and has no user-facing runtime, browser interaction, or painted surface."
+    },
+    {
+      "path": "scripts/validate-citations.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-community-cloudflare-authority.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/validate-community-delivery-policy.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/validate-community-hardening.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/validate-community-refresh-race.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/validate-community-store.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/validate-community-target-store.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/validate-community-worker-target-authority.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/validate-content-model.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-essay-covers.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-essay-figures.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-essay-publication.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-essays.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-hall-material-transport.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Hall source, rights, topology, reference, public-promise, and material-transport contract validation. CI invokes the validator; Hall-specific workflows own their exhibit/runtime witnesses, so this path does not require a separate browser or painted lane."
+    },
+    {
+      "path": "scripts/validate-hall-post-material-authority.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Hall source, rights, topology, reference, public-promise, and material-transport contract validation. CI invokes the validator; Hall-specific workflows own their exhibit/runtime witnesses, so this path does not require a separate browser or painted lane."
+    },
+    {
+      "path": "scripts/validate-hall-public-promises.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Hall source, rights, topology, reference, public-promise, and material-transport contract validation. CI invokes the validator; Hall-specific workflows own their exhibit/runtime witnesses, so this path does not require a separate browser or painted lane."
+    },
+    {
+      "path": "scripts/validate-hall-pushkin-rights-policy-schema.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Hall source, rights, topology, reference, public-promise, and material-transport contract validation. CI invokes the validator; Hall-specific workflows own their exhibit/runtime witnesses, so this path does not require a separate browser or painted lane."
+    },
+    {
+      "path": "scripts/validate-hall-reference-bible.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Hall source, rights, topology, reference, public-promise, and material-transport contract validation. CI invokes the validator; Hall-specific workflows own their exhibit/runtime witnesses, so this path does not require a separate browser or painted lane."
+    },
+    {
+      "path": "scripts/validate-hall-topology-selection-provenance.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Hall source, rights, topology, reference, public-promise, and material-transport contract validation. CI invokes the validator; Hall-specific workflows own their exhibit/runtime witnesses, so this path does not require a separate browser or painted lane."
+    },
+    {
+      "path": "scripts/validate-library.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-literary-style.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-memory-places.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-poem-facsimiles.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-poet-authority.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-rating-source-authority.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-suno-kit.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic editorial content, citation, source-authority, library, poem-facsimile, figure, cover, or literary-style validation. CI is the exact evidence owner; browser-visible reading and catalog behavior is separately owned by site-browser-release."
+    },
+    {
+      "path": "scripts/validate-workflow-consolidation.mjs",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "CI infrastructure and workflow-topology guard. It validates automation configuration itself and has no user-facing runtime, browser interaction, or painted surface."
+    },
+    {
+      "path": "scripts/validate-yesenin-archive.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Editorial source-provenance, rights, archive, and publication-eligibility validation. CI invokes this deterministic validator and the dedicated publication workflow supplies domain-specific evidence; this is not a browser-rendering or painted-UI owner."
+    },
+    {
+      "path": "scripts/validate-yesenin-part-two-exact-provenance.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Editorial source-provenance, rights, archive, and publication-eligibility validation. CI invokes this deterministic validator and the dedicated publication workflow supplies domain-specific evidence; this is not a browser-rendering or painted-UI owner."
+    },
+    {
+      "path": "scripts/validate-yesenin-part-two-final-dod.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Editorial source-provenance, rights, archive, and publication-eligibility validation. CI invokes this deterministic validator and the dedicated publication workflow supplies domain-specific evidence; this is not a browser-rendering or painted-UI owner."
+    },
+    {
+      "path": "scripts/validate-yesenin-part-two-media-rights.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Editorial source-provenance, rights, archive, and publication-eligibility validation. CI invokes this deterministic validator and the dedicated publication workflow supplies domain-specific evidence; this is not a browser-rendering or painted-UI owner."
+    },
+    {
+      "path": "scripts/validate-yesenin-part-two-publication.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Editorial source-provenance, rights, archive, and publication-eligibility validation. CI invokes this deterministic validator and the dedicated publication workflow supplies domain-specific evidence; this is not a browser-rendering or painted-UI owner."
+    }
+  ]
 }

@@ -547,6 +547,238 @@ mappedFixtureContract.lanes['site-browser-release'].paths.push(
 expect(uncoveredBrowserScriptReferences(browserWorkflowEntry, fixtureRead, mappedFixtureContract, fixtureExists).length === 0,
   'explicitly mapped nested script and relative helper must satisfy the mutation control');
 
+
+/**
+ * Build the complete script ownership graph from the actual CI workflow:
+ * direct npm roots, recursively reached package scripts, literal script paths
+ * in shell commands, child-process script references, and static relative
+ * imports. This is intentionally broader than the browser-only subprocess
+ * graph above.
+ */
+function extractWorkflowRunBlocks(workflowText) {
+  const lines = workflowText.split(/\\r?\\n/);
+  const blocks = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = /^(\\s*)run:\\s*(.*)$/.exec(lines[index]);
+    if (!match) continue;
+    const indent = match[1].length;
+    const inline = match[2].trim();
+    if (inline && !/^[|>][-+]?\\s*$/.test(inline)) {
+      blocks.push(inline);
+      continue;
+    }
+    const body = [];
+    for (let next = index + 1; next < lines.length; next += 1) {
+      const line = lines[next];
+      if (!line.trim()) {
+        body.push('');
+        continue;
+      }
+      const nextIndent = /^\\s*/.exec(line)[0].length;
+      if (nextIndent <= indent) break;
+      body.push(line.slice(indent + 2));
+      index = next;
+    }
+    blocks.push(body.join('\\n'));
+  }
+  return blocks;
+}
+
+function collectCiCommandGraph(workflowText, scripts, readSource, exists) {
+  const runBlocks = extractWorkflowRunBlocks(workflowText);
+  const commandText = runBlocks.join('\\n');
+  const directNpmRoots = new Set(
+    [...commandText.matchAll(/\\bnpm\\s+run\\s+([\\w:-]+)/g)].map(([, name]) => name),
+  );
+  const directScriptRoots = new Set(
+    [...commandText.matchAll(/\\b(scripts\\/[\\w./-]+\\.(?:mjs|cjs|js|ts|json))\\b/g)]
+      .map(([, file]) => file)
+      .filter((file) => exists(file)),
+  );
+  const missingDirectScriptRoots = [
+    ...new Set([...commandText.matchAll(/\\b(scripts\\/[\\w./-]+\\.(?:mjs|cjs|js|ts|json))\\b/g)]
+      .map(([, file]) => file)
+      .filter((file) => !exists(file))),
+  ];
+  const packageScriptNames = new Set();
+  const scriptRoots = new Set(directScriptRoots);
+  const missingPackageScripts = [];
+  function visitPackageScript(name) {
+    if (packageScriptNames.has(name)) return;
+    packageScriptNames.add(name);
+    const command = scripts[name];
+    if (typeof command !== 'string') {
+      missingPackageScripts.push(name);
+      return;
+    }
+    for (const [, dependency] of command.matchAll(/\\bnpm\\s+run\\s+([\\w:-]+)/g)) {
+      visitPackageScript(dependency);
+    }
+    for (const [file] of command.matchAll(/\\bscripts\\/[\\w./-]+\\.(?:mjs|cjs|js|ts|json)\\b/g)) {
+      scriptRoots.add(file);
+    }
+  }
+  for (const name of directNpmRoots) visitPackageScript(name);
+
+  const files = new Set();
+  const unresolved = [];
+  const missingScriptRoots = [];
+  for (const entry of scriptRoots) {
+    if (!exists(entry)) {
+      missingScriptRoots.push(entry);
+      continue;
+    }
+    collectBrowserScriptReferences(entry, readSource, exists, files, unresolved);
+  }
+  return {
+    runBlocks,
+    directNpmRoots,
+    directScriptRoots,
+    packageScriptNames,
+    scriptRoots,
+    files,
+    unresolved,
+    missingDirectScriptRoots,
+    missingPackageScripts,
+    missingScriptRoots,
+  };
+}
+
+function ciOwnershipIssues(graph, candidateContract) {
+  const records = Array.isArray(candidateContract.ciOnly) ? candidateContract.ciOnly : [];
+  const ciOnlyByPath = new Map();
+  const malformed = [];
+  const duplicateRecords = [];
+  for (const record of records) {
+    if (!record || typeof record.path !== 'string' ||
+      typeof record.workflow !== 'string' || record.workflow !== '.github/workflows/ci.yml' ||
+      typeof record.rationale !== 'string' || record.rationale.trim().length < 40) {
+      malformed.push(record?.path ?? '<missing path>');
+      continue;
+    }
+    if (ciOnlyByPath.has(record.path)) duplicateRecords.push(record.path);
+    ciOnlyByPath.set(record.path, record);
+  }
+
+  const unowned = [];
+  const duplicateLaneOwnership = [];
+  for (const input of graph.files) {
+    const scope = classifyChangedFiles([input], candidateContract);
+    const owners = Object.entries(scope.lanes)
+      .filter(([, lane]) => lane.required)
+      .map(([id]) => id);
+    if (owners.length === 0 && !ciOnlyByPath.has(input)) unowned.push(input);
+    if (owners.length > 0 && ciOnlyByPath.has(input)) duplicateLaneOwnership.push(input);
+  }
+  const stale = [...ciOnlyByPath.keys()].filter((input) => !graph.files.has(input));
+  return {
+    unowned: unowned.sort(),
+    duplicateLaneOwnership: duplicateLaneOwnership.sort(),
+    stale: stale.sort(),
+    malformed: malformed.sort(),
+    duplicateRecords: [...new Set(duplicateRecords)].sort(),
+  };
+}
+
+const ciWorkflowPath = '.github/workflows/ci.yml';
+const ciGraph = collectCiCommandGraph(read(ciWorkflowPath), packageScripts, read, repositoryPathExists);
+expect(ciGraph.directNpmRoots.size === 26,
+  'CI workflow direct npm run roots changed: expected 26, found ' + ciGraph.directNpmRoots.size);
+expect(ciGraph.packageScriptNames.size === 63,
+  'CI recursive package-script graph changed: expected 63, found ' + ciGraph.packageScriptNames.size);
+expect(ciGraph.files.size === 78,
+  'CI executable script graph changed: expected 78, found ' + ciGraph.files.size);
+expect(ciGraph.missingDirectScriptRoots.length === 0,
+  'CI workflow references missing direct script paths: ' + ciGraph.missingDirectScriptRoots.join(', '));
+expect(ciGraph.missingPackageScripts.length === 0,
+  'CI workflow invokes unknown package scripts: ' + ciGraph.missingPackageScripts.join(', '));
+expect(ciGraph.missingScriptRoots.length === 0,
+  'CI package scripts reference missing script roots: ' + ciGraph.missingScriptRoots.join(', '));
+expect(ciGraph.unresolved.length === 0,
+  'CI script graph has unresolved relative imports: ' + ciGraph.unresolved.map(({ file, specifier }) => file + ' -> ' + specifier).join(', '));
+
+const ciOwnership = ciOwnershipIssues(ciGraph, contract);
+expect(ciOwnership.unowned.length === 0,
+  'unowned CI executable script paths: ' + ciOwnership.unowned.join(', '));
+expect(ciOwnership.duplicateLaneOwnership.length === 0,
+  'CI paths cannot be both ciOnly and lane-owned: ' + ciOwnership.duplicateLaneOwnership.join(', '));
+expect(ciOwnership.stale.length === 0,
+  'stale ciOnly records are not invoked by CI: ' + ciOwnership.stale.join(', '));
+expect(ciOwnership.malformed.length === 0,
+  'ciOnly records require an exact CI workflow and substantive rationale: ' + ciOwnership.malformed.join(', '));
+expect(ciOwnership.duplicateRecords.length === 0,
+  'ciOnly paths must be unique: ' + ciOwnership.duplicateRecords.join(', '));
+
+// Mutation controls: direct node commands, nested npm run roots, child-process
+// paths, and relative imports all enter the graph; unowned, stale, and duplicate
+// ciOnly declarations must fail closed.
+const ciFixtureWorkflow = [
+  'jobs:',
+  '  verify:',
+  '    steps:',
+  '      - run: node scripts/direct-ci.mjs',
+  '      - run: |',
+  '          npm run root',
+].join('\\n');
+const ciFixtureScripts = {
+  root: 'npm run nested',
+  nested: 'node scripts/nested-ci.mjs',
+};
+const ciFixtureSources = new Map([
+  ['scripts/direct-ci.mjs', "import './relative-ci.mjs'; spawnSync(process.execPath, ['scripts/child-ci.mjs']);"],
+  ['scripts/relative-ci.mjs', 'export const ok = true;'],
+  ['scripts/child-ci.mjs', 'export const ok = true;'],
+  ['scripts/nested-ci.mjs', 'export const ok = true;'],
+]);
+const ciFixtureExists = (input) => ciFixtureSources.has(input);
+const ciFixtureRead = (input) => ciFixtureSources.get(input);
+const ciFixtureGraph = collectCiCommandGraph(
+  ciFixtureWorkflow, ciFixtureScripts, ciFixtureRead, ciFixtureExists,
+);
+expect(ciFixtureGraph.directNpmRoots.has('root') &&
+  ciFixtureGraph.packageScriptNames.has('root') &&
+  ciFixtureGraph.packageScriptNames.has('nested') &&
+  ['scripts/direct-ci.mjs', 'scripts/relative-ci.mjs', 'scripts/child-ci.mjs', 'scripts/nested-ci.mjs']
+    .every((input) => ciFixtureGraph.files.has(input)) &&
+  ciFixtureGraph.unresolved.length === 0,
+  'CI graph mutation must discover direct node, nested npm run, child process, and relative import paths');
+const ciFixtureContract = {
+  lanes: {},
+  ciOnly: [...ciFixtureGraph.files].map((path) => ({
+    path,
+    workflow: '.github/workflows/ci.yml',
+    rationale: 'Deterministic fixture-only CI validator with no browser or painted runtime surface.',
+  })),
+};
+const validCiFixtureIssues = ciOwnershipIssues(ciFixtureGraph, ciFixtureContract);
+expect(validCiFixtureIssues.unowned.length === 0 &&
+  validCiFixtureIssues.stale.length === 0 &&
+  validCiFixtureIssues.malformed.length === 0,
+  'a fully and explicitly classified CI-only graph must pass');
+
+const unownedCiFixtureIssues = ciOwnershipIssues(ciFixtureGraph, { lanes: {}, ciOnly: [] });
+expect(unownedCiFixtureIssues.unowned.length === ciFixtureGraph.files.size,
+  'an unowned direct/nested CI script must fail the ownership contract');
+const staleCiFixtureIssues = ciOwnershipIssues(ciFixtureGraph, {
+  lanes: {},
+  ciOnly: [...ciFixtureContract.ciOnly, {
+    path: 'scripts/stale-ci.mjs',
+    workflow: '.github/workflows/ci.yml',
+    rationale: 'A deliberately stale fixture record that is not invoked by CI.',
+  }],
+});
+expect(staleCiFixtureIssues.stale.includes('scripts/stale-ci.mjs'),
+  'a ciOnly record that is no longer invoked must fail');
+const duplicateCiFixtureContract = structuredClone(contract);
+duplicateCiFixtureContract.lanes['site-browser-release'].paths.push('scripts/direct-ci.mjs');
+duplicateCiFixtureContract.ciOnly = [{
+  path: 'scripts/direct-ci.mjs',
+  workflow: '.github/workflows/ci.yml',
+  rationale: 'A deliberately duplicated fixture path already owned by a browser lane.',
+}];
+expect(ciOwnershipIssues(ciFixtureGraph, duplicateCiFixtureContract).duplicateLaneOwnership.includes('scripts/direct-ci.mjs'),
+  'a CI path cannot be simultaneously ciOnly and owned by an execution lane');
+
 // Concrete relative-import owners independently reproduced by ASTRO W05.
 const relativeImportOwners = [
   ['scripts/validate-app-shell.ts', 'scripts/lib/source-contract-ast.ts'],
