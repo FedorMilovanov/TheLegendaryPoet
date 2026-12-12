@@ -6,6 +6,7 @@ const COORDINATION_STORAGE_KEY = 'tlp-audio-coordination:v1';
 const LEGACY_SESSION_KEY = 'tlp-audio-session:v2';
 const LAST_TRACK_KEY = 'tlp-audio-session:v3:last-track';
 const POSITION_PREFIX = 'tlp-audio-session:v3:position:';
+const COMPLETED_PREFIX = 'tlp-audio-session:v3:completed:';
 
 async function openMusicPage(context) {
   const page = await context.newPage();
@@ -133,6 +134,57 @@ test('unsafe finite storage claims are delivered but cannot pause or poison a he
     await second.page.close();
     await context.close();
   }
+});
+
+test('quota-blocked audio migration retains its snapshot and retries without overwriting newer register data', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-core', 'storage migration resilience runs once on desktop Chromium');
+  await page.addInitScript((blockedKey) => {
+    const originalSetItem = Storage.prototype.setItem;
+    const legacy = {
+      version: 2,
+      lastTrackId: 'pushkin-tucha',
+      volume: 0.61,
+      muted: false,
+      positions: { 'pushkin-tucha': 17, 'blok-rossiya': 23, 'fet-siyala-noch': 31 },
+      completedTrackIds: ['blok-rossiya'],
+      updatedAt: 1234,
+    };
+    if (sessionStorage.getItem('tlp-audio-quota-regression-seeded') !== '1') {
+      originalSetItem.call(localStorage, 'tlp-audio-session:v2', JSON.stringify(legacy));
+      sessionStorage.setItem('tlp-audio-quota-regression-seeded', '1');
+    }
+    window.__tlpAudioMigrationBlocked = true;
+    Object.defineProperty(window, '__tlpAudioMigrationOriginalSetItem', { value: originalSetItem });
+    Storage.prototype.setItem = function (key, value) {
+      if (window.__tlpAudioMigrationBlocked && this === localStorage && key === blockedKey) {
+        throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
+      }
+      return originalSetItem.call(this, key, value);
+    };
+  }, `${POSITION_PREFIX}blok-rossiya`);
+
+  await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#main-content').waitFor({ state: 'visible', timeout: 20_000 });
+  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), LEGACY_SESSION_KEY)).not.toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('tlp-audio-session:v3:ready'))).toBeNull();
+
+  await page.evaluate((key) => {
+    const originalSetItem = window.__tlpAudioMigrationOriginalSetItem;
+    originalSetItem.call(localStorage, key, JSON.stringify({
+      version: 1,
+      revision: { counter: '999', writerId: 'newer-live-tab', updatedAt: 41_000 },
+      value: 77,
+    }));
+    window.__tlpAudioMigrationBlocked = false;
+  }, `${POSITION_PREFIX}blok-rossiya`);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('#main-content').waitFor({ state: 'visible', timeout: 20_000 });
+
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('tlp-audio-session:v3:ready'))).toBe('1');
+  expect(await page.evaluate((key) => localStorage.getItem(key), LEGACY_SESSION_KEY)).toBeNull();
+  expect(await readRegister(page, `${POSITION_PREFIX}blok-rossiya`)).toMatchObject({ value: 77 });
+  expect(await readRegister(page, `${POSITION_PREFIX}fet-siyala-noch`)).toMatchObject({ value: 31 });
+  expect(await readRegister(page, `${COMPLETED_PREFIX}blok-rossiya`)).toMatchObject({ value: true });
 });
 
 test('audio session registers converge across two live pages without aggregate lost updates', async ({ browser }, testInfo) => {
