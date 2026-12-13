@@ -755,12 +755,43 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
 
         // Save a reader-owned position using real input. Never seed history
         // restoration with window.scrollTo(), which bypasses the reader path.
-        const beforeY = (await stationaryDocument(page)).scrollY;
+        const beforePosition = await stationaryDocument(page);
+        const beforeY = beforePosition.scrollY;
         // Separate compositor evidence from scroll geometry and RAF cadence.
         // Capture the same hit-tested article crop before and after actual reader input.
         const paintClip = await articlePaintRegion(page);
+        await page.evaluate(() => {
+          window.__qaPaintScrollEvents = [];
+          window.addEventListener('scroll', () => window.__qaPaintScrollEvents.push({
+            at: performance.now(), rawY: window.scrollY, roundedY: Math.round(window.scrollY),
+          }), { passive: true });
+        });
         const beforePaint = await captureArticlePaint(page, paintClip);
-        expect(await page.evaluate(() => Math.round(window.scrollY)), label + ' initial crop must not move the reader').toBe(beforeY);
+        const afterCapture = await page.evaluate(() => {
+          const body = document.querySelector('article .essay-body');
+          const rect = body?.getBoundingClientRect();
+          return {
+            rawY: window.scrollY,
+            roundedY: Math.round(window.scrollY),
+            articleTop: rect?.top ?? null,
+            articleBottom: rect?.bottom ?? null,
+            scrollEvents: window.__qaPaintScrollEvents ?? [],
+            historyLength: history.length,
+            hash: location.hash,
+          };
+        });
+        if (afterCapture.roundedY !== beforeY) {
+          const diagnostic = {
+            label, before: beforePosition, afterCapture,
+            clip: paintClip,
+            historyTrace: await page.evaluate(() => window.__tlpNativeHistoryTrace?.slice(-30) ?? []),
+          };
+          const body = JSON.stringify(diagnostic, null, 2);
+          await testInfo.attach('fragment-initial-crop-scroll-diagnostic-' + label, {
+            body, contentType: 'application/json',
+          });
+          throw new Error(label + ' initial crop must not move the reader: ' + body);
+        }
         if (mobile) {
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {

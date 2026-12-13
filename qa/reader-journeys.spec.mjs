@@ -1704,6 +1704,18 @@ test('immersive root reverses one native entrance without competing opacity writ
     } catch (attachError) {
       console.error('IMMERSIVE_FOCUS_RETURN_ATTACH_FAILED', String(attachError));
     }
-    throw error;
+    // The Actions artifact URL can be unavailable to some runner clients. Keep
+    // compact root-cause witnesses in the test annotation as well as the file.
+    const focus = diagnostic?.focusTrace;
+    const report = {
+      ...diagnostic,
+      focusTrace: focus ? {
+        ...focus,
+        frames: focus.frames?.slice(-12),
+        calls: focus.calls?.slice(-12),
+        events: focus.events?.slice(-12),
+      } : null,
+    };
+    throw new Error(String(error) + '\nIMMERSIVE_FOCUS_RETURN_FAILURE ' + JSON.stringify(report));
   }
 });
