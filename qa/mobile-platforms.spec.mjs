@@ -952,6 +952,30 @@ test('route changes cannot inherit hidden reading chrome', async ({ page }, test
       () => page.evaluate(() => window.scrollY > 300 && document.documentElement.classList.contains('chrome-hidden')),
       { timeout: 5_000, message: 'actual downward scroll should hide reading chrome before route transition' },
     ).toBe(true);
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const rows = window.__tlpChromeQaWitness ?? [];
+      const relevant = rows.filter(row => [
+        'scroll', 'wheel', 'pointerdown', 'keydown', 'tlp-anchor-navigation',
+        'tlp-reveal-chrome', 'tlp-scroll-resumed', 'root-class',
+      ].includes(row.kind));
+      const scrolling = document.scrollingElement ?? document.documentElement;
+      return {
+        at: performance.now(),
+        url: location.href,
+        scrollY: window.scrollY,
+        maxScroll: Math.max(0, scrolling.scrollHeight - innerHeight),
+        rootClass: document.documentElement.className,
+        overlayOpen: document.documentElement.classList.contains('overlay-open'),
+        hidden: document.documentElement.classList.contains('chrome-hidden'),
+        visibility: document.visibilityState,
+        activeElement: document.activeElement?.tagName ?? null,
+        recentEvents: relevant.slice(-32),
+      };
+    }).catch(captureError => ({ captureError: String(captureError) }));
+    const body = JSON.stringify(diagnostic);
+    console.error('CHROME_HIDE_BEFORE_ROUTE_FAILURE', body);
+    throw new Error(String(error) + '\nCHROME_HIDE_BEFORE_ROUTE_FAILURE ' + body);
   } finally {
     const witness = await page.evaluate(() => ({
       y: window.scrollY, classes: document.documentElement.className,
