@@ -274,12 +274,13 @@ test.describe('W5 premium reader certification', () => {
       await input.press('Enter');
       await expect(page).toHaveURL(/\/music\/yesenin-ya-ustalym-takim-eshche-ne-byl\/?$/);
       await expect(page.locator('main h1')).toBeVisible();
-      await opener.click();
-      await input.fill('ещё');
-      const fresh = await ids();
       const article = after.find(id => id.startsWith('command-option-essay-'));
       expect(article).toBeTruthy();
-      expect(fresh).toContain(article);
+      await opener.click();
+      await expect(input).toBeVisible();
+      await input.fill('ещё');
+      await expect.poll(async () => ids()).toContain(article);
+      const fresh = await ids();
       expect(fresh.indexOf(article)).toBeLessThan(fresh.indexOf(track));
     } finally { release(); }
   });

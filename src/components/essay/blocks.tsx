@@ -123,6 +123,10 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
   // tonal values and avoid applying decorative filters or lighting to it.
   const documentImage = block.kind === 'document';
   const faithful = !block.kind || block.kind === 'archive' || documentImage;
+  // Documentary images keep their ready opacity when scrolled or inspected.
+  const imageTransitionClass = faithful
+    ? 'transition-none'
+    : 'transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none';
   const imageSrc = asset(block.src);
   const { ref: imageRef, state: imageState, ready: imageReady } = useNativeImageState(imageSrc);
   // A facsimile is not a cover crop. Its own intrinsic ratio defines the
@@ -199,7 +203,7 @@ function ImageBlock({ block }: { block: Block<'image'> }) {
           decoding="async"
           sizes={sizes}
           data-image-state={imageState}
-          className={`w-full ${documentImage ? 'block h-auto object-contain' : faithful ? 'h-full object-cover' : 'h-full object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} transition-[opacity,transform,filter] duration-700 ease-out motion-reduce:transition-none ${imageReady ? 'opacity-100' : 'opacity-0'}`}
+          className={`w-full ${documentImage ? 'block h-auto object-contain' : faithful ? 'h-full object-cover' : 'h-full object-cover grayscale-[0.08] group-hover:scale-[1.022] group-hover:contrast-[1.045]'} ${imageTransitionClass} ${imageReady ? 'opacity-100' : 'opacity-0'}`}
           style={{
             objectPosition: block.objectPosition || '50% 50%',
             ...(documentImage ? { aspectRatio: `auto ${layoutRatio}` } : {}),

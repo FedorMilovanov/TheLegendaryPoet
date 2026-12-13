@@ -8,52 +8,66 @@ async function openEssay(page, slug, hash = '') {
   await expect(page.locator('.essay-body > div').first()).toBeAttached();
 }
 
-// Sample the browser's real document position, not two potentially stale
-// reads during a compositor pause. A quiet period requires painted frames.
+// Sample the browser's real document position without making compositor RAF
+// cadence part of the navigation contract. iPhone WebKit can leave long gaps
+// between RAF callbacks while scrollY is already stationary; that must not
+// restart the quiet window. The independent 100ms sampler also catches a
+// position change if a browser coalesces or omits a scroll notification.
 async function settledDocument(page, differentFrom = null) {
   return page.evaluate(previousY => new Promise((resolve, reject) => {
     let lastY = window.scrollY;
-    let lastFrame = performance.now();
-    let quietSince = lastFrame;
-    let stableFrames = 0;
-    let frame = 0;
-    const deadline = setTimeout(() => {
-      cancelAnimationFrame(frame);
-      reject(new Error('Document did not settle: scrollY=' + scrollY + ', previous=' + previousY));
-    }, 5_000);
-    const tick = () => {
-      const now = performance.now();
-      const y = window.scrollY;
-      if (y !== lastY || now - lastFrame > 250) {
-        quietSince = now;
-        stableFrames = 0;
-      } else {
-        stableFrames++;
-      }
-      lastY = y;
-      lastFrame = now;
-      if (stableFrames >= 4 && now - quietSince >= 600 &&
-          (previousY === null || Math.round(y) !== previousY)) {
-        clearTimeout(deadline);
-        resolve({
-          historyState: history.state,
-          stateKey: history.state?.key ?? null,
-          stateIndex: history.state?.idx ?? null,
-          historyLength: history.length,
-          hash: location.hash,
-          rawScrollY: y,
-          scrollY: Math.round(y),
-        });
-        return;
-      }
-      frame = requestAnimationFrame(tick);
+    let quietSince = performance.now();
+    let samples = 0;
+    let timer;
+    let deadline;
+    const cleanup = () => {
+      clearInterval(timer);
+      clearTimeout(deadline);
+      window.removeEventListener('scroll', onScroll);
     };
-    frame = requestAnimationFrame(tick);
+    const observe = () => {
+      const y = window.scrollY;
+      if (y !== lastY) {
+        lastY = y;
+        quietSince = performance.now();
+        samples = 0;
+      }
+      return y;
+    };
+    const onScroll = () => {
+      observe();
+      quietSince = performance.now();
+      samples = 0;
+    };
+    const sample = () => {
+      const y = observe();
+      samples++;
+      if (samples < 4 || performance.now() - quietSince < 600 ||
+          (previousY !== null && Math.round(y) === previousY)) return;
+      cleanup();
+      resolve({
+        historyState: history.state,
+        stateKey: history.state?.key ?? null,
+        stateIndex: history.state?.idx ?? null,
+        historyLength: history.length,
+        hash: location.hash,
+        rawScrollY: y,
+        scrollY: Math.round(y),
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    timer = setInterval(sample, 100);
+    deadline = setTimeout(() => {
+      cleanup();
+      reject(new Error('Document did not settle: scrollY=' + window.scrollY +
+        ', previous=' + previousY + ', samples=' + samples));
+    }, 5_000);
+    sample();
   }), differentFrom);
 }
 
-// Observe stationary geometry using real scroll events and live reads, not a
-// minimum compositor frame rate. A moving-reader sample still requires RAF.
+// Observe settled reader position using real scroll events and interval reads,
+// not RAF cadence. The fixed article-region screenshots below remain a separate paint witness.
 async function stationaryDocument(page, expectedY = null) {
   return page.evaluate(expected => new Promise((resolve, reject) => {
     let lastY = window.scrollY;
@@ -109,6 +123,44 @@ async function stationaryDocument(page, expectedY = null) {
   }), expectedY);
 }
 
+// Use the same viewport-space rectangle before and after reader input.
+// The rectangle must lie inside the essay body and remain hit-testable at
+// multiple points. A screenshot of unrelated sticky chrome cannot satisfy it.
+async function articlePaintRegion(page, fixedClip = null) {
+  const region = await page.locator('article .essay-body').evaluate((body, fixed) => {
+    const rect = body.getBoundingClientRect();
+    const left = Math.ceil(Math.max(rect.left, 0) + 8);
+    const right = Math.floor(Math.min(rect.right, innerWidth) - 8);
+    const top = Math.ceil(Math.max(rect.top + 4, innerHeight * 0.35));
+    const bottom = Math.floor(Math.min(rect.bottom - 4, innerHeight * 0.68));
+    const clip = fixed ?? { x: left, y: top, width: right - left, height: bottom - top };
+    const inside = clip.width >= 64 && clip.height >= 64 &&
+      clip.x >= left && clip.x + clip.width <= right &&
+      clip.y >= top && clip.y + clip.height <= bottom;
+    if (!inside) return { clip, inside, hits: 0 };
+    let hits = 0;
+    for (const fx of [0.1, 0.5, 0.9]) {
+      for (const fy of [0.1, 0.5, 0.9]) {
+        const node = document.elementFromPoint(
+          clip.x + clip.width * fx, clip.y + clip.height * fy,
+        );
+        if (node && body.contains(node)) hits++;
+      }
+    }
+    return { clip, inside, hits };
+  }, fixedClip);
+  expect(region.inside, 'paint witness must remain inside the article and visible viewport').toBe(true);
+  expect(region.hits, 'paint witness must sample article content, not surrounding chrome or overlays').toBe(9);
+  return region.clip;
+}
+
+async function captureArticlePaint(page, clip) {
+  await articlePaintRegion(page, clip);
+  return page.screenshot({
+    clip, type: 'png', scale: 'css', animations: 'disabled', caret: 'hide', timeout: 5_000,
+  });
+}
+
 async function expectVisibleFragment(page, hash) {
   const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top ?? -9999, decodeURIComponent(hash.slice(1)));
   expect(decodeURIComponent(new URL(page.url()).hash)).toBe(decodeURIComponent(hash));
@@ -117,6 +169,30 @@ async function expectVisibleFragment(page, hash) {
 }
 
 test.describe('native fragment navigation and stable geometry', () => {
+  test('article paint witness rejects chrome-only changes and detects real reader displacement', async ({ page }) => {
+    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<style>html,body{margin:0} header{position:fixed;inset:0 0 auto;height:24px;background:#d00000;z-index:10}' +
+      '.essay-body{margin:0 auto;width:80%}.essay-body section{height:100vh}' +
+      '.essay-body section:nth-child(odd){background:#224466}.essay-body section:nth-child(even){background:#e8bc54}</style>' +
+      '<header id="chrome">chrome</header><article><div class="essay-body">' +
+      '<section>Passage one</section><section>Passage two</section><section>Passage three</section></div></article>');
+    const clip = await articlePaintRegion(page);
+    const options = { type: 'png', scale: 'css', animations: 'disabled', caret: 'hide', timeout: 5_000 };
+    const beforeViewport = await page.screenshot(options);
+    const beforeArticle = await captureArticlePaint(page, clip);
+    await page.locator('#chrome').evaluate(node => { node.style.background = '#00a000'; });
+    const afterChromeViewport = await page.screenshot(options);
+    const afterChromeArticle = await captureArticlePaint(page, clip);
+    expect(afterChromeViewport.equals(beforeViewport), 'negative control must visibly change chrome').toBe(false);
+    expect(afterChromeArticle.equals(beforeArticle), 'chrome-only mutation must not change article paint evidence').toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await settledDocument(page, 0);
+    const afterReaderArticle = await captureArticlePaint(page, clip);
+    expect(afterReaderArticle.equals(afterChromeArticle), 'positive control must detect a different painted passage').toBe(false);
+  });
+
   test('section anchors settle after real image layout and keep native history', async ({ page }) => {
     await openEssay(page, 'sergei-yesenin-1921-1925');
     const target = page.locator('aside nav a[href^="#sec-"]').nth(2);
@@ -680,6 +756,11 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         // Save a reader-owned position using real input. Never seed history
         // restoration with window.scrollTo(), which bypasses the reader path.
         const beforeY = (await stationaryDocument(page)).scrollY;
+        // Separate compositor evidence from scroll geometry and RAF cadence.
+        // Capture the same hit-tested article crop before and after actual reader input.
+        const paintClip = await articlePaintRegion(page);
+        const beforePaint = await captureArticlePaint(page, paintClip);
+        expect(await page.evaluate(() => Math.round(window.scrollY)), label + ' initial crop must not move the reader').toBe(beforeY);
         if (mobile) {
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {
@@ -701,7 +782,12 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
         const sample = await settledDocument(page, beforeY);
-        observations.activations.push({ label, ...sample });
+        const afterPaint = await captureArticlePaint(page, paintClip);
+        expect(await page.evaluate(() => Math.round(window.scrollY)), label + ' final crop must preserve the sampled position').toBe(sample.scrollY);
+        await testInfo.attach('fragment-article-before-' + label + '.png', { body: beforePaint, contentType: 'image/png' });
+        await testInfo.attach('fragment-article-after-' + label + '.png', { body: afterPaint, contentType: 'image/png' });
+        expect(afterPaint.equals(beforePaint), label + ' must paint a different article passage after reader input').toBe(false);
+        observations.activations.push({ label, ...sample, paintClip });
         await mark('reading-position-sampled', label);
         expect(sample.scrollY).not.toBe(beforeY);
         return sample;

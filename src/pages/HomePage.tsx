@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import { Link } from '../components/ui/Link';
-import { motion, useSpring, useTransform } from 'framer-motion';
-import { poets, musicTracks } from '../data/poets';
+import { motion } from 'framer-motion';
+import { canonicalPoemCount, poets, musicTracks } from '../data/poets';
 import { getBrowserEssayCatalog } from '../data/essays/browserEssayData';
 import PoetCard from '../components/PoetCard';
 import MagneticButton from '../components/MagneticButton';
@@ -10,7 +10,7 @@ import { BookMonogramIcon, RutubeIcon, YouTubeIcon, VKIcon } from '../components
 import HeroPoetWindow from '../components/home/HeroPoetWindow';
 import { ArrowRight, Quote, BookOpen, FileText, AudioWaveform, Star, Sparkles } from '../components/PremiumIcons';
 import KineticText from '../components/KineticText';
-import Reveal, { useReliableInView } from '../components/Reveal';
+import Reveal from '../components/Reveal';
 import PoemOfDay from '../components/PoemOfDay';
 import { asset } from '../utils/asset';
 import { useSeo } from '../hooks/useSeo';
@@ -162,22 +162,9 @@ function HeroSection() {
   );
 }
 
-function AnimatedCounter({ value }: { value: number }) {
-  const { ref, inView: isInView } = useReliableInView<HTMLDivElement>({ once: true, threshold: 0.1 });
-  const springValue = useSpring(0, { stiffness: 40, damping: 15, restDelta: 0.001 });
-  const displayValue = useTransform(springValue, (latest: number) => Math.floor(latest));
-  useEffect(() => {
-    if (isInView) {
-      const timer = setTimeout(() => { springValue.set(value); }, 150);
-      return () => clearTimeout(timer);
-    }
-  }, [isInView, springValue, value]);
-  return <div ref={ref} className="inline"><motion.span>{displayValue}</motion.span></div>;
-}
-
 const staticStats = [
   { icon: BookOpen, label: 'Поэтов в базе', getValue: () => poets.length },
-  { icon: FileText, label: 'Текстов стихов', getValue: () => poets.reduce((acc, p) => acc + p.poems.length, 0) },
+  { icon: FileText, label: 'Текстов стихов', getValue: () => canonicalPoemCount },
   { icon: AudioWaveform, label: 'Аудио-треков', getValue: () => musicTracks.length },
 ];
 
@@ -225,7 +212,7 @@ function StatsSection({ visitKey }: { visitKey: string }) {
                   {value === null ? (
                     <span aria-label="Количество исследований пока недоступно">—</span>
                   ) : (
-                    <AnimatedCounter value={value} />
+                    <span>{value}</span>
                   )}
                 </div>
                 <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-100/52">{stat.label}</div>
