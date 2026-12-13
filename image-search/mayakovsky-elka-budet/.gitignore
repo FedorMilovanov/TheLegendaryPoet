@@ -1,0 +1,5 @@
+w85/
+*.png
+*.jpg
+*.zip
+!refs/**
