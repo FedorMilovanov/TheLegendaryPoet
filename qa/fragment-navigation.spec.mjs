@@ -913,7 +913,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         await page.setViewportSize({ width: originalViewport.width, height: originalViewport.height + 180 });
         await page.evaluate(() => history.forward());
         await expect(page).toHaveURL(url => url.hash === hashA);
-        await expect.poll(() => page.evaluate(address => {
+        const semanticDistance = () => page.evaluate(address => {
           const flow = document.querySelector('[data-reading-route] [data-reading-flow="essay"]');
           const node = flow?.children[address.index];
           if (!node) return Infinity;
@@ -926,7 +926,50 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           const top = node.offsetParent === flow
             ? flow.getBoundingClientRect().top + flow.clientTop + node.offsetTop : rect.top;
           return Math.abs(top + rect.height * address.fraction + address.gap - line);
-        }, readingAddress), { timeout: 10_000, message: 'Forward restores the same passage after viewport-only reflow' }).toBeLessThanOrEqual(2);
+        }, readingAddress);
+        try {
+          await expect.poll(semanticDistance, {
+            timeout: 10_000,
+            message: 'Forward restores the same passage after viewport-only reflow',
+          }).toBeLessThanOrEqual(2);
+        } catch (error) {
+          const diagnostic = await page.evaluate(address => {
+            const flow = document.querySelector('[data-reading-route] [data-reading-flow="essay"]');
+            const node = flow?.children[address.index];
+            const rect = node?.getBoundingClientRect();
+            const heading = flow?.querySelector('h2[id]');
+            const chip = flow?.closest('[data-essay-toc-grid]')?.querySelector('.section-chip');
+            const clearance = heading && chip?.offsetHeight
+              ? parseFloat(getComputedStyle(heading).scrollMarginTop) || 96 : 96;
+            const line = Math.max(innerHeight * 0.34, heading ? clearance + 8 : 0);
+            const top = flow && node && rect
+              ? node.offsetParent === flow
+                ? flow.getBoundingClientRect().top + flow.clientTop + node.offsetTop : rect.top
+              : null;
+            const historyState = history.state;
+            return {
+              at: performance.now(), href: location.href, scrollY: window.scrollY,
+              viewport: { width: innerWidth, height: innerHeight },
+              historyLength: history.length,
+              historyState: historyState && { key: historyState.key ?? null, idx: historyState.idx ?? null },
+              expected: address,
+              actual: node && rect ? {
+                index: address.index, top, height: rect.height,
+                line, semanticDistance: top === null ? null : Math.abs(top + rect.height * address.fraction + address.gap - line),
+                text: node.textContent?.slice(0, 120) ?? '',
+              } : null,
+              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-32),
+            };
+          }, readingAddress).catch(captureError => ({ captureError: String(captureError) }));
+          const evidence = { diagnostic };
+          const body = JSON.stringify(evidence);
+          console.error('NATIVE_FRAGMENT_REFLOW_DIAGNOSTIC ' + body);
+          await testInfo.attach('native-fragment-reflow-diagnostic.json', {
+            body: JSON.stringify(evidence, null, 2),
+            contentType: 'application/json',
+          });
+          throw new Error(String(error) + '\nNATIVE_FRAGMENT_REFLOW_DIAGNOSTIC ' + body);
+        }
         observations.reflow = { address: readingAddress, ...(await settledDocument(page)) };
         expect(observations.reflow.stateKey).toBe(a2.stateKey);
         expect(observations.reflow.stateIndex).toBe(a2.stateIndex);
