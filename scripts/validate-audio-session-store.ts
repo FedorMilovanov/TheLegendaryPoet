@@ -4,6 +4,7 @@ import {
   AUDIO_SESSION_COMPLETED_PREFIX,
   AUDIO_SESSION_LAST_TRACK_KEY,
   AUDIO_SESSION_POSITION_PREFIX,
+  AUDIO_SESSION_REGISTER_PREFIX,
   AUDIO_SESSION_STORAGE_KEY,
   AUDIO_SESSION_VOLUME_KEY,
   createAudioSessionReplica,
@@ -32,6 +33,14 @@ class MemoryStorage implements Storage {
   key(index: number) { return [...this.values.keys()][index] ?? null; }
   removeItem(key: string) { this.values.delete(key); }
   setItem(key: string, value: string) { this.values.set(key, String(value)); }
+}
+
+class QuotaStorage extends MemoryStorage {
+  failKey: string | null = null;
+  override setItem(key: string, value: string) {
+    if (key === this.failKey) throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
+    super.setItem(key, value);
+  }
 }
 
 const storage = new MemoryStorage();
@@ -156,6 +165,41 @@ expect(migratedV2.lastTrackId === 'pushkin-tucha', 'v2 aggregate last track must
 expect(migratedV2.positions['pushkin-tucha'] === 17, 'v2 aggregate position must migrate into a per-track register');
 expect(migratedV2.completedTrackIds.includes('blok-rossiya'), 'v2 aggregate completion must migrate into a per-track register');
 expect(storage.getItem(AUDIO_SESSION_STORAGE_KEY) === null, 'v2 aggregate must be retired after successful register migration');
+
+// A single per-key quota failure must never retire the only complete v2 copy.
+// On retry, already-written registers are retained and a newer v3 register must
+// win over the snapshot that originally triggered migration.
+const retryStorage = new QuotaStorage();
+const retryBlockedKey = `${AUDIO_SESSION_REGISTER_PREFIX}position:blok-rossiya`;
+retryStorage.setItem(AUDIO_SESSION_STORAGE_KEY, JSON.stringify({
+  version: 2,
+  lastTrackId: 'pushkin-tucha',
+  volume: 0.61,
+  muted: false,
+  positions: { 'pushkin-tucha': 17, 'blok-rossiya': 23, 'fet-siyala-noch': 31 },
+  completedTrackIds: ['blok-rossiya'],
+  updatedAt: 1234,
+}));
+retryStorage.failKey = retryBlockedKey;
+const retryReplica = createAudioSessionReplica(retryStorage, 'migration-retry', () => 40_000);
+const partialMigration = retryReplica.read();
+expect(partialMigration.positions['pushkin-tucha'] === 17, 'valid partial migration registers may remain readable');
+expect(retryStorage.getItem(AUDIO_SESSION_STORAGE_KEY) !== null, 'quota failure must preserve the v2 migration source');
+expect(retryStorage.getItem('tlp-audio-session:v3:ready') === null, 'quota failure must not commit the v3 ready marker');
+expect(retryStorage.getItem(`${AUDIO_SESSION_REGISTER_PREFIX}position:fet-siyala-noch`) !== null, 'migration may write independent registers before retry');
+retryStorage.failKey = null;
+retryStorage.setItem(retryBlockedKey, JSON.stringify({
+  version: 1,
+  revision: { counter: '999', writerId: 'newer-tab', updatedAt: 41_000 },
+  value: 77,
+}));
+const retriedMigration = retryReplica.read();
+expect(retriedMigration.positions['pushkin-tucha'] === 17, 'retry must keep previously migrated v2 progress');
+expect(retriedMigration.positions['blok-rossiya'] === 77, 'retry must preserve a newer v3 write instead of overwriting it with stale v2');
+expect(retriedMigration.positions['fet-siyala-noch'] === 31, 'retry must finish migrating v2 progress missed by the first partial pass');
+expect(retriedMigration.completedTrackIds.includes('blok-rossiya'), 'retry must migrate completion state after quota recovery');
+expect(retryStorage.getItem('tlp-audio-session:v3:ready') === '1', 'ready marker must be committed only after all register writes succeed');
+expect(retryStorage.getItem(AUDIO_SESSION_STORAGE_KEY) === null, 'successful retry may retire the v2 snapshot after commit');
 
 storage.clear();
 storage.setItem(AUDIO_SESSION_STORAGE_KEY, '{broken json');
