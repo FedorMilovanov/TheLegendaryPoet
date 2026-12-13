@@ -842,7 +842,22 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
                 key: history.state.key ?? null,
                 idx: history.state.idx ?? null,
               },
-              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-24),
+              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-18).map(event => ({
+                kind: event.kind,
+                at: Math.round(event.at),
+                hashTail: event.hash?.slice(-24) ?? null,
+                scrollY: event.scrollY,
+                historyLength: event.historyLength,
+                stateKey: event.state?.key?.slice(0, 8) ?? null,
+                stateIndex: event.state?.idx ?? null,
+                eventKey: event.eventState?.key?.slice(0, 8) ?? null,
+                eventIndex: event.eventState?.idx ?? null,
+                writtenKey: event.writtenState?.key?.slice(0, 8) ?? null,
+                writtenIndex: event.writtenState?.idx ?? null,
+                label: event.label ?? null,
+                trusted: event.trusted ?? null,
+                readerKey: event.key ?? null,
+              })),
             })).catch(captureError => ({ captureError: String(captureError) }));
             const evidence = {
               label,
@@ -958,7 +973,22 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
                 line, semanticDistance: top === null ? null : Math.abs(top + rect.height * address.fraction + address.gap - line),
                 text: node.textContent?.slice(0, 120) ?? '',
               } : null,
-              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-32),
+              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-18).map(event => ({
+                kind: event.kind,
+                at: Math.round(event.at),
+                hashTail: event.hash?.slice(-24) ?? null,
+                scrollY: event.scrollY,
+                historyLength: event.historyLength,
+                stateKey: event.state?.key?.slice(0, 8) ?? null,
+                stateIndex: event.state?.idx ?? null,
+                eventKey: event.eventState?.key?.slice(0, 8) ?? null,
+                eventIndex: event.eventState?.idx ?? null,
+                writtenKey: event.writtenState?.key?.slice(0, 8) ?? null,
+                writtenIndex: event.writtenState?.idx ?? null,
+                label: event.label ?? null,
+                trusted: event.trusted ?? null,
+                readerKey: event.key ?? null,
+              })),
             };
           }, readingAddress).catch(captureError => ({ captureError: String(captureError) }));
           const evidence = { diagnostic };
