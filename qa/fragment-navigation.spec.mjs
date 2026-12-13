@@ -833,29 +833,16 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
             }).toBe(saved.scrollY);
           } catch (error) {
             const diagnostic = await page.evaluate(() => ({
-              at: performance.now(),
-              href: location.href,
-              rawScrollY: window.scrollY,
-              roundedScrollY: Math.round(window.scrollY),
+              scrollY: Math.round(window.scrollY),
               historyLength: history.length,
-              historyState: history.state && {
-                key: history.state.key ?? null,
-                idx: history.state.idx ?? null,
-              },
-              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-18).map(event => ({
+              stateIndex: history.state?.idx ?? null,
+              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-10).map(event => ({
                 kind: event.kind,
                 at: Math.round(event.at),
-                hashTail: event.hash?.slice(-24) ?? null,
-                scrollY: event.scrollY,
-                historyLength: event.historyLength,
-                stateKey: event.state?.key?.slice(0, 8) ?? null,
-                stateIndex: event.state?.idx ?? null,
-                eventKey: event.eventState?.key?.slice(0, 8) ?? null,
-                eventIndex: event.eventState?.idx ?? null,
-                writtenKey: event.writtenState?.key?.slice(0, 8) ?? null,
-                writtenIndex: event.writtenState?.idx ?? null,
+                y: event.scrollY,
+                idx: event.state?.idx ?? event.eventState?.idx ?? event.writtenState?.idx ?? null,
+                key: (event.state?.key ?? event.eventState?.key ?? event.writtenState?.key)?.slice(0, 5) ?? null,
                 label: event.label ?? null,
-                trusted: event.trusted ?? null,
                 readerKey: event.key ?? null,
               })),
             })).catch(captureError => ({ captureError: String(captureError) }));
