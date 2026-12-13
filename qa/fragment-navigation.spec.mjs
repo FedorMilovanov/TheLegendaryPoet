@@ -821,15 +821,44 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         try {
           await page.evaluate(dir => history[dir](), direction);
           await expect(page).toHaveURL(url => url.hash === hash);
-          await expect.poll(async () => {
-            const first = await page.evaluate(() => Math.round(window.scrollY));
-            await page.waitForTimeout(100);
-            const second = await page.evaluate(() => Math.round(window.scrollY));
-            return first === second ? second : null;
-          }, {
-            timeout: 5_000,
-            message: label + ' must restore its own scroll position',
-          }).toBe(saved.scrollY);
+          try {
+            await expect.poll(async () => {
+              const first = await page.evaluate(() => Math.round(window.scrollY));
+              await page.waitForTimeout(100);
+              const second = await page.evaluate(() => Math.round(window.scrollY));
+              return first === second ? second : null;
+            }, {
+              timeout: 5_000,
+              message: label + ' must restore its own scroll position',
+            }).toBe(saved.scrollY);
+          } catch (error) {
+            const diagnostic = await page.evaluate(() => ({
+              at: performance.now(),
+              href: location.href,
+              rawScrollY: window.scrollY,
+              roundedScrollY: Math.round(window.scrollY),
+              historyLength: history.length,
+              historyState: history.state && {
+                key: history.state.key ?? null,
+                idx: history.state.idx ?? null,
+              },
+              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-24),
+            })).catch(captureError => ({ captureError: String(captureError) }));
+            const evidence = {
+              label,
+              expected: saved,
+              direction,
+              targetHash: hash,
+              diagnostic,
+            };
+            const body = JSON.stringify(evidence);
+            console.error('NATIVE_FRAGMENT_RESTORE_DIAGNOSTIC ' + body);
+            await testInfo.attach('native-fragment-restore-diagnostic-' + label.replace(/[^a-z0-9-]/gi, '-'), {
+              body: JSON.stringify(evidence, null, 2),
+              contentType: 'application/json',
+            });
+            throw new Error(String(error) + '\nNATIVE_FRAGMENT_RESTORE_DIAGNOSTIC ' + body);
+          }
           await page.waitForTimeout(600);
         } finally {
           const restored = await page.evaluate(() => ({
