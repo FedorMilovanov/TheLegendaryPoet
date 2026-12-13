@@ -99,9 +99,26 @@ test.describe('reader outcome journeys', () => {
         });
       }
     });
+    // Keep geometry setup separate from the input witness. Playwright's
+    // locator.tap() asks WebKit to scroll an off-screen target into view; the
+    // site's native smooth-scroll policy can keep that box moving until the
+    // action timeout. Place the link instantly, prove it is hit-test reachable,
+    // then send a genuine touch at that point (no locator auto-scroll).
+    await catalogLink.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const tapPoint = await catalogLink.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const x = Math.round((rect.left + rect.right) / 2);
+      const y = Math.round((rect.top + rect.bottom) / 2);
+      return {
+        x, y,
+        reachable: rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight &&
+          node.contains(document.elementFromPoint(x, y)),
+      };
+    });
+    expect(tapPoint.reachable, 'catalog touch target must be visibly hit-test reachable before the gesture').toBe(true);
     let input = null;
     try {
-      await catalogLink.tap({ timeout: 5000 });
+      await page.touchscreen.tap(tapPoint.x, tapPoint.y);
       await expect(page).toHaveURL(url => url.pathname === '/poets');
     } finally {
       input = await page.evaluate(() => ({
