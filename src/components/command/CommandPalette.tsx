@@ -134,7 +134,10 @@ export default function CommandPalette() {
     setActiveIndex((index) => results.length > 0 ? Math.min(index, results.length - 1) : 0);
   }, [results.length]);
 
-  useEffect(() => {
+  // Route changes must close the old search session before the new route
+  // is painted and can be interacted with. A passive effect leaves a narrow
+  // window in which an immediate reopen is closed by the stale route effect.
+  useLayoutEffect(() => {
     if (previousPathRef.current === location.pathname) return;
     previousPathRef.current = location.pathname;
     restoreFocusRef.current = false;

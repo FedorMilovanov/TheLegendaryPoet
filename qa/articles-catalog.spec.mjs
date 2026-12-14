@@ -108,6 +108,35 @@ async function expectUnknownLegacyNotFound(context, sourcePath) {
   }
 }
 
+test('short desktop layouts reveal every catalog card independently', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-core', 'fine-pointer desktop visibility contour');
+  test.setTimeout(90_000);
+
+  for (const viewport of [{ width: 1025, height: 540 }, { width: 1280, height: 470 }]) {
+    await test.step(`${viewport.width}x${viewport.height}`, async () => {
+      await page.setViewportSize(viewport);
+      await page.goto(`${BASE_URL}/articles`, { waitUntil: 'domcontentloaded' });
+      await expectEssayHrefSet(page, EXPECTED_PUBLISHED_ESSAY_HREFS);
+
+      for (const href of EXPECTED_PUBLISHED_ESSAY_HREFS) {
+        const link = page.locator(`a[href="${href}"]`);
+        await link.scrollIntoViewIfNeeded();
+        await expect.poll(() => link.evaluate((anchor) => {
+          const reveal = anchor.closest('[data-reveal-state]');
+          if (!(reveal instanceof HTMLElement) || reveal.dataset.revealState !== 'visible') return false;
+          const style = getComputedStyle(reveal);
+          return Number(style.opacity) > 0.9 && !/blur\((?!0(?:\.0+)?px)[^)]+\)/.test(style.filter);
+        }), { timeout: 8_000, intervals: [50, 100, 200] }).toBe(true);
+      }
+
+      await page.screenshot({
+        path: path.join(ARTIFACT_DIR, `articles-short-desktop-${viewport.width}x${viewport.height}.png`),
+        fullPage: false,
+      });
+    });
+  }
+});
+
 test('articles catalog exposes the complete premium longform library', async ({ page }, testInfo) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error?.stack || error)));

@@ -8,52 +8,66 @@ async function openEssay(page, slug, hash = '') {
   await expect(page.locator('.essay-body > div').first()).toBeAttached();
 }
 
-// Sample the browser's real document position, not two potentially stale
-// reads during a compositor pause. A quiet period requires painted frames.
+// Sample the browser's real document position without making compositor RAF
+// cadence part of the navigation contract. iPhone WebKit can leave long gaps
+// between RAF callbacks while scrollY is already stationary; that must not
+// restart the quiet window. The independent 100ms sampler also catches a
+// position change if a browser coalesces or omits a scroll notification.
 async function settledDocument(page, differentFrom = null) {
   return page.evaluate(previousY => new Promise((resolve, reject) => {
     let lastY = window.scrollY;
-    let lastFrame = performance.now();
-    let quietSince = lastFrame;
-    let stableFrames = 0;
-    let frame = 0;
-    const deadline = setTimeout(() => {
-      cancelAnimationFrame(frame);
-      reject(new Error('Document did not settle: scrollY=' + scrollY + ', previous=' + previousY));
-    }, 5_000);
-    const tick = () => {
-      const now = performance.now();
-      const y = window.scrollY;
-      if (y !== lastY || now - lastFrame > 250) {
-        quietSince = now;
-        stableFrames = 0;
-      } else {
-        stableFrames++;
-      }
-      lastY = y;
-      lastFrame = now;
-      if (stableFrames >= 4 && now - quietSince >= 600 &&
-          (previousY === null || Math.round(y) !== previousY)) {
-        clearTimeout(deadline);
-        resolve({
-          historyState: history.state,
-          stateKey: history.state?.key ?? null,
-          stateIndex: history.state?.idx ?? null,
-          historyLength: history.length,
-          hash: location.hash,
-          rawScrollY: y,
-          scrollY: Math.round(y),
-        });
-        return;
-      }
-      frame = requestAnimationFrame(tick);
+    let quietSince = performance.now();
+    let samples = 0;
+    let timer;
+    let deadline;
+    const cleanup = () => {
+      clearInterval(timer);
+      clearTimeout(deadline);
+      window.removeEventListener('scroll', onScroll);
     };
-    frame = requestAnimationFrame(tick);
+    const observe = () => {
+      const y = window.scrollY;
+      if (y !== lastY) {
+        lastY = y;
+        quietSince = performance.now();
+        samples = 0;
+      }
+      return y;
+    };
+    const onScroll = () => {
+      observe();
+      quietSince = performance.now();
+      samples = 0;
+    };
+    const sample = () => {
+      const y = observe();
+      samples++;
+      if (samples < 4 || performance.now() - quietSince < 600 ||
+          (previousY !== null && Math.round(y) === previousY)) return;
+      cleanup();
+      resolve({
+        historyState: history.state,
+        stateKey: history.state?.key ?? null,
+        stateIndex: history.state?.idx ?? null,
+        historyLength: history.length,
+        hash: location.hash,
+        rawScrollY: y,
+        scrollY: Math.round(y),
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    timer = setInterval(sample, 100);
+    deadline = setTimeout(() => {
+      cleanup();
+      reject(new Error('Document did not settle: scrollY=' + window.scrollY +
+        ', previous=' + previousY + ', samples=' + samples));
+    }, 5_000);
+    sample();
   }), differentFrom);
 }
 
-// Observe stationary geometry using real scroll events and live reads, not a
-// minimum compositor frame rate. A moving-reader sample still requires RAF.
+// Observe settled reader position using real scroll events and interval reads,
+// not RAF cadence. The fixed article-region screenshots below remain a separate paint witness.
 async function stationaryDocument(page, expectedY = null) {
   return page.evaluate(expected => new Promise((resolve, reject) => {
     let lastY = window.scrollY;
@@ -109,6 +123,44 @@ async function stationaryDocument(page, expectedY = null) {
   }), expectedY);
 }
 
+// Use the same viewport-space rectangle before and after reader input.
+// The rectangle must lie inside the essay body and remain hit-testable at
+// multiple points. A screenshot of unrelated sticky chrome cannot satisfy it.
+async function articlePaintRegion(page, fixedClip = null) {
+  const region = await page.locator('article .essay-body').evaluate((body, fixed) => {
+    const rect = body.getBoundingClientRect();
+    const left = Math.ceil(Math.max(rect.left, 0) + 8);
+    const right = Math.floor(Math.min(rect.right, innerWidth) - 8);
+    const top = Math.ceil(Math.max(rect.top + 4, innerHeight * 0.35));
+    const bottom = Math.floor(Math.min(rect.bottom - 4, innerHeight * 0.68));
+    const clip = fixed ?? { x: left, y: top, width: right - left, height: bottom - top };
+    const inside = clip.width >= 64 && clip.height >= 64 &&
+      clip.x >= left && clip.x + clip.width <= right &&
+      clip.y >= top && clip.y + clip.height <= bottom;
+    if (!inside) return { clip, inside, hits: 0 };
+    let hits = 0;
+    for (const fx of [0.1, 0.5, 0.9]) {
+      for (const fy of [0.1, 0.5, 0.9]) {
+        const node = document.elementFromPoint(
+          clip.x + clip.width * fx, clip.y + clip.height * fy,
+        );
+        if (node && body.contains(node)) hits++;
+      }
+    }
+    return { clip, inside, hits };
+  }, fixedClip);
+  expect(region.inside, 'paint witness must remain inside the article and visible viewport').toBe(true);
+  expect(region.hits, 'paint witness must sample article content, not surrounding chrome or overlays').toBe(9);
+  return region.clip;
+}
+
+async function captureArticlePaint(page, clip) {
+  await articlePaintRegion(page, clip);
+  return page.screenshot({
+    clip, type: 'png', scale: 'css', animations: 'disabled', caret: 'hide', timeout: 5_000,
+  });
+}
+
 async function expectVisibleFragment(page, hash) {
   const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top ?? -9999, decodeURIComponent(hash.slice(1)));
   expect(decodeURIComponent(new URL(page.url()).hash)).toBe(decodeURIComponent(hash));
@@ -117,6 +169,30 @@ async function expectVisibleFragment(page, hash) {
 }
 
 test.describe('native fragment navigation and stable geometry', () => {
+  test('article paint witness rejects chrome-only changes and detects real reader displacement', async ({ page }) => {
+    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<style>html,body{margin:0} header{position:fixed;inset:0 0 auto;height:24px;background:#d00000;z-index:10}' +
+      '.essay-body{margin:0 auto;width:80%}.essay-body section{height:100vh}' +
+      '.essay-body section:nth-child(odd){background:#224466}.essay-body section:nth-child(even){background:#e8bc54}</style>' +
+      '<header id="chrome">chrome</header><article><div class="essay-body">' +
+      '<section>Passage one</section><section>Passage two</section><section>Passage three</section></div></article>');
+    const clip = await articlePaintRegion(page);
+    const options = { type: 'png', scale: 'css', animations: 'disabled', caret: 'hide', timeout: 5_000 };
+    const beforeViewport = await page.screenshot(options);
+    const beforeArticle = await captureArticlePaint(page, clip);
+    await page.locator('#chrome').evaluate(node => { node.style.background = '#00a000'; });
+    const afterChromeViewport = await page.screenshot(options);
+    const afterChromeArticle = await captureArticlePaint(page, clip);
+    expect(afterChromeViewport.equals(beforeViewport), 'negative control must visibly change chrome').toBe(false);
+    expect(afterChromeArticle.equals(beforeArticle), 'chrome-only mutation must not change article paint evidence').toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await settledDocument(page, 0);
+    const afterReaderArticle = await captureArticlePaint(page, clip);
+    expect(afterReaderArticle.equals(afterChromeArticle), 'positive control must detect a different painted passage').toBe(false);
+  });
+
   test('section anchors settle after real image layout and keep native history', async ({ page }) => {
     await openEssay(page, 'sergei-yesenin-1921-1925');
     const target = page.locator('aside nav a[href^="#sec-"]').nth(2);
@@ -612,7 +688,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
       return values;
     };
 
-    const observations = { activations: [], traversals: [] };
+    const observations = { captures: [], activations: [], traversals: [] };
     const mark = (phase, label) => page.evaluate(({ phase, label }) => {
       window.__tlpNativeHistorySnapshot?.(phase, { label });
     }, { phase, label });
@@ -679,7 +755,28 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
 
         // Save a reader-owned position using real input. Never seed history
         // restoration with window.scrollTo(), which bypasses the reader path.
-        const beforeY = (await stationaryDocument(page)).scrollY;
+        const beforeCapturePosition = await stationaryDocument(page);
+        // Separate compositor evidence from scroll geometry and RAF cadence.
+        // Capture the same hit-tested article crop before and after actual reader input.
+        const paintClip = await articlePaintRegion(page);
+        const beforePaint = await captureArticlePaint(page, paintClip);
+        // The iPhone WebKit trace showed a one-pixel scrollY adjustment during
+        // the clipped screenshot sequence. Treat the screenshot as a passive
+        // witness, then sample the exact settled position immediately before
+        // trusted reader input; history identity must remain unchanged.
+        const beforeInputPosition = await stationaryDocument(page);
+        expect(beforeInputPosition.historyLength, label + ' paint capture must not create history').toBe(beforeCapturePosition.historyLength);
+        expect(beforeInputPosition.hash, label + ' paint capture must not change the fragment').toBe(beforeCapturePosition.hash);
+        expect(beforeInputPosition.stateKey, label + ' paint capture must retain the history key').toBe(beforeCapturePosition.stateKey);
+        expect(beforeInputPosition.stateIndex, label + ' paint capture must retain the history index').toBe(beforeCapturePosition.stateIndex);
+        const beforeY = beforeInputPosition.scrollY;
+        observations.captures.push({
+          label,
+          before: beforeCapturePosition,
+          beforeInput: beforeInputPosition,
+          scrollDelta: beforeInputPosition.scrollY - beforeCapturePosition.scrollY,
+          paintClip,
+        });
         if (mobile) {
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {
@@ -701,7 +798,12 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
         const sample = await settledDocument(page, beforeY);
-        observations.activations.push({ label, ...sample });
+        const afterPaint = await captureArticlePaint(page, paintClip);
+        expect(await page.evaluate(() => Math.round(window.scrollY)), label + ' final crop must preserve the sampled position').toBe(sample.scrollY);
+        await testInfo.attach('fragment-article-before-' + label + '.png', { body: beforePaint, contentType: 'image/png' });
+        await testInfo.attach('fragment-article-after-' + label + '.png', { body: afterPaint, contentType: 'image/png' });
+        expect(afterPaint.equals(beforePaint), label + ' must paint a different article passage after reader input').toBe(false);
+        observations.activations.push({ label, ...sample, paintClip });
         await mark('reading-position-sampled', label);
         expect(sample.scrollY).not.toBe(beforeY);
         return sample;
@@ -719,15 +821,46 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         try {
           await page.evaluate(dir => history[dir](), direction);
           await expect(page).toHaveURL(url => url.hash === hash);
-          await expect.poll(async () => {
-            const first = await page.evaluate(() => Math.round(window.scrollY));
-            await page.waitForTimeout(100);
-            const second = await page.evaluate(() => Math.round(window.scrollY));
-            return first === second ? second : null;
-          }, {
-            timeout: 5_000,
-            message: label + ' must restore its own scroll position',
-          }).toBe(saved.scrollY);
+          try {
+            await expect.poll(async () => {
+              const first = await page.evaluate(() => Math.round(window.scrollY));
+              await page.waitForTimeout(100);
+              const second = await page.evaluate(() => Math.round(window.scrollY));
+              return first === second ? second : null;
+            }, {
+              timeout: 5_000,
+              message: label + ' must restore its own scroll position',
+            }).toBe(saved.scrollY);
+          } catch (error) {
+            const diagnostic = await page.evaluate(() => ({
+              scrollY: Math.round(window.scrollY),
+              historyLength: history.length,
+              stateIndex: history.state?.idx ?? null,
+              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-10).map(event => ({
+                kind: event.kind,
+                at: Math.round(event.at),
+                y: event.scrollY,
+                idx: event.state?.idx ?? event.eventState?.idx ?? event.writtenState?.idx ?? null,
+                key: (event.state?.key ?? event.eventState?.key ?? event.writtenState?.key)?.slice(0, 5) ?? null,
+                label: event.label ?? null,
+                readerKey: event.key ?? null,
+              })),
+            })).catch(captureError => ({ captureError: String(captureError) }));
+            const evidence = {
+              label,
+              expected: saved,
+              direction,
+              targetHash: hash,
+              diagnostic,
+            };
+            const body = JSON.stringify(evidence);
+            console.error('NATIVE_FRAGMENT_RESTORE_DIAGNOSTIC ' + body);
+            await testInfo.attach('native-fragment-restore-diagnostic-' + label.replace(/[^a-z0-9-]/gi, '-'), {
+              body: JSON.stringify(evidence, null, 2),
+              contentType: 'application/json',
+            });
+            throw new Error(String(error) + '\nNATIVE_FRAGMENT_RESTORE_DIAGNOSTIC ' + body);
+          }
           await page.waitForTimeout(600);
         } finally {
           const restored = await page.evaluate(() => ({
@@ -782,7 +915,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         await page.setViewportSize({ width: originalViewport.width, height: originalViewport.height + 180 });
         await page.evaluate(() => history.forward());
         await expect(page).toHaveURL(url => url.hash === hashA);
-        await expect.poll(() => page.evaluate(address => {
+        const semanticDistance = () => page.evaluate(address => {
           const flow = document.querySelector('[data-reading-route] [data-reading-flow="essay"]');
           const node = flow?.children[address.index];
           if (!node) return Infinity;
@@ -795,7 +928,65 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           const top = node.offsetParent === flow
             ? flow.getBoundingClientRect().top + flow.clientTop + node.offsetTop : rect.top;
           return Math.abs(top + rect.height * address.fraction + address.gap - line);
-        }, readingAddress), { timeout: 10_000, message: 'Forward restores the same passage after viewport-only reflow' }).toBeLessThanOrEqual(2);
+        }, readingAddress);
+        try {
+          await expect.poll(semanticDistance, {
+            timeout: 10_000,
+            message: 'Forward restores the same passage after viewport-only reflow',
+          }).toBeLessThanOrEqual(2);
+        } catch (error) {
+          const diagnostic = await page.evaluate(address => {
+            const flow = document.querySelector('[data-reading-route] [data-reading-flow="essay"]');
+            const node = flow?.children[address.index];
+            const rect = node?.getBoundingClientRect();
+            const heading = flow?.querySelector('h2[id]');
+            const chip = flow?.closest('[data-essay-toc-grid]')?.querySelector('.section-chip');
+            const clearance = heading && chip?.offsetHeight
+              ? parseFloat(getComputedStyle(heading).scrollMarginTop) || 96 : 96;
+            const line = Math.max(innerHeight * 0.34, heading ? clearance + 8 : 0);
+            const top = flow && node && rect
+              ? node.offsetParent === flow
+                ? flow.getBoundingClientRect().top + flow.clientTop + node.offsetTop : rect.top
+              : null;
+            const historyState = history.state;
+            return {
+              at: performance.now(), href: location.href, scrollY: window.scrollY,
+              viewport: { width: innerWidth, height: innerHeight },
+              historyLength: history.length,
+              historyState: historyState && { key: historyState.key ?? null, idx: historyState.idx ?? null },
+              expected: address,
+              actual: node && rect ? {
+                index: address.index, top, height: rect.height,
+                line, semanticDistance: top === null ? null : Math.abs(top + rect.height * address.fraction + address.gap - line),
+                text: node.textContent?.slice(0, 120) ?? '',
+              } : null,
+              recentNativeTrace: (window.__tlpNativeHistoryTrace ?? []).slice(-18).map(event => ({
+                kind: event.kind,
+                at: Math.round(event.at),
+                hashTail: event.hash?.slice(-24) ?? null,
+                scrollY: event.scrollY,
+                historyLength: event.historyLength,
+                stateKey: event.state?.key?.slice(0, 8) ?? null,
+                stateIndex: event.state?.idx ?? null,
+                eventKey: event.eventState?.key?.slice(0, 8) ?? null,
+                eventIndex: event.eventState?.idx ?? null,
+                writtenKey: event.writtenState?.key?.slice(0, 8) ?? null,
+                writtenIndex: event.writtenState?.idx ?? null,
+                label: event.label ?? null,
+                trusted: event.trusted ?? null,
+                readerKey: event.key ?? null,
+              })),
+            };
+          }, readingAddress).catch(captureError => ({ captureError: String(captureError) }));
+          const evidence = { diagnostic };
+          const body = JSON.stringify(evidence);
+          console.error('NATIVE_FRAGMENT_REFLOW_DIAGNOSTIC ' + body);
+          await testInfo.attach('native-fragment-reflow-diagnostic.json', {
+            body: JSON.stringify(evidence, null, 2),
+            contentType: 'application/json',
+          });
+          throw new Error(String(error) + '\nNATIVE_FRAGMENT_REFLOW_DIAGNOSTIC ' + body);
+        }
         observations.reflow = { address: readingAddress, ...(await settledDocument(page)) };
         expect(observations.reflow.stateKey).toBe(a2.stateKey);
         expect(observations.reflow.stateIndex).toBe(a2.stateIndex);

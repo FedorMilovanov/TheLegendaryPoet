@@ -513,7 +513,63 @@ test.describe('poets result status accessibility', () => {
       await scrollTop.click();
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(10);
       await expect(picker).toHaveAttribute('data-reading-visible', 'false');
-      await expect(trigger).toBeVisible();
+      try {
+        await expect(trigger).toBeVisible();
+      } catch (error) {
+        const diagnostic = await page.evaluate(() => {
+          const picker = document.querySelector('[data-poem-picker]');
+          const trigger = picker?.querySelector('summary');
+          const scrollTop = document.querySelector('.scroll-top-btn');
+          const inspect = (node) => {
+            if (!node) return null;
+            const style = getComputedStyle(node);
+            const rect = node.getBoundingClientRect();
+            return {
+              tag: node.tagName,
+              className: typeof node.className === 'string' ? node.className : '',
+              rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom },
+              visibility: style.visibility,
+              opacity: style.opacity,
+              display: style.display,
+              pointerEvents: style.pointerEvents,
+              transform: style.transform,
+              transitionProperty: style.transitionProperty,
+              transitionDuration: style.transitionDuration,
+              transitionDelay: style.transitionDelay,
+              animations: node.getAnimations().map(animation => ({
+                playState: animation.playState,
+                currentTime: animation.currentTime,
+                effect: animation.effect?.getTiming(),
+              })),
+            };
+          };
+          return {
+            at: performance.now(),
+            href: location.href,
+            scrollY: window.scrollY,
+            pickerAttributes: picker ? Object.fromEntries(Array.from(picker.attributes).map(attribute => [attribute.name, attribute.value])) : null,
+            picker: inspect(picker),
+            trigger: inspect(trigger),
+            scrollTop: inspect(scrollTop),
+            activeElement: document.activeElement instanceof HTMLElement ? {
+              tag: document.activeElement.tagName,
+              label: document.activeElement.getAttribute('aria-label'),
+              className: typeof document.activeElement.className === 'string' ? document.activeElement.className : '',
+            } : null,
+            styleRules: Array.from(document.styleSheets).flatMap(sheet => {
+              try { return Array.from(sheet.cssRules); } catch { return []; }
+            }).filter(rule => rule.cssText?.includes('poet-poem-picker'))
+              .map(rule => rule.cssText).slice(-12),
+          };
+        }).catch(captureError => ({ captureError: String(captureError) }));
+        const body = JSON.stringify(diagnostic);
+        console.error('POEM_PICKER_REVEAL_AFTER_SCROLL_TOP_FAILURE ' + body);
+        await testInfo.attach('poem-picker-reveal-after-scroll-top-failure.json', {
+          body: JSON.stringify(diagnostic, null, 2),
+          contentType: 'application/json',
+        });
+        throw new Error(String(error) + '\nPOEM_PICKER_REVEAL_AFTER_SCROLL_TOP_FAILURE ' + body);
+      }
     }
   });
 

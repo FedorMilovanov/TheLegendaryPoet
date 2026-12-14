@@ -273,13 +273,18 @@ test.describe('W5 premium reader certification', () => {
       await expect(page.getByRole('option', { selected: true })).toHaveAttribute('id', track);
       await input.press('Enter');
       await expect(page).toHaveURL(/\/music\/yesenin-ya-ustalym-takim-eshche-ne-byl\/?$/);
-      await expect(page.locator('main h1')).toBeVisible();
-      await opener.click();
-      await input.fill('ещё');
-      const fresh = await ids();
+      await expect(page.locator('main h1')).toHaveText('Я усталым таким ещё не был');
+      // Do not reopen the persistent palette while route focus ownership from
+      // the prior dialog is still settling; that can make the old dialog
+      // teardown race a new activation on slower Chromium/Android runners.
+      await expect(page.locator('#main-content')).toBeFocused();
       const article = after.find(id => id.startsWith('command-option-essay-'));
       expect(article).toBeTruthy();
-      expect(fresh).toContain(article);
+      await opener.click();
+      await expect(input).toBeVisible();
+      await input.fill('ещё');
+      await expect.poll(async () => ids()).toContain(article);
+      const fresh = await ids();
       expect(fresh.indexOf(article)).toBeLessThan(fresh.indexOf(track));
     } finally { release(); }
   });
