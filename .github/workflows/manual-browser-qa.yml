@@ -119,8 +119,12 @@ jobs:
           retention-days: 7
       # Fail fast on isolated WebKit lifecycle regressions before the larger Chromium/Android matrix.
       - name: Run base iPhone Safari QA in fresh browser processes
+        id: base_iphone_safari
         if: ${{ always() && steps.production_build.outcome == 'success' }}
         run: node scripts/run-webkit-process-isolated.mjs
+      - name: Verify exact-SHA Safari contour manifest
+        if: ${{ always() && steps.base_iphone_safari.outcome == 'success' }}
+        run: node scripts/validate-webkit-contour-manifest.mjs
       - name: Run Chromium and Android Chrome QA
         run: >-
           npx playwright test
