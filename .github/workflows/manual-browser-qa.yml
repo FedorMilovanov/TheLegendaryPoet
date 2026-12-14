@@ -316,7 +316,7 @@ jobs:
             --project=webkit-fine-pointer-hover \
             --workers=1 \
             --reporter=json > webkit-fine-pointer-result.json
-          jq -e '.stats.expected == 1 and .stats.passed == 1 and .stats.skipped == 0 and .stats.unexpected == 0 and .stats.flaky == 0' webkit-fine-pointer-result.json
+          jq -e '.stats.expected == 1 and .stats.skipped == 0 and .stats.unexpected == 0 and .stats.flaky == 0' webkit-fine-pointer-result.json
       - name: Upload Safari home browser QA evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
