@@ -298,6 +298,25 @@ jobs:
           --grep "closed floating picker yields to Memory Places prose|closed floating picker yields to the inline index and poem text"
           --workers=1
           --reporter=line,github
+      - name: Prove one fine-pointer WebKit live-geometry witness
+        if: ${{ always() && steps.webkit_home_build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          printf 'tested_sha=%s\n' "$TESTED_SHA" > webkit-fine-pointer-tested-head.txt
+          npx playwright test qa/hover-stability.spec.mjs \
+            --config=playwright.config.mjs \
+            --project=webkit-fine-pointer-hover \
+            --list > webkit-fine-pointer-discovery.log
+          cat webkit-fine-pointer-discovery.log
+          discovered="$(grep -F -c 'TiltCard uses live hit geometry after an in-place layout shift' webkit-fine-pointer-discovery.log || true)"
+          test "$discovered" = '1'
+          npx playwright test qa/hover-stability.spec.mjs \
+            --config=playwright.config.mjs \
+            --project=webkit-fine-pointer-hover \
+            --workers=1 \
+            --reporter=json > webkit-fine-pointer-result.json
+          jq -e '.stats.expected == 1 and .stats.passed == 1 and .stats.skipped == 0 and .stats.unexpected == 0 and .stats.flaky == 0' webkit-fine-pointer-result.json
       - name: Upload Safari home browser QA evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -308,6 +327,9 @@ jobs:
             playwright-report
             test-results
             webkit-home-preview.log
+            webkit-fine-pointer-tested-head.txt
+            webkit-fine-pointer-discovery.log
+            webkit-fine-pointer-result.json
             dist/build-budget-report.json
           if-no-files-found: warn
           retention-days: 7

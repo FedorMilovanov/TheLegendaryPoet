@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 const common = [
@@ -11,6 +13,15 @@ const common = [
 ];
 
 const hoverRoutes = ['home', 'articles', 'essay', 'poets', 'music', 'archive', 'ratings'];
+
+const artifactDir = path.resolve('qa-artifacts');
+const contourManifestPath = path.join(artifactDir, 'webkit-base-contours.jsonl');
+fs.mkdirSync(artifactDir, { recursive: true });
+fs.writeFileSync(contourManifestPath, '');
+
+const recordContour = (record) => {
+  fs.appendFileSync(contourManifestPath, `${JSON.stringify(record)}\n`, 'utf8');
+};
 
 const animatedLifetime = 'animated modal exit lifetime';
 const suites = [
@@ -52,6 +63,16 @@ for (const [index, suite] of suites.entries()) {
   if (suite.grep) args.push('--grep', suite.grep);
 
   console.log(`\n[webkit-base-process ${index + 1}/${suites.length}] ${suite.id}`);
+  const startedAt = new Date();
+  const startedAtMs = Date.now();
+  const identity = {
+    tested_sha: process.env.TESTED_SHA || process.env.GITHUB_SHA || 'unknown',
+    contour_id: suite.id,
+    contour_index: index + 1,
+    contour_count: suites.length,
+    process_id: process.pid,
+  };
+  recordContour({ ...identity, phase: 'START', started_at: startedAt.toISOString() });
   const result = spawnSync(npx, args, {
     stdio: 'inherit',
     env: {
@@ -59,15 +80,31 @@ for (const [index, suite] of suites.entries()) {
       TLP_WEBKIT_PROCESS_ID: suite.id,
     },
   });
+  const completedAt = new Date();
+  const elapsedMs = Date.now() - startedAtMs;
+  const terminal = {
+    ...identity,
+    completed_at: completedAt.toISOString(),
+    elapsed_ms: elapsedMs,
+    exit_status: result.status,
+    signal: result.signal,
+  };
 
-  if (result.error) throw result.error;
+  if (result.error) {
+    recordContour({ ...terminal, phase: 'ERROR', error: result.error.message });
+    throw result.error;
+  }
   if (result.signal) {
+    recordContour({ ...terminal, phase: 'SIGNAL' });
     console.error(`[webkit-base-process] ${suite.id} terminated by ${result.signal}`);
     process.exit(1);
   }
   if (result.status !== 0) {
+    recordContour({ ...terminal, phase: 'FAIL' });
     console.error(`[webkit-base-process] ${suite.id} failed with status ${result.status}`);
     failedSuites.push({ id: suite.id, status: result.status ?? 1 });
+  } else {
+    recordContour({ ...terminal, phase: 'PASS' });
   }
 }
 
