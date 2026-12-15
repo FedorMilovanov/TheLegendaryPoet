@@ -122,7 +122,7 @@
       "routeId": "home",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "6e97049f522414b2bebba5649468ac6803cb90b949de95ab04d4cd06babc04b3"
+      "fingerprint": "e492a62f36f93e67af6259d6d3f4332d41218be8504e12c5c80a549b81db7468"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/",
@@ -130,7 +130,7 @@
       "routeId": "poets",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "8912c0dc68bfff95bacb538dfd36f3ae1807cabec44e0d3e4df4fc7ca1aa13c7"
+      "fingerprint": "70e3507037c14371f4f83ec50509c06d0a3b1e7e73b44c7d50e59f8cbd017721"
     },
     {
       "url": "https://thelegendarypoet.ru/ratings/",
@@ -138,7 +138,7 @@
       "routeId": "ratings",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "975f7032842aeabd7dd7189f04c58287f805a94e68113ae5da829424b970f491"
+      "fingerprint": "2f9ac94d0f7e0ed4303dc2d032cccd0fab6b101f54f7647b4cf9e171c4036aeb"
     },
     {
       "url": "https://thelegendarypoet.ru/articles/",
