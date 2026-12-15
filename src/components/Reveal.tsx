@@ -18,6 +18,7 @@ interface RevealProps {
 interface ReliableInViewOptions {
   threshold?: number;
   once?: boolean;
+  enabled?: boolean;
 }
 
 interface ReliableInViewResult<T extends HTMLElement> {
@@ -27,7 +28,21 @@ interface ReliableInViewResult<T extends HTMLElement> {
 
 const BOOTSTRAP_CHECK_DELAYS_MS = [0, 80, 240, 600, 1_200, 2_200] as const;
 const GEOMETRY_FALLBACK_DELAY_MS = 96;
-const REVEAL_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const REVEAL_MOTION_QUERY = '(hover: hover) and (pointer: fine) and (min-width: 1025px) and (prefers-reduced-motion: no-preference)';
+
+function useRevealMotionEligibility() {
+  const [enabled, setEnabled] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia(REVEAL_MOTION_QUERY);
+    const update = () => setEnabled(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  return enabled;
+}
 
 function hiddenTransform(direction: Direction, distance: number) {
   const offsets: Record<Direction, { x: number; y: number }> = {
@@ -38,19 +53,22 @@ function hiddenTransform(direction: Direction, distance: number) {
     none: { x: 0, y: 0 },
   };
   const { x, y } = offsets[direction];
-  return `translate3d(${x}px, ${y}px, 0)`;
+  return x + 'px ' + y + 'px';
 }
 
 export function useReliableInView<T extends HTMLElement>({
   threshold = 0.1,
   once = true,
+  enabled = true,
 }: ReliableInViewOptions = {}): ReliableInViewResult<T> {
   const ref = useRef<T>(null);
   const [inView, setInView] = useState(false);
 
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    // Static touch, compact and reduced-motion surfaces are already readable.
+    // Do not install observers, scroll listeners or bootstrap timers for them.
+    if (!element || !enabled) return;
 
     const boundedThreshold = Math.min(1, Math.max(0, threshold));
     let revealed = false;
@@ -160,7 +178,7 @@ export function useReliableInView<T extends HTMLElement>({
       window.visualViewport?.removeEventListener('scroll', scheduleGeometryCheck);
       window.visualViewport?.removeEventListener('resize', scheduleGeometryCheck);
     };
-  }, [once, threshold]);
+  }, [enabled, once, threshold]);
 
   return { ref, inView };
 }
@@ -176,29 +194,25 @@ export default function Reveal({
   once = true,
   blur = true,
 }: RevealProps) {
-  const { ref, inView } = useReliableInView<HTMLDivElement>({ threshold, once });
+  const motionEligible = useRevealMotionEligibility();
+  const { ref, inView } = useReliableInView<HTMLDivElement>({ threshold, once, enabled: motionEligible });
   const prefersReduced = useReducedMotion();
   const revealed = Boolean(prefersReduced || inView);
-  const transition = prefersReduced
-    ? 'none'
-    : [
-        `opacity ${duration}s ${REVEAL_EASING} ${delay}s`,
-        `transform ${duration}s ${REVEAL_EASING} ${delay}s`,
-        `filter ${duration}s ${REVEAL_EASING} ${delay}s`,
-      ].join(', ');
-  const style: CSSProperties = {
-    opacity: revealed ? 1 : 0,
-    transform: revealed ? 'translate3d(0, 0, 0)' : hiddenTransform(direction, distance),
-    filter: !revealed && blur && !prefersReduced ? 'blur(6px)' : 'blur(0px)',
-    transition,
-    willChange: revealed ? 'auto' : 'opacity, transform, filter',
-  };
+  // The stylesheet owns visual eligibility and presentation. Content is
+  // readable by default; only the fine-pointer desktop policy may animate it.
+  const style = {
+    '--reveal-offset': hiddenTransform(direction, distance),
+    '--reveal-blur': blur ? 'blur(6px)' : 'blur(0px)',
+    '--reveal-duration': duration + 's',
+    '--reveal-delay': delay + 's',
+  } as CSSProperties;
 
   return (
     <div
       ref={ref}
       className={className}
       data-reveal-state={revealed ? 'visible' : 'hidden'}
+      data-reveal-motion={motionEligible ? 'active' : 'static'}
       style={style}
     >
       {children}

@@ -27,7 +27,7 @@ try {
   const file = path.resolve(ledgerArg), directory = path.dirname(file);
   if (command !== 'append') {
     const state = replay(read(file).events);
-    console.log(JSON.stringify(command === 'next' ? { shot: nextShot(state, route), active: state.active } : state, null, 2));
+    console.log(JSON.stringify(command === 'next' ? { shot: state.task ? nextShot(state, route) : null, active: state.active, task: state.task } : state, null, 2));
   } else {
     // Caller chooses the existing project audit directory; never create a second workspace.
     const event = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -37,6 +37,7 @@ try {
     try {
       const ledger = fs.existsSync(file) ? read(file) : { version: 1, events: [] };
       const state = replay(ledger.events);
+      if (event.type === 'start' && !state.task) throw new Error('record current task-mode before any new image start');
       if (event.type === 'finish' && Array.isArray(event.candidates)) {
         for (const c of event.candidates) {
           // A supplied file proof is not trusted. Recompute from the actual local bytes.
@@ -72,7 +73,7 @@ try {
       try { fs.writeFileSync(out, JSON.stringify(updated, null, 2) + '\n'); fs.fsyncSync(out); }
       finally { fs.closeSync(out); }
       fs.renameSync(tmp, file); tmp = undefined;
-      console.log(JSON.stringify({ active: next.active, stopped: next.stopped, shots: next.shots.map(s => ({ id: s.id, status: s.status, accepted: s.accepted })), routes: next.routes.map(r => ({ id: r.id, blocked: r.blocked, failures: r.failures, pilotPassed: r.pilotPassed })) }, null, 2));
+      console.log(JSON.stringify({ active: next.active, stopped: next.stopped, task: next.task, shots: next.shots.map(s => ({ id: s.id, status: s.status, accepted: s.accepted })), routes: next.routes.map(r => ({ id: r.id, blocked: r.blocked, failures: r.failures, pilotPassed: r.pilotPassed })) }, null, 2));
     } finally {
       if (tmp) fs.rmSync(tmp, { force: true });
       fs.closeSync(fd); fs.unlinkSync(lock);

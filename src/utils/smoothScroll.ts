@@ -1,5 +1,12 @@
 const FIXED_HEADER_OFFSET = 96;
 const pauseTokens = new Set<symbol>();
+let beforeFirstPause: (() => void) | undefined;
+
+/** The existing route coordinator may sample the uncovered reader once. */
+export function registerBeforeScrollPause(capture: () => void) {
+  beforeFirstPause = capture;
+  return () => { if (beforeFirstPause === capture) beforeFirstPause = undefined; };
+}
 
 // A malformed URL fragment is an unresolved target, not a reader crash.
 export function decodeHash(hash: string) {
@@ -15,6 +22,7 @@ export function decodeHash(hash: string) {
  */
 export function pauseSmoothScroll(reason = 'overlay') {
   const token = Symbol(reason);
+  if (pauseTokens.size === 0) beforeFirstPause?.();
   pauseTokens.add(token);
   let released = false;
 

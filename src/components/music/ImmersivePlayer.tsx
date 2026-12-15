@@ -25,7 +25,7 @@ export default function ImmersivePlayer() {
   const {
     currentTrack,
     immersiveOpen,
-    immersiveInvokerRef,
+    immersiveReturnFocusRef,
     playing,
     ended,
     status,
@@ -54,7 +54,7 @@ export default function ImmersivePlayer() {
     deferReleaseUntilUnmount: true,
     dialogRef,
     initialFocusRef: closeButtonRef,
-    returnFocusRef: immersiveInvokerRef,
+    returnFocusResolverRef: immersiveReturnFocusRef,
     onClose: closeImmersive,
     label: 'immersive-player',
   });
@@ -116,36 +116,32 @@ export default function ImmersivePlayer() {
             tabIndex={-1}
             style={getTrackThemeStyle(currentTrack)}
           >
-            {currentTrack.wideCoverUrl && (
-              <motion.div
-                key={currentTrack.id + '-backdrop'}
-                initial={{ scale: 1.06, opacity: 0 }}
-                animate={{ scale: playing ? 1.025 : 1.04, opacity: 0.72 }}
-                exit={{ opacity: 0, transition: { duration: 0.4, ease: 'easeInOut' } }}
-                transition={{ scale: { duration: 8, ease: 'easeOut' }, opacity: { duration: 0.7 } }}
-                className="fixed inset-0 -z-30"
-              >
+            {/* One static viewport background; the native root owns the fade.
+                Independent fixed, animated and filtered layers starve WebKit's
+                paint clock when the entire dialog is composited. */}
+            <div className="pointer-events-none fixed inset-0 -z-10 isolate overflow-hidden" aria-hidden="true">
+              {currentTrack.wideCoverUrl && (
                 <ResilientImage
+                  key={currentTrack.id + '-backdrop'}
                   src={currentTrack.wideCoverUrl}
                   alt=""
-                  aria-hidden="true"
                   priority
                   sizes="100vw"
-                  className="h-full w-full object-cover"
-                  style={{ objectPosition: theme.heroPosition }}
+                  className="absolute inset-0 -z-30 h-full w-full object-cover"
+                  style={{ objectPosition: theme.heroPosition, opacity: 0.72 }}
                 />
-              </motion.div>
-            )}
-            <div className="fixed inset-0 -z-20 bg-[linear-gradient(90deg,rgba(3,4,5,.94)_0%,rgba(3,4,5,.64)_44%,rgba(3,4,5,.4)_70%,rgba(3,4,5,.8)_100%)]" />
-            <div className="fixed inset-0 -z-20 bg-gradient-to-b from-black/20 via-transparent to-[#030405]" />
-            <div className="fixed inset-0 -z-10" style={{ background: 'radial-gradient(circle at 22% 28%, color-mix(in srgb, var(--track-accent) 16%, transparent), transparent 32%), radial-gradient(circle at 76% 34%, color-mix(in srgb, var(--track-secondary) 14%, transparent), transparent 30%)' }} />
-            <div className="pointer-events-none fixed inset-0 -z-10 opacity-[0.08] [background-image:linear-gradient(rgba(255,255,255,.08)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.08)_1px,transparent_1px)] [background-size:72px_72px]" />
+              )}
+              <div className="absolute inset-0 -z-20 bg-[linear-gradient(90deg,rgba(3,4,5,.94)_0%,rgba(3,4,5,.64)_44%,rgba(3,4,5,.4)_70%,rgba(3,4,5,.8)_100%)]" />
+              <div className="absolute inset-0 -z-20 bg-gradient-to-b from-black/20 via-transparent to-[#030405]" />
+              <div className="absolute inset-0 -z-10" style={{ background: 'radial-gradient(circle at 22% 28%, color-mix(in srgb, var(--track-accent) 16%, transparent), transparent 32%), radial-gradient(circle at 76% 34%, color-mix(in srgb, var(--track-secondary) 14%, transparent), transparent 30%)' }} />
+              <div className="absolute inset-0 -z-10 opacity-[0.08] [background-image:linear-gradient(rgba(255,255,255,.08)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.08)_1px,transparent_1px)] [background-size:72px_72px]" />
+            </div>
 
-            <button ref={closeButtonRef} type="button" onClick={closeImmersive} className="fixed right-4 top-[calc(1rem_+_env(safe-area-inset-top))] z-30 inline-flex min-h-11 items-center gap-2 rounded-full border border-white/14 bg-black/48 px-4 text-xs font-bold text-white/68 shadow-xl backdrop-blur-xl transition hover:border-white/30 hover:bg-black/62 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:right-7 sm:top-7"><Minimize2 size={16} /> Выйти</button>
+            <button ref={closeButtonRef} type="button" onClick={closeImmersive} className="fixed right-4 top-[calc(1rem_+_env(safe-area-inset-top))] z-30 inline-flex min-h-11 items-center gap-2 rounded-full border border-white/14 bg-black/70 px-4 text-xs font-bold text-white/68 shadow-xl transition hover:border-white/30 hover:bg-black/62 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:right-7 sm:top-7"><Minimize2 size={16} /> Выйти</button>
 
             <div className="mx-auto grid min-h-[100svh] max-w-7xl items-center gap-8 px-5 pb-[calc(4rem_+_env(safe-area-inset-bottom))] pt-[calc(6.5rem_+_env(safe-area-inset-top))] sm:px-8 lg:grid-cols-[minmax(280px,420px)_1fr] lg:gap-16 lg:px-12">
               <motion.div key={currentTrack.id + '-artwork'} initial={{ opacity: 0, x: -26 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.12, duration: 0.65, ease: [0.16, 1, 0.3, 1] }} className="relative mx-auto w-full max-w-[min(72vw,420px)] lg:max-w-[420px]">
-                <div className="absolute -inset-10 rounded-full blur-3xl" style={{ background: 'radial-gradient(circle, color-mix(in srgb, var(--track-secondary) 20%, transparent), transparent 68%)' }} />
+                <div className="absolute -inset-10 rounded-full" style={{ background: 'radial-gradient(circle, color-mix(in srgb, var(--track-secondary) 20%, transparent), transparent 68%)' }} />
                 <div className="relative aspect-square overflow-hidden rounded-[2rem] border border-white/16 bg-black shadow-[0_45px_130px_rgba(0,0,0,.72)]">
                   {currentTrack.coverUrl && (
                     <ResilientImage
@@ -157,7 +153,7 @@ export default function ImmersivePlayer() {
                     />
                   )}
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/48 via-transparent to-white/[0.06]" />
-                  <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between rounded-2xl border border-white/10 bg-black/46 px-4 py-3 text-[9px] font-bold uppercase tracking-[0.16em] text-white/58 backdrop-blur-xl">
+                  <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between rounded-2xl border border-white/10 bg-black/70 px-4 py-3 text-[9px] font-bold uppercase tracking-[0.16em] text-white/58">
                     <span aria-live="polite">{status === 'error' ? 'Нужна повторная загрузка' : busy ? 'Подготовка аудио' : playing ? 'Сейчас звучит' : ended ? 'Прослушано' : 'Пауза'}</span>
                     <span className="tabular-nums">{formatAudioTime(currentTime)} / {formatAudioTime(totalDuration)}</span>
                   </div>

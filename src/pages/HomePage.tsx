@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import { Link } from '../components/ui/Link';
-import { motion, useSpring, useTransform } from 'framer-motion';
-import { poets, musicTracks } from '../data/poets';
+import { motion } from 'framer-motion';
+import { canonicalPoemCount, poets, musicTracks } from '../data/poets';
 import { getBrowserEssayCatalog } from '../data/essays/browserEssayData';
 import PoetCard from '../components/PoetCard';
 import MagneticButton from '../components/MagneticButton';
@@ -10,7 +10,7 @@ import { BookMonogramIcon, RutubeIcon, YouTubeIcon, VKIcon } from '../components
 import HeroPoetWindow from '../components/home/HeroPoetWindow';
 import { ArrowRight, Quote, BookOpen, FileText, AudioWaveform, Star, Sparkles } from '../components/PremiumIcons';
 import KineticText from '../components/KineticText';
-import Reveal, { useReliableInView } from '../components/Reveal';
+import Reveal from '../components/Reveal';
 import PoemOfDay from '../components/PoemOfDay';
 import { asset } from '../utils/asset';
 import { useSeo } from '../hooks/useSeo';
@@ -100,13 +100,13 @@ function HeroTitle() {
 
 function HeroSection() {
   return (
-    <section className="relative min-h-[100svh] overflow-hidden bg-[#020811] pt-24">
+    <section className="home-hero-section relative min-h-[100svh] overflow-hidden bg-[#020811] pt-24">
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,212,255,0.14),transparent_48%)]" />
         <div className="absolute inset-0 bg-gradient-to-b from-[#050505]/20 via-transparent to-[#050505]" />
         <div className="absolute inset-x-0 top-24 mx-auto h-[460px] max-w-6xl rounded-full bg-cyan-500/10 blur-[90px]" />
       </div>
-      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-6rem)] max-w-7xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6 lg:px-8">
+      <div className="home-hero-content relative z-10 mx-auto flex min-h-[calc(100svh-6rem)] max-w-7xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6 lg:px-8">
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }} className="w-full">
           <div className="hero-poet-gallery mx-auto mb-16 max-w-5xl">
             <div className="hero-poet-grid grid items-end gap-4 sm:gap-5 lg:gap-7">
@@ -162,22 +162,9 @@ function HeroSection() {
   );
 }
 
-function AnimatedCounter({ value }: { value: number }) {
-  const { ref, inView: isInView } = useReliableInView<HTMLDivElement>({ once: true, threshold: 0.1 });
-  const springValue = useSpring(0, { stiffness: 40, damping: 15, restDelta: 0.001 });
-  const displayValue = useTransform(springValue, (latest: number) => Math.floor(latest));
-  useEffect(() => {
-    if (isInView) {
-      const timer = setTimeout(() => { springValue.set(value); }, 150);
-      return () => clearTimeout(timer);
-    }
-  }, [isInView, springValue, value]);
-  return <div ref={ref} className="inline"><motion.span>{displayValue}</motion.span></div>;
-}
-
 const staticStats = [
   { icon: BookOpen, label: 'Поэтов в базе', getValue: () => poets.length },
-  { icon: FileText, label: 'Текстов стихов', getValue: () => poets.reduce((acc, p) => acc + p.poems.length, 0) },
+  { icon: FileText, label: 'Текстов стихов', getValue: () => canonicalPoemCount },
   { icon: AudioWaveform, label: 'Аудио-треков', getValue: () => musicTracks.length },
 ];
 
@@ -225,7 +212,7 @@ function StatsSection({ visitKey }: { visitKey: string }) {
                   {value === null ? (
                     <span aria-label="Количество исследований пока недоступно">—</span>
                   ) : (
-                    <AnimatedCounter value={value} />
+                    <span>{value}</span>
                   )}
                 </div>
                 <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-100/52">{stat.label}</div>
@@ -241,7 +228,7 @@ function StatsSection({ visitKey }: { visitKey: string }) {
 export default function HomePage() {
   const location = useLocation();
   useSeo({
-    title: 'THE LEGENDARY POET | Поэзия, анализ, история',
+    title: 'THE LEGENDARY POET — Поэзия, анализ, история',
     description: 'Великие русские поэты: биографии, тексты стихов, глубокий литературный и — где это оправдано — христианский разбор. Пушкин, Лермонтов, Ахматова, Есенин, Блок и другие.',
     path: '/',
   });

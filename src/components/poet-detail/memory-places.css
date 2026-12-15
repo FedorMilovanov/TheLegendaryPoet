@@ -78,19 +78,6 @@
 .memory-gallery-control { width: 44px; height: 44px; border: 1px solid #65666a; border-radius: 50%; }
 .memory-gallery-control:disabled { opacity: .45; cursor: default; }
 .memory-gallery-control:focus-visible { outline: 2px solid #e8d6a7; outline-offset: 3px; }
-/* The stage has a definite two-dimensional size, independent of the image.
-   Auto margins center fitting images and preserve accessible scroll origins
-   when a zoomed image is larger than the stage. */
-.memory-gallery-stage {
-  container-type: size;
-  --memory-fit-width: min(100cqw, calc(100cqh * var(--memory-photo-ratio)), var(--memory-photo-native));
-}
-.memory-gallery-stage:focus-visible { outline: 2px solid #e8d6a7; outline-offset: -2px; }
-.memory-gallery-stage img {
-  display: block; flex: none; margin: auto;
-  width: var(--memory-fit-width); height: auto; aspect-ratio: var(--memory-photo-ratio); object-fit: contain; max-width: none; max-height: none;
-}
-.memory-gallery-stage[data-zoom="true"] img { width: calc(2 * var(--memory-fit-width)); }
 .memory-gallery-caption { max-height: 28dvh; overflow: auto; width: min(100%, 70rem); margin-inline: auto; overflow-wrap: anywhere; }
 
 /* Cutouts are editorial previews, not extra gallery photographs. */
@@ -118,7 +105,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .memory-gallery-stage[data-reveal="true"]::before {
     content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: var(--memory-reveal-preview) center / var(--memory-fit-width) auto no-repeat;
+    background: var(--memory-reveal-preview) center / var(--reader-fit-width) auto no-repeat;
   }
   .memory-gallery-stage[data-reveal="true"] img { position: relative; z-index: 1; }
   .memory-gallery-stage[data-reveal="true"] img[data-image-state="loading"] { opacity: 0; }

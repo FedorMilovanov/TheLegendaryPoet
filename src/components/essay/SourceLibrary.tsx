@@ -113,7 +113,12 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
           event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>('a[href^="#source-"]');
-      if (link?.hash === window.location.hash) {
+      // Compare the authored fragment, not the URL-resolved .hash property.
+      // WebKit can resolve a fragment-only link against a stale <base> URL
+      // containing a malformed current fragment and mistake a new citation
+      // for a repeat activation, preventing native hash navigation.
+      const href = link?.getAttribute('href');
+      if (href && href === window.location.hash) {
         event.preventDefault();
         revealLinkedSource(true);
       }
@@ -141,7 +146,7 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
           </div>
           <h2 className="font-serif text-3xl theme-text">Документы, тексты и исследования</h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed theme-functional-muted">
-            Сначала показаны первичные тексты и архивы; интерпретации отделены от документов.
+            Номера источников соответствуют ссылкам в тексте статьи. Фильтры позволяют отдельно просматривать документы, архивы и исследования.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.14em] theme-functional-muted">

@@ -60,7 +60,7 @@ export default function ArticleRenderer({
   const references = buildSourceReferences(sources);
 
   return (
-    <div className="essay-body flow-root" lang="ru">
+    <div data-reading-flow="essay" className="essay-body relative flow-root" lang="ru">
       {blocks.map((block, i) => {
         const sectionNumber = block.type === 'section' ? ++sectionCount : undefined;
         const sourceIds = 'sourceIds' in block ? block.sourceIds : undefined;
@@ -76,11 +76,9 @@ export default function ArticleRenderer({
             distance={18}
             once
             /*
-             * No permanent `will-change-transform` here. Reveal already sets
-             * will-change while it animates and drops it to `auto` once the
-             * block is revealed; a static class re-pins every block (152 on the
-             * longest essay) as its own composited layer for the whole session,
-             * which starves the compositor that the hover tilt depends on.
+             * Do not pin every article block as a composited layer. The
+             * shared Reveal policy owns eligible desktop entrance motion;
+             * compact/touch and settled content do not need will-change.
              */
             className={layout.className}
           >

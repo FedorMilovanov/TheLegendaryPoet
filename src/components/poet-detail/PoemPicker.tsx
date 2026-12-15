@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ChevronDown } from 'lucide-react';
 import { useLocation } from 'react-router';
 import type { Poem } from '../../types/poet';
+import './PoemPicker.css';
 
 interface PoemPickerProps {
   poems: Poem[];
 }
 
-/** Persistent shortcut to the existing canonical poem anchors. */
+/** Hero shortcut to canonical poem anchors; the inline index owns navigation during long-form reading. */
 export default function PoemPicker({ poems }: PoemPickerProps) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
   // Router location observes both native fragment navigation and SPA search.
   const { hash: currentHash } = useLocation();
   const [heroVisible, setHeroVisible] = useState(true);
   const [indexVisible, setIndexVisible] = useState(false);
+  const [readingVisible, setReadingVisible] = useState(false);
 
   useEffect(() => {
     const hero = document.querySelector('.poet-hero-surface');
@@ -24,6 +26,49 @@ export default function PoemPicker({ poems }: PoemPickerProps) {
     observer.observe(hero);
     return () => observer.disconnect();
   }, []);
+
+  // Long-form poem text and Memory Places both own the reading surface.
+  // Keep the closed floating shortcut out of either section so it cannot cover
+  // verse or exhibit prose. Memory Places is lazy-loaded, so discover its
+  // section once without polling or touching the shared page shell.
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') {
+      setReadingVisible(false);
+      return;
+    }
+    const intersecting = new Set<Element>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) intersecting.add(entry.target);
+        else intersecting.delete(entry.target);
+      }
+      setReadingVisible(intersecting.size > 0);
+    }, { rootMargin: '80px 0px 80px 0px' });
+
+    const heading = document.querySelector('.poet-lyric-heading');
+    const readingSurface = heading?.parentElement;
+    if (readingSurface) observer.observe(readingSurface);
+
+    let mutationObserver: MutationObserver | undefined;
+    const observeMemoryPlaces = () => {
+      const memoryPlaces = document.querySelector('#memory-places');
+      if (!memoryPlaces) return false;
+      observer.observe(memoryPlaces);
+      mutationObserver?.disconnect();
+      return true;
+    };
+
+    if (!observeMemoryPlaces() && typeof MutationObserver !== 'undefined' && document.body) {
+      mutationObserver = new MutationObserver(() => { observeMemoryPlaces(); });
+      mutationObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    return () => {
+      mutationObserver?.disconnect();
+      observer.disconnect();
+      intersecting.clear();
+    };
+  }, [poems.length]);
 
   // The inline index already provides the same navigation. Suppress the
   // redundant closed shortcut while the index is in the reading viewport.
@@ -70,8 +115,8 @@ export default function PoemPicker({ poems }: PoemPickerProps) {
   };
 
   return (
-    <details ref={detailsRef} className="poet-poem-picker" data-poem-picker data-hero-visible={heroVisible ? 'true' : 'false'} data-index-visible={indexVisible ? 'true' : 'false'}>
-      <summary>
+    <details ref={detailsRef} className="poet-poem-picker" data-poem-picker data-hero-visible={heroVisible ? 'true' : 'false'} data-index-visible={indexVisible ? 'true' : 'false'} data-reading-visible={readingVisible ? 'true' : 'false'}>
+      <summary aria-label="Выбрать стихотворение" title="Выбрать стихотворение">
         <BookOpen size={17} aria-hidden="true" />
         <span>Выбрать стих</span>
         <span className="poet-poem-picker-count" aria-label={poems.length + ' стихотворений'}>{poems.length}</span>
