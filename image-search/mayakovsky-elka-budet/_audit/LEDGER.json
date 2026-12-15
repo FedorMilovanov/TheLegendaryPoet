@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "events": [
+    {
+      "type": "route",
+      "route": "idpack-battles",
+      "medium": "arena",
+      "capability": "explicit-input",
+      "session": "arena-agent-mode-32c8780c",
+      "method": "multi-input image generation with offer_options candidates; i2i face refits as image-to-image edits; RECOVERED registration after environment reset — prior chain (witness sha b8bc23620e65ad55, pilotPassed=true, failures=0) lost, re-attested from Drive files and session outcomes"
+    },
+    {
+      "type": "plan",
+      "shot": "FACEPATCH43",
+      "brief": "FACEPATCH.local.md face-patch of IDPACK-07 №43 «Крупный» (owner-selected FACE34=43-1): restore §1 Vladimir Mayakovsky 1924 identity on the owner-picked frame while preserving pose, gaze direction, expression, head scale, lighting and §2 dark coat. Original generated face is a stand-in, not identity. Recovery note: prior ledger chain lost to environment reset; plan rebuilt from session memory and Drive-verified files (№43 sha 168ac525… matches pre-reset record).",
+      "function": "face-restoration",
+      "composition": "krupno-facepatch-closeup-winter",
+      "camera": "portrait close-up, three-quarter left, eye-level, shallow depth, snowy forest bokeh",
+      "ratio": [
+        3,
+        2
+      ],
+      "refs": [
+        {
+          "id": "hist-rodchenko",
+          "role": "identity",
+          "source": "Moma collection work 56438, Aleksandr Rodchenko: Vladimir Mayakovsky 1924 (refs/atlas/hist-rodchenko-moma56438.jpg)"
+        },
+        {
+          "id": "crop43",
+          "role": "framing",
+          "source": "facepatch43-crop.png cut x=240,y=20,w=1440,h=1080 from №43-krupno (Drive 1TnNzG_mF-QqgEQpIeLfiCywZ7r1n9tMY)"
+        }
+      ],
+      "historyRequired": true,
+      "identityRequired": true,
+      "historySource": "Rodchenko 1924 photographic portraits of Mayakovsky (Moma 56438/56442)",
+      "recovery": {
+        "kind": "partial recovery, not replay",
+        "witnessLedgerSha": "b8bc23620e65ad55",
+        "note": "original LEDGER lost to environment reset; receipts are Drive files + session outcomes; prompts reconstructed from memory"
+      }
+    },
+    {
+      "type": "start",
+      "shot": "FACEPATCH43",
+      "route": "idpack-battles",
+      "attempt": "P49-B02",
+      "outputs": 2,
+      "confirmedRefs": [
+        "hist-rodchenko",
+        "crop43"
+      ],
+      "inputEvidence": "image inputs delivered: facepatch43-crop.png (1440x1080) + hist-rodchenko-moma56438.jpg; framing-locked prompt «do not change the framing at all — same head size and position, eyes/nose/mouth at exactly the same places»; model returned 2336x1752 (exact 4:3, uniform scale 1.62), LANCZOS-resized to crop size",
+      "briefEvidence": "FRAMING-LOCKED i2i refit per FACEPATCH.local.md §1 identity + crop framing; owner compared 2 candidates and selected option 2/2 (arena offer_options result)"
+    },
+    {
+      "type": "finish",
+      "attempt": "P49-B02",
+      "candidates": [
+        {
+          "id": "49-1",
+          "verdict": "hold",
+          "review": "i2i refit preserves framing exactly (phase correlation dx=0 dy=0 corr=0.968 after uniform rescale; tone delta (-5.3,-6.8,-6.2)) — face refined toward §1 identity, but full-frame §1 likeness awaits owner acceptance; delivered at 2336x1752 (4:3, not the shot 3:2)",
+          "defects": [
+            "other"
+          ],
+          "file": {
+            "path": "../w85/carrier/run/idpack/W85-32c8780c-49-facepatch43-i2i.png",
+            "sha256": "d54e19bb457ba0af2852215197d04275ed8f44b5fe59939e4533656324fa4d0e",
+            "width": 2336,
+            "height": 1752,
+            "decoded": true
+          }
+        },
+        {
+          "id": "49-2",
+          "verdict": "pass",
+          "review": "naive soft-mask composite: i2i head region (ellipse c(296,620) r(310,360), blur60, hard-zero tail) pasted into a COPY of the original frame; tone delta (-5.3,-6.8,-6.2) matched on masked means; OUTSIDE-MASK PIXELS EXACT (max diff 0.0); no second ear contour (ear outside mask), no sky halo, no neck seam; anaglyph RED=orig/CYAN=i2i shows eyes/nose/mouth grey (aligned); visual QA passes; exact 3:2",
+          "defects": [],
+          "qa": {
+            "scene": true,
+            "standalone": true,
+            "distinct": true,
+            "realism": true,
+            "history": true,
+            "identity": true
+          },
+          "file": {
+            "path": "../w85/carrier/run/idpack/W85-32c8780c-43-krupno-facepatch.png",
+            "sha256": "16c38402184a7f8eb5dc678e71b8a70aeeaa12fa3961d4932818c2ab315b24f0",
+            "width": 1920,
+            "height": 1280,
+            "decoded": true
+          }
+        }
+      ]
+    }
+  ]
+}
