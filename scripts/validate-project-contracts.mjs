@@ -45,6 +45,14 @@ assert(lockRoot.name === governance.packageName, 'package-lock root name must ma
 assert(lockRoot.version === governance.packageVersion, 'package-lock root version must match governance.packageVersion');
 assert(lockRoot.license === governance.license, 'package-lock root license must match governance.license');
 assert(lockRoot.engines?.node === governance.nodeEngine, 'package-lock root Node engine must match governance.nodeEngine');
+
+// Node declarations describe the minimum supported runtime, not the newest available runtime.
+const minimumNodeMajor = /^([0-9]+)\./.exec(contract.runtime.minimumNode)?.[1];
+const nodeTypesPin = packageManifest.devDependencies?.['@types/node'];
+const nodeTypesMajor = /^([0-9]+)\.[0-9]+\.[0-9]+$/.exec(nodeTypesPin ?? '')?.[1];
+assert(Boolean(minimumNodeMajor) && nodeTypesMajor === minimumNodeMajor, '@types/node must be an exact pin on the minimum supported Node major');
+assert(lockRoot.devDependencies?.['@types/node'] === nodeTypesPin, 'package-lock root @types/node pin must match package.json');
+assert(packageLock.packages?.['node_modules/@types/node']?.version === nodeTypesPin, 'locked @types/node version must match the exact declaration pin');
 assert(exists(governance.releasePolicy), `release policy does not exist: ${governance.releasePolicy}`);
 
 if (exists(governance.releasePolicy)) {
