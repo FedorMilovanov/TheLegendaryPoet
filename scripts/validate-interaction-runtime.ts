@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
-const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
+const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8').replace(/\r\n?/g, '\n');
 const failures: string[] = [];
 const expect = (condition: unknown, message: string) => {
   if (!condition) failures.push(message);
@@ -37,6 +37,8 @@ const fakeWindow = {
   scrollX: 7,
   scrollY: 321,
   innerWidth: 1200,
+  location: { href: 'https://thelegendarypoet.ru/music' },
+  history: { state: { key: 'original' } },
   getComputedStyle: () => ({ paddingRight: '4px' }),
   scrollTo: (x: number, y: number) => scrollCalls.push([x, y]),
   dispatchEvent: (event: Event) => {
@@ -366,6 +368,33 @@ Object.assign(fakeDocument, { visibilityState: 'visible' });
   }
 }
 
+// The same logical control may remount; a new route entry or track may not
+// receive the old modal's deferred focus.
+const { captureScopedFocusTarget } = await import('../src/utils/focusRuntime');
+{
+  const original = connectedRoot();
+  const replacement = connectedRoot();
+  let current: HTMLElement | null = original;
+  let track: string | undefined = 'first';
+  const resolve = captureScopedFocusTarget(() => current, () => track);
+  expect(resolve() === original, 'retained mini invoker must resolve');
+  current = null;
+  expect(resolve() === null, 'unmounted mini invoker must not resolve stale DOM');
+  current = replacement;
+  expect(resolve() === replacement, 'same-track replacement must resolve at focus time');
+  track = 'second';
+  expect(resolve() === null, 'different track must not receive old mini focus');
+  track = 'first';
+  fakeWindow.location.href += '?other=1';
+  expect(resolve() === null, 'different route must not receive old mini focus');
+  fakeWindow.location.href = 'https://thelegendarypoet.ru/music';
+  fakeWindow.history.state.key = 'different-entry';
+  expect(resolve() === null, 'same URL in different history entry must not receive old mini focus');
+  fakeWindow.history.state.key = 'original';
+  track = undefined;
+  expect(resolve() === null, 'closed audio session must not receive old mini focus');
+}
+
 const overlaySource = read('src/utils/overlayRuntime.ts');
 const dialogSource = read('src/hooks/useDialogSurface.ts');
 const commandSource = read('src/components/command/CommandPalette.tsx');
@@ -413,6 +442,11 @@ expect(commandSource.includes('const onInputKeyDown = (event: React.KeyboardEven
 expect(commandSource.includes('onKeyDown={onInputKeyDown}'), 'the command combobox must bind its keyboard navigation directly');
 expect(!commandSource.includes('onKeyDown={onDialogKeyDown}'), 'the command dialog must not intercept Enter from focused close/result buttons');
 expect(immersiveSource.includes('useDialogSurface'), 'immersive playback must use the shared dialog lifecycle');
+expect(immersiveSource.includes('returnFocusResolverRef: immersiveReturnFocusRef') &&
+  dialogSource.includes('canRestoreOverlayFocus(target)') &&
+  dialogSource.includes('returnFocusResolverRef.current !== resolveReturnFocus') &&
+  miniPlayerSource.includes('data-mini-immersive-track'),
+  'remounted mini invoker must use the shared deferred focus path with current ownership');
 expect(dialogSource.includes('useDialogExitLifetime'), 'animated dialogs must share a presence-aware lock lifetime');
 expect(dialogSource.includes('if (!deferReleaseUntilUnmount) handle.release()'), 'Escape must retain animated dialog ownership until exit completion');
 expect(immersiveSource.includes('useNativeDialogExitLifetime(immersiveOpen && Boolean(currentTrack), dialogRef)'), 'immersive playback must attach its native exit to the painted dialog');
@@ -444,6 +478,7 @@ expect(focusSource.includes('focusProgrammatically'), 'route and mutation focus 
 expect(focusSource.includes("target.setAttribute('tabindex', '-1')"), 'non-interactive focus destinations must receive a temporary programmatic tabindex');
 expect(focusSource.includes('scheduleProgrammaticFocus'), 'settled focus handoffs must be schedulable without sleeps');
 expect(autoHideSource.includes('syncChromeAccessibility'), 'reading-mode chrome must have an accessibility-state owner');
+expect(autoHideSource.includes("['wheel', 'pointerdown', 'touchstart', 'keydown']"), 'native iOS touch input must release anchor chrome preservation');
 expect(autoHideSource.includes('chromeIsolation.sync(elements)') && isolationSource.includes('element.inert = true'), 'visually hidden chrome must leave sequential focus');
 expect(autoHideSource.includes('chromeIsolation.clear()') && isolationSource.includes("element.setAttribute('aria-hidden', 'true')"), 'visually hidden chrome must leave the accessibility tree and release its own lease');
 expect(autoHideSource.includes("root.classList.contains('overlay-open')") && autoHideSource.includes("window.addEventListener('tlp-scroll-resumed', resumeAtRestoredPosition)"), 'modal scroll lock and restoration must not be interpreted as reading gestures');

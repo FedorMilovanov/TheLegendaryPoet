@@ -9,7 +9,7 @@ export const memoryPlaceRevisions: Readonly<Record<string, string>> = {
   "fyodor-tyutchev": "e0f845a2dc9b6415",
   "konstantin-simonov": "cb820dea3254b364",
   "marina-tsvetaeva": "ec7da4cb46acb67e",
-  "mikhail-lermontov": "dbbd1430000146e2",
+  "mikhail-lermontov": "1b5f6d52559fdcc8",
   "nikolay-gumilev": "ec38a4141f941788",
   "nikolay-nekrasov": "011ae3a56bce97b2",
   "osip-mandelstam": "34088526daf42111",

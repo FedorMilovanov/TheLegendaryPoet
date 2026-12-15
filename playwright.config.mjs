@@ -54,8 +54,20 @@ export default defineConfig({
       },
     },
     {
+      name: 'webkit-fine-pointer-hover',
+      testMatch: /hover-stability\.spec\.mjs/,
+      grep: /TiltCard uses live hit geometry after an in-place layout shift/,
+      use: {
+        browserName: 'webkit',
+        viewport: { width: 1440, height: 1000 },
+        locale: 'ru-RU',
+        timezoneId: 'Europe/Paris',
+        colorScheme: 'dark',
+      },
+    },
+    {
       name: 'webkit-reader-desktop',
-      testMatch: /premium-reader-certification\.spec\.mjs/,
+      testMatch: /(premium-reader-certification|poets-status)\.spec\.mjs/,
       use: {
         browserName: 'webkit',
         viewport: { width: 1440, height: 1000 },

@@ -1,5 +1,5 @@
 schema_version: 1
-reviewed_at: 2026-09-10
+reviewed_at: 2026-12-01
 scope: public/images
 policy:
   purpose: >-
@@ -600,3 +600,47 @@ assets:
     credit: "THE LEGENDARY POET — frame from owner's final clip"
     depiction_disclosure: "Imagined palace ball interior, not a historical photograph or identified building."
     notes: "Frame extracted from the owner-confirmed final MP4 for this site integration; separate artwork approval/visual acceptance is pending before promotion."
+
+
+
+  - path: public/images/music/fet-siyala-noch-cover.webp
+    role: music_cover
+    origin_class: suno_generated_editorial_artwork
+    evidence: >-
+      Suno generation cff21722-e9ab-4ffd-bd1d-ce6d6e0c48b9; owner supplied and
+      explicitly selected this square artwork for the MP3 cover on 2026-12-01.
+    production_recipe: >-
+      Owner-selected 1600x1600 square JPG converted to 1600x1600 WebP for the
+      website. No crop or compositional edits; the corresponding square JPEG
+      is embedded in the official MP3 export.
+    intrinsic: 1600x1600
+    bytes: 418600
+    sha256: dc58aafc6973e3742a380d577ffc211b382f499c777b18449d55a966bb5ab615
+    source_use: not_primary_evidence
+    credit: "THE LEGENDARY POET — owner-selected Suno v6 cover artwork"
+    depiction_disclosure: "Symbolic generated portrait, not a historical photograph or documentary depiction of Afanasy Fet."
+    review_status: VERIFIED-LOCAL-EDITORIAL
+    notes: >-
+      Owner explicitly selected this exact square artwork for the MP3 and music
+      page. The essay now reuses this approved image, not the rejected empty-piano
+      artwork.
+
+  - path: public/images/music/fet-siyala-noch-wide.webp
+    role: music_wide_cover
+    origin_class: owner_supplied_editorial_artwork
+    evidence: >-
+      Owner-provided wide JPG explicitly selected for the website strip on
+      2026-12-01.
+    production_recipe: >-
+      Owner-selected wide JPG converted to 1916x821 WebP for the site hero;
+      composition preserved, with no crop or added scene elements.
+    intrinsic: 1916x821
+    bytes: 390670
+    sha256: 4f60f1517b29f7e237c5df92561b9ffdd23fed6a8223e45a9c39e4da36885c9a
+    source_use: not_primary_evidence
+    credit: "THE LEGENDARY POET — owner-selected wide editorial artwork"
+    depiction_disclosure: "Symbolic AI-generated artwork, not a historical photograph or documentary depiction."
+    review_status: VERIFIED-LOCAL-EDITORIAL
+    notes: >-
+      Owner selected this separate wide composition for the website hero; do not
+      substitute a crop of the square MP3 cover.

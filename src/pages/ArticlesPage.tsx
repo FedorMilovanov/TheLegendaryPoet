@@ -115,12 +115,14 @@ export default function ArticlesPage() {
           <div className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] theme-poet-accent">
             <span className="h-px w-8 bg-luxury-gold/50" /> Проверенные публикации · {filteredEssays.length}
           </div>
-          <div className="space-y-6">
-            {filteredEssays.map((essay) => (
-              <EssayCard key={essay.id} essay={essay} variant="feature" headingLevel={2} />
-            ))}
-          </div>
         </Reveal>
+        <div className="space-y-6">
+          {filteredEssays.map((essay) => (
+            <Reveal key={essay.id} direction="up">
+              <EssayCard essay={essay} variant="feature" headingLevel={2} />
+            </Reveal>
+          ))}
+        </div>
 
         {filteredEssays.length === 0 && (
           <div className="py-20 text-center">

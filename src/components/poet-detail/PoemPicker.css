@@ -1,0 +1,17 @@
+/* The inline index owns navigation while long-form poem cards are in
+   view. Yield the floating shortcut there so it never covers verse lines;
+   keep it available in the hero and biography. An open/focused menu remains
+   operable if the reader deliberately opened it before entering the section. */
+.poet-poem-picker {
+  transition: opacity 180ms ease, transform 180ms ease, visibility 0s;
+}
+.poet-poem-picker[data-reading-visible="true"]:not([open]):not(:focus-within) {
+  transition: opacity 180ms ease, transform 180ms ease, visibility 0s linear 180ms;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .poet-poem-picker { transition: none; }
+}

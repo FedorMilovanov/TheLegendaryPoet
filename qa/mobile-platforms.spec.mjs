@@ -897,8 +897,33 @@ test('engine identity is honest for Android Chrome and iPhone Safari', async ({ 
   expect(identity.maxTouchPoints > 0 || identity.touchEventSurface).toBe(true);
 });
 
-test('route changes cannot inherit hidden reading chrome', async ({ page }) => {
+test('route changes cannot inherit hidden reading chrome', async ({ page }, testInfo) => {
   const runtime = attachRuntimeDiagnostics(page);
+  // Passive, bounded observations only. Do not send a synthetic scroll,
+  // change classes, retry the stimulus or extend the original gate.
+  await page.addInitScript(() => {
+    const rows = [];
+    const record = (kind) => {
+      const root = document.documentElement;
+      rows.push({ kind, at: performance.now(), y: window.scrollY,
+        hidden: root?.classList.contains('chrome-hidden') ?? false,
+        overlay: root?.classList.contains('overlay-open') ?? false,
+        hash: location.hash, active: document.activeElement?.tagName ?? null });
+      if (rows.length > 256) rows.shift();
+    };
+    window.__tlpChromeQaWitness = rows;
+    for (const kind of ['scroll', 'wheel', 'pointerdown', 'keydown',
+      'tlp-anchor-navigation', 'tlp-reveal-chrome', 'tlp-scroll-resumed']) {
+      window.addEventListener(kind, () => record(kind), { passive: true });
+    }
+    const observe = () => {
+      record('document-ready');
+      new MutationObserver(() => record('root-class')).observe(document.documentElement,
+        { attributes: true, attributeFilter: ['class'] });
+    };
+    if (document.documentElement) observe();
+    else document.addEventListener('DOMContentLoaded', observe, { once: true });
+  });
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
   await settle(page);
 
@@ -922,10 +947,44 @@ test('route changes cannot inherit hidden reading chrome', async ({ page }) => {
     () => page.evaluate(() => window.scrollY),
     { timeout: 5_000, message: 'document must actually scroll down before reading chrome can hide' },
   ).toBeGreaterThan(300);
-  await expect.poll(
-    () => page.evaluate(() => window.scrollY > 300 && document.documentElement.classList.contains('chrome-hidden')),
-    { timeout: 5_000, message: 'actual downward scroll should hide reading chrome before route transition' },
-  ).toBe(true);
+  try {
+    await expect.poll(
+      () => page.evaluate(() => window.scrollY > 300 && document.documentElement.classList.contains('chrome-hidden')),
+      { timeout: 5_000, message: 'actual downward scroll should hide reading chrome before route transition' },
+    ).toBe(true);
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const rows = window.__tlpChromeQaWitness ?? [];
+      const relevant = rows.filter(row => [
+        'scroll', 'wheel', 'pointerdown', 'keydown', 'tlp-anchor-navigation',
+        'tlp-reveal-chrome', 'tlp-scroll-resumed', 'root-class',
+      ].includes(row.kind));
+      const scrolling = document.scrollingElement ?? document.documentElement;
+      return {
+        at: performance.now(),
+        url: location.href,
+        scrollY: window.scrollY,
+        maxScroll: Math.max(0, scrolling.scrollHeight - innerHeight),
+        rootClass: document.documentElement.className,
+        overlayOpen: document.documentElement.classList.contains('overlay-open'),
+        hidden: document.documentElement.classList.contains('chrome-hidden'),
+        visibility: document.visibilityState,
+        activeElement: document.activeElement?.tagName ?? null,
+        recentEvents: relevant.slice(-32),
+      };
+    }).catch(captureError => ({ captureError: String(captureError) }));
+    const body = JSON.stringify(diagnostic);
+    console.error('CHROME_HIDE_BEFORE_ROUTE_FAILURE', body);
+    throw new Error(String(error) + '\nCHROME_HIDE_BEFORE_ROUTE_FAILURE ' + body);
+  } finally {
+    const witness = await page.evaluate(() => ({
+      y: window.scrollY, classes: document.documentElement.className,
+      rows: window.__tlpChromeQaWitness ?? [],
+    }));
+    await testInfo.attach('reading-chrome-scroll-witness.json', {
+      body: JSON.stringify(witness, null, 2), contentType: 'application/json',
+    });
+  }
 
   const navigated = await page.evaluate(() => {
     const link = document.querySelector('#main-content a[href="/poets"]');

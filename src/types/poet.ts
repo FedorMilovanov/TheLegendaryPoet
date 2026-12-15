@@ -56,7 +56,7 @@ export interface Poem {
   cycle?: string;
   /** Citable edition of the poem text (not a claim about music provenance). */
   sourceUrl?: string;
-  /** Explicit published music release IDs associated with this work; never infer from titles. */
+  /** Explicit music release IDs associated with this work; never infer from titles. */
   relatedMusicTrackIds?: readonly string[];
   /** Quoted epigraph by another author, shown separately from the canonical poem text. */
   epigraph?: { text: string; attribution: string };

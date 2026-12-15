@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 
 const root = process.cwd();
@@ -21,6 +22,36 @@ expect(packageJson.devDependencies?.['@playwright/test'] === '1.61.1', 'Playwrig
 expect(!exists('.github/workflows/community-scaling-browser.yml'), 'standalone community browser workflow must remain retired after consolidation');
 
 const manual = read('.github/workflows/manual-browser-qa.yml');
+const productionBuildStepStart = manual.indexOf('      - name: Build production site');
+const productionBuildRunStart = manual.indexOf('        run: |\n', productionBuildStepStart);
+const productionBuildRunEnd = manual.indexOf('\n      - name:', productionBuildRunStart);
+expect(productionBuildStepStart >= 0 && productionBuildRunStart > productionBuildStepStart && productionBuildRunEnd > productionBuildRunStart,
+  'Manual Browser QA production build step must expose its actual shell body');
+if (productionBuildStepStart >= 0 && productionBuildRunStart > productionBuildStepStart && productionBuildRunEnd > productionBuildRunStart) {
+  const rawRunBody = manual.slice(productionBuildRunStart + '        run: |\n'.length, productionBuildRunEnd);
+  const productionBuildCommands = rawRunBody.split('\n').map((line) => line.startsWith('          ') ? line.slice(10) : line).join('\n');
+  const probeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tlp-manual-browser-build-failfast-'));
+  const fakeBin = path.join(probeRoot, 'bin');
+  fs.mkdirSync(fakeBin);
+  const callsPath = path.join(probeRoot, 'calls.log');
+  const npmStub = path.join(fakeBin, 'npm');
+  fs.writeFileSync(npmStub, [
+    '#!/bin/sh',
+    'printf "%s\\n" "$*" >> "$TLP_NPM_CALLS"',
+    'if [ "$*" = "run sitemap" ]; then echo injected sitemap failure >&2; exit 41; fi',
+    'exit 0',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  const failFastProbe = spawnSync('bash', ['-c', productionBuildCommands], {
+    cwd: probeRoot,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH}`, TLP_NPM_CALLS: callsPath },
+  });
+  const invokedCommands = fs.existsSync(callsPath) ? fs.readFileSync(callsPath, 'utf8').trim().split('\n') : [];
+  expect(failFastProbe.status === 41, `an injected early sitemap failure must fail the actual production build shell step with status 41 (got ${failFastProbe.status}; stderr=${failFastProbe.stderr})`);
+  expect(invokedCommands.length === 1 && invokedCommands[0] === 'run sitemap', `build and output validation must not run after sitemap failure (invoked ${JSON.stringify(invokedCommands)})`);
+  fs.rmSync(probeRoot, { recursive: true, force: true });
+}
 const webkitRunner = read('scripts/run-webkit-process-isolated.mjs');
 const playwrightConfig = read('playwright.config.mjs');
 const archiveStore = read('src/utils/myArchiveStore.ts');
