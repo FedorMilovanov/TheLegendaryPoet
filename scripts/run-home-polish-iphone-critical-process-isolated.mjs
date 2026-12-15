@@ -23,6 +23,11 @@ const suites = [
     file: 'qa/home-polish.spec.mjs',
     grep: 'reduced motion removes title, hero-root, window and decorative movement',
   },
+  {
+    id: 'iphone-compact-320',
+    file: 'qa/home-polish.spec.mjs',
+    grep: '320px compact iPhone keeps six readable portraits and a clear title above the dock',
+  },
 ];
 
 for (const [index, suite] of suites.entries()) {

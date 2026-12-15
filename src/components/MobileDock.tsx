@@ -57,9 +57,8 @@ export default function MobileDock() {
     const railRect = rail.getBoundingClientRect();
     const fab = rail.querySelector<HTMLElement>('.dock-fab');
     const fabRect = fab?.getBoundingClientRect();
-    // Measure elements that share the same animated transform coordinate space.
-    // Mixing the fixed nav rect with the translating rail rect over-reports the
-    // clearance during entrance motion (notably in WebKit).
+    // Measure the rail and raised button in their shared coordinate space.
+    // The fixed nav can translate during reading-mode hide/show.
     const top = fabRect ? Math.min(railRect.top, fabRect.top) : railRect.top;
     const bottom = fabRect ? Math.max(railRect.bottom, fabRect.bottom) : railRect.bottom;
     const visualHeight = bottom - top;
@@ -97,13 +96,10 @@ export default function MobileDock() {
 
   return (
     <nav ref={dockRef} className="mobile-dock" role="navigation" aria-label="Мобильная навигация">
-      <motion.div
-        className="dock-rail"
-        initial={{ y: 90, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 30, delay: 0.15 }}
-        onAnimationComplete={publishVisualHeight}
-      >
+      {/* Keep the glass rail painted in its layout position from the first
+          frame. The fixed nav still owns reading-mode hide/show movement,
+          and the active pill retains its independent spring animation. */ }
+      <div className="dock-rail">
         {dockLinks.slice(0, 2).map((link) => <DockLink key={link.path} link={link} active={isActive(link.path)} />)}
 
         <button onClick={openPalette} className="dock-fab" aria-label="Открыть поиск и все разделы">
@@ -112,7 +108,7 @@ export default function MobileDock() {
         </button>
 
         {dockLinks.slice(2).map((link) => <DockLink key={link.path} link={link} active={isActive(link.path)} />)}
-      </motion.div>
+      </div>
     </nav>
   );
 }

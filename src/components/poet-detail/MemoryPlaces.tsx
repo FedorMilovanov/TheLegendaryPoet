@@ -6,6 +6,7 @@ import type { MemoryPhoto, MemoryPlace } from '../../data/memory-places';
 import { loadMemoryPlaces } from '../../data/runtime/memoryPlaces';
 import ResilientImage, { type ImageLoadState } from '../media/ResilientImage';
 import { useDialogSurface } from '../../hooks/useDialogSurface';
+import { useReaderImageZoom } from '../../hooks/useReaderImageZoom';
 import { asset } from '../../utils/asset';
 
 const outline = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
@@ -74,13 +75,12 @@ function Photograph({ photo, index, onOpen }: { photo: MemoryPhoto; index: numbe
 function Gallery({ photos, index, initialReveal, onChange, onClose }: { photos: readonly MemoryPhoto[]; index: number; initialReveal: boolean; onChange: (index: number) => void; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(false);
   const [reveal, setReveal] = useState(() => initialReveal && !window.matchMedia(reducedMotion).matches);
   const [imageState, setImageState] = useState<ImageLoadState>('loading');
   const imageReady = imageState === 'loaded' || imageState === 'fallback';
   const { isTopmost } = useDialogSurface({ open: true, dialogRef, initialFocusRef: closeRef, onClose, label: 'memory-photo-gallery' });
   const photo = photos[index];
+  const { stageRef, zoomed: zoom, setZoomed: setZoom, panHandlers } = useReaderImageZoom(photo.src, imageReady);
   const step = (direction: number) => {
     setZoom(false);
     setReveal(false);
@@ -95,11 +95,6 @@ function Gallery({ photos, index, initialReveal, onChange, onClose }: { photos: 
     retire();
     return () => motion.removeEventListener('change', retire);
   }, [reveal]);
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    stage.scrollTo(zoom ? (stage.scrollWidth - stage.clientWidth) / 2 : 0, zoom ? (stage.scrollHeight - stage.clientHeight) / 2 : 0);
-  }, [index, zoom]);
   return createPortal(
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Фотографии места памяти" tabIndex={-1}
       className="memory-gallery fixed inset-0 grid theme-dark-island theme-dark-island-text"
@@ -121,10 +116,10 @@ function Gallery({ photos, index, initialReveal, onChange, onClose }: { photos: 
           <button ref={closeRef} className={galleryControl} type="button" aria-label="Закрыть фотографии" onClick={onClose}><X size={22} /></button>
         </div>
       </header>
-      <div className="memory-gallery-stage relative overflow-auto min-h-0 min-w-0 flex" ref={stageRef} data-zoom={zoom} data-reveal={reveal && Boolean(photo.preview) && imageState !== 'failed'}
+      <div className="reader-image-stage memory-gallery-stage relative" ref={stageRef} {...panHandlers} data-zoom={zoom} data-reveal={reveal && Boolean(photo.preview) && imageState !== 'failed'}
         role="region" aria-label="Область фотографии" tabIndex={zoom ? 0 : -1}
-        style={{ '--memory-photo-ratio': photo.width / photo.height, '--memory-photo-native': photo.width + 'px', '--memory-reveal-preview': photo.preview ? `url("${asset(photo.preview.src)}")` : undefined } as CSSProperties}>
-        <ResilientImage key={photo.src} src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} loading="eager" onStateChange={setImageState} onAnimationEnd={(event) => { if (event.animationName === 'memory-photo-reveal') setReveal(false); }} />
+        style={{ '--reader-image-ratio': photo.width / photo.height, '--reader-image-native': photo.width + 'px', '--memory-reveal-preview': photo.preview ? `url("${asset(photo.preview.src)}")` : undefined } as CSSProperties}>
+        <ResilientImage draggable={false} key={photo.src} src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} loading="eager" onStateChange={setImageState} onAnimationEnd={(event) => { if (event.animationName === 'memory-photo-reveal') setReveal(false); }} />
         <span className={galleryImageFailure + islandMuted} aria-hidden="true">{failureLabel}</span>
       </div>
       <footer className="memory-gallery-caption">

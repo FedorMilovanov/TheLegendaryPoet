@@ -102,7 +102,7 @@ export default function PoemCard({ poem, contentsId }: PoemCardProps) {
           <PoemEpigraph epigraph={poem.epigraph} />
         </Suspense>
       )}
-      <InteractivePoemText text={poem.text} />
+      <InteractivePoemText text={poem.text} poemId={poem.id} />
       {isMarkedExcerpt && (
         <p data-poem-excerpt-notice role="note" className="-mt-6 mb-10 border-l-2 border-luxury-gold/40 pl-4 text-sm leading-7 text-luxury-gray-light">
           Здесь представлен отрывок или сокращённая редакция произведения, а не его полный текст.

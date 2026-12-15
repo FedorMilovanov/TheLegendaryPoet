@@ -12,6 +12,7 @@ import {
 import type { MusicTrack } from '../../types/poet';
 import { asset } from '../../utils/asset';
 import { safeWrite } from '../../utils/browserStorage';
+import { captureScopedFocusTarget } from '../../utils/focusRuntime';
 import {
   AUDIO_COORDINATION_CHANNEL,
   AUDIO_COORDINATION_STORAGE_KEY,
@@ -58,7 +59,7 @@ interface AudioPlayerContextValue {
   muted: boolean;
   resumeAt: number | null;
   immersiveOpen: boolean;
-  immersiveInvokerRef: RefObject<HTMLElement | null>;
+  immersiveReturnFocusRef: RefObject<(() => HTMLElement | null) | null>;
   completedTrackIds: ReadonlySet<string>;
   loadTrack: (track: MusicTrack, options?: LoadTrackOptions) => void;
   playTrack: (track: MusicTrack, options?: Omit<LoadTrackOptions, 'autoplay'>) => Promise<void>;
@@ -73,7 +74,7 @@ interface AudioPlayerContextValue {
   playNext: () => Promise<void>;
   playPrevious: () => Promise<void>;
   closePlayer: () => void;
-  openImmersive: (track?: MusicTrack, invoker?: HTMLElement) => void;
+  openImmersive: (track?: MusicTrack, invoker?: HTMLElement, resolveInvoker?: () => HTMLElement | null) => void;
   closeImmersive: () => void;
   getSavedPosition: (trackId: string) => number;
 }
@@ -164,7 +165,7 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
   const [muted, setMuted] = useState(initialSessionRef.current.muted);
   const [resumeAt, setResumeAt] = useState<number | null>(null);
   const [immersiveOpen, setImmersiveOpen] = useState(false);
-  const immersiveInvokerRef = useRef<HTMLElement | null>(null);
+  const immersiveReturnFocusRef = useRef<(() => HTMLElement | null) | null>(null);
   const [completedTrackIds, setCompletedTrackIds] = useState<ReadonlySet<string>>(() => new Set(completedRef.current));
 
   useEffect(() => subscribeAudioSession((session) => {
@@ -446,10 +447,12 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
     }, 0);
   }, [persistCurrentPosition]);
 
-  const openImmersive = useCallback((track?: MusicTrack, invoker?: HTMLElement) => {
+  const openImmersive = useCallback((track?: MusicTrack, invoker?: HTMLElement, resolveInvoker?: () => HTMLElement | null) => {
     if (track && currentTrackRef.current?.id !== track.id) loadTrack(track);
     if (track || currentTrackRef.current) {
-      immersiveInvokerRef.current = invoker ?? null;
+      immersiveReturnFocusRef.current = resolveInvoker
+        ? captureScopedFocusTarget(resolveInvoker, () => currentTrackRef.current?.id)
+        : invoker ? () => invoker : null;
       setImmersiveOpen(true);
     }
   }, [loadTrack]);
@@ -717,7 +720,7 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
     muted,
     resumeAt,
     immersiveOpen,
-    immersiveInvokerRef,
+    immersiveReturnFocusRef,
     completedTrackIds,
     loadTrack,
     playTrack,

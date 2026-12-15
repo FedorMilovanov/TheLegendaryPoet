@@ -3,6 +3,8 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { assertWebPContainer, validateImage, selectDecoder, imageFiles } from '../validate-image-integrity.mjs';
 import { readIntrinsicSize, figureLayoutWidth } from '../lib/image-metrics.mjs';
 
@@ -163,4 +165,62 @@ test('PNG chunks retain their CRC and a complete terminal IEND', () => {
   const oversized = Buffer.from(fixture);
   oversized.writeUInt32BE(0xffffffff, 33);
   assert.throws(() => readIntrinsicSize(oversized), /truncated PNG/);
+});
+
+
+// Run this decoder-dependent controller test in validate:images, after CI installs
+// FFmpeg. Missing decoder is a failure here, not a skipped Suno-kit regression.
+test('clip CLI: real file proof and immutable selection', () => {
+  selectDecoder();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clip-controller-image-proof-'));
+  const ledger = path.join(dir, 'shots.json');
+  const cliPath = fileURLToPath(new URL('../clip-shot-controller.mjs', import.meta.url));
+  const cli = (command,event) => spawnSync(process.execPath,[cliPath,command,ledger],{
+    encoding:'utf8',input:event===undefined?undefined:JSON.stringify(event),timeout:45_000
+  });
+  const append = event => {
+    const r=cli('append',event);
+    assert.equal(r.status,0,r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const status = () => {
+    const r=cli('status');
+    assert.equal(r.status,0,r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  try {
+    const source=fileURLToPath(new URL('../../public/images/fet-480.jpg',import.meta.url));
+    const file=path.join(dir,'candidate.jpg');
+    fs.copyFileSync(source,file);
+    const {width,height}=readIntrinsicSize(fs.readFileSync(file),'.jpg');
+    append({type:'plan',shot:'A',brief:'One photograph',function:'intro',composition:'A',camera:'low',
+      ratio:[width,height],refs:[],historyRequired:false,identityRequired:false});
+    append({type:'route',route:'chat',medium:'chatgpt',session:'old',method:'context',capability:'contextual'});
+    append({type:'task-mode',turn:'g1',mode:'generate',route:'chat',shots:['A'],maxOutputs:1,ownerEvidence:'explicit owner image order'});
+    append({type:'start',attempt:'a1',shot:'A',route:'chat',turn:'g1',outputs:1,confirmedRefs:[],briefEvidence:'single shot described'});
+    const finish={type:'finish',attempt:'a1',candidates:[{
+      id:'a1-c',verdict:'pass',defects:[],review:'test fixture reviewed',
+      qa:{scene:true,standalone:true,distinct:true,realism:true,history:'na',identity:'na'},
+      file:{path:'candidate.jpg',sha256:'f'.repeat(64),width:1,height:1}
+    }]};
+    // A corrupted local file must not be certified by caller-supplied metadata.
+    fs.writeFileSync(file,fs.readFileSync(source).subarray(0,100));
+    const failed=cli('append',finish);
+    assert.notEqual(failed.status,0);
+    assert.match(failed.stderr,/full decode failed|missing final EOI marker|unreadable intrinsic size/);
+    assert.equal(status().active,'a1');
+    fs.copyFileSync(source,file);
+    append(finish);
+    const actual=status().attempts[0].candidates[0].file;
+    assert.equal(actual.width,width);assert.equal(actual.height,height);
+    assert.notEqual(actual.sha256,'f'.repeat(64));assert.equal(actual.decoded,true);
+    const select={type:'select',shot:'A',candidate:'a1-c',ownerEvidence:'explicit approval'};
+    fs.appendFileSync(file,'changed');
+    const changed=cli('append',select);
+    assert.notEqual(changed.status,0);assert.match(changed.stderr,/candidate bytes changed since QA/);
+    assert.equal(status().shots[0].accepted,null);
+    fs.copyFileSync(source,file);
+    append(select);
+    assert.equal(status().shots[0].status,'accepted');
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });

@@ -62,6 +62,7 @@
   осмысленные повторы, исправление текста и дальний blur.
 - [VISUALS.md](./VISUALS.md) — референсы, промты, редактирование и визуальный QA.
 - [ANIMATION.md](./ANIMATION.md) — I2V/T2V, motion-промты и video-to-video EDIT.
+- [PROMO.md](./PROMO.md) — рекламный монтаж, Shorts, тизеры, трейлеры, художественная типографика и приёмка.
 - [RECITATION.md](./RECITATION.md) — точный текст «Что это такое?» и настройки Suno Speech.
 - [STORAGE.md](./STORAGE.md) — MP3, изображения, видео, Git и рабочие файлы.
 - [AUDIT.md](./AUDIT.md) — ошибки прошлых серий и постоянные меры против них.
@@ -73,6 +74,8 @@
   манифест плаща, одной винтовки, атмосферы и сюжета текущей серии.
 - [projects/borodino.md](./projects/borodino.md) — рабочий визуальный канон «Бородино»;
   не свидетельство принятия всех кадров или готовности фильма.
+- [projects/mayakovsky-elka-budet.md](./projects/mayakovsky-elka-budet.md) — исторический
+  checkpoint W66–W72 клипа «Ёлка будет!», не актуальный реестр принятых мастеров и не разрешение на генерацию.
 - [references/yesenin-epic/](./references/yesenin-epic/README.md) — версированный набор
   киношного AU-Есенина и удачных выражений; только для подходящих эпичных клипов.
 - [references/legendary-poet/](./references/legendary-poet/README.md) — три компактных
@@ -81,11 +84,13 @@
 ## Где лежат проекты и медиа
 
 - Текстовые манифесты новых клипов: `suno/clips/projects/<poet>-<song>.md`.
-- Небольшие утверждённые наборы мастеров: `suno/clips/references/<pack>/`.
+- Рабочие референсы, мастера, кандидаты и видео: только Google Drive. Старые
+  наборы в `suno/clips/references/` — исторические записи, не разрешение на
+  новые загрузки.
 - Промты и небольшая текстовая документация: внутри соответствующего проекта/каталога.
-- Рабочие генерации в Arena: `image-search/<project>/`, пока не принято решение о выпуске.
-- Финальные музыкальные мастера для публикации: `public/audio/` по
-  [music release workflow](../../docs/MUSIC_RELEASE_WORKFLOW.md).
+- `image-search/<project>/` и workspace: временная рабочая область, не Git.
+- Финальные музыкальные мастера для сайта: `public/audio/` по отдельно
+  разрешённому [music release workflow](../../docs/MUSIC_RELEASE_WORKFLOW.md).
 
-Не все рабочие изображения, MP3 и видео должны попадать в Git. Границы хранения —
-в [STORAGE.md](./STORAGE.md).
+Рабочие изображения, референсы, аудио и видео не добавлять в Git/GitHub.
+Каноническая граница — [STORAGE.md](./STORAGE.md).

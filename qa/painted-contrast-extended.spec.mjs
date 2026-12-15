@@ -100,7 +100,7 @@ test.describe('canonical owner extension: real painted pixels', () => {
             expect(bibliographyTitles.filter((title) => !measuredTitles.has(title)),
               'expanded bibliography links without painted-pixel coverage').toEqual([]);
           }
-          if (route.path === '/essays/fet-perepletis-novyi-god') {
+          if (route.path === '/essays/fet-perepletis-novyi-god' || route.path === '/music/fet-siyala-noch' || route.path === '/essays/fet-siyala-noch') {
             console.log('[fet-painted-census] ' + JSON.stringify({ theme, viewport: viewport.label, measured: measured.length, offenders: offenders.length, gradientOffenders: gradientOffenders.length }));
           }
           expect(measured.length,

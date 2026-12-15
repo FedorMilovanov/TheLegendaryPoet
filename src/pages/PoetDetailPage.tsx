@@ -127,7 +127,7 @@ export default function PoetDetailPage() {
   const contentsId = poet.id === 'alexander-blok' ? 'blok-contents' : 'poem-contents';
 
   return (
-    <div className="theme-page-surface min-h-screen selection:bg-luxury-gold/30">
+    <div data-reading-route={`/poets/${poet.id}`} className="theme-page-surface min-h-screen selection:bg-luxury-gold/30">
       <div className="mx-auto max-w-7xl px-4 pt-24 sm:px-6 lg:px-8">
         <Breadcrumbs items={breadcrumbs} />
       </div>
@@ -166,7 +166,7 @@ export default function PoetDetailPage() {
               <h2 className="poet-detail-kicker">
                 Полная Биография
               </h2>
-              <div className="poetry-text space-y-6 text-xl font-light leading-[1.8] text-luxury-gray-light">
+              <div className="poetry-text space-y-6 text-xl font-light leading-[1.8] theme-text">
                 {poet.fullBio.split('\n\n').map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
                 ))}

@@ -110,6 +110,10 @@ A master replacement is not a silent file overwrite. Update together:
 
 Old checksums must stop matching. This is intentional provenance, not DRM.
 
+### Signed-source metadata derivatives
+
+When an official provider MP3 carries a C2PA hard-binding manifest, keep the exact provider download immutable and record its SHA-256 plus independent C2PA validation result. If later ID3 packaging changes invalidate the manifest's asset binding, do not ship a stale GEOB/JUMBF claim in the derivative. Remove that invalid manifest from the metadata-derived MP3, preserve the approved APIC artwork and original MPEG audio packets byte-for-byte, and record the source and derivative evidence separately in releaseEvidence. Never describe the derivative as retaining the provider's C2PA signature. Audio validation must fail if the published derivative contains the rejected GEOB frame or loses its required embedded cover/approved USLT lyric.
+
 ### Telegram: replace one audio within a published album
 
 For a corrected MP3, do not repost the entire album automatically.

@@ -1,5 +1,6 @@
 import type { Essay, EssaySource } from '../../types/essay';
 import { fetNewYearEssay } from './fetNewYearEssay';
+import { fetSiyalaNochEssay } from './fetSiyalaNochEssay';
 import { yeseninKutezhiVisual } from './yeseninVisual';
 import { yeseninArchiveSources } from './yeseninArchiveSources';
 import { yeseninDuncanFirstMeetingPublished } from './yeseninDuncanFirstMeetingPublished';
@@ -560,6 +561,7 @@ const brikCasePublished = publishEssay(brikCaseVisual, {
 
 export const essays: readonly Essay[] = publishEssayCatalog([
   publishEssay(fetNewYearEssay),
+  publishEssay(fetSiyalaNochEssay),
   simonovSonArtilleristaPublished,
   benislavskayaPublished,
   lermontovRoadPublished,
