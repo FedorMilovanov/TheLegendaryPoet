@@ -69,7 +69,7 @@ export function breadcrumbSchema(items: SeoBreadcrumb[]): JsonLdNode | undefined
   if (items.length < 2) return undefined;
   return {
     '@type': 'BreadcrumbList',
-    '@id': `${absoluteRouteUrl(items.at(-1)?.path)}#breadcrumb`,
+    '@id': `${absoluteRouteUrl(items[items.length - 1]?.path)}#breadcrumb`,
     itemListElement: items.map((item, index) => ({
       '@type': 'ListItem',
       position: index + 1,

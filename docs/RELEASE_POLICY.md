@@ -17,6 +17,7 @@ The version is intentionally non-release metadata for a private web application.
 - minimum supported Node version: `22.22.0`;
 - supported major range: Node 22.22 through Node 24;
 - CI and `.nvmrc` use Node 24 as the recommended reproducible baseline;
+- `@types/node` is exactly pinned to the minimum supported Node major; the manifest, root lock declaration and installed lock entry must agree. Changing that major requires an explicit reviewed runtime-contract migration, not an ordinary Dependabot update;
 - `package.json`, `package-lock.json`, `.nvmrc` and `docs/project-contract.json` must remain machine-checked for identity and runtime parity.
 
 ## Production authority
