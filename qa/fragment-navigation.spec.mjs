@@ -13,8 +13,8 @@ async function openEssay(page, slug, hash = '') {
 // between RAF callbacks while scrollY is already stationary; that must not
 // restart the quiet window. The independent 100ms sampler also catches a
 // position change if a browser coalesces or omits a scroll notification.
-async function settledDocument(page, differentFrom = null) {
-  return page.evaluate(previousY => new Promise((resolve, reject) => {
+async function settledDocument(page, differentFrom = null, nativeInput = null) {
+  return page.evaluate(({ previousY, nativeInput }) => new Promise((resolve, reject) => {
     let lastY = window.scrollY;
     let quietSince = performance.now();
     let samples = 0;
@@ -39,11 +39,34 @@ async function settledDocument(page, differentFrom = null) {
       quietSince = performance.now();
       samples = 0;
     };
+    // A quiet interval alone can be an intermediate native keyboard-scroll
+    // position on a stalled WebKit runner. For the continuous A/B/A mobile
+    // journey require the browser's real document scrollend after the final
+    // trusted key release, in addition to the existing quiet-window gate.
+    // The marker scopes evidence to this input burst, never an earlier jump.
+    const nativeCompletion = y => {
+      if (!nativeInput) return null;
+      const trace = window.__tlpNativeHistoryTrace ?? [];
+      const start = trace.findLastIndex(event => event.kind === 'reader-input-start' && event.label === nativeInput.label);
+      if (start < 0) return null;
+      const events = trace.slice(start + 1);
+      const downs = events.filter(event => event.kind === 'reader-keydown' && event.trusted);
+      const ups = events.filter(event => event.kind === 'reader-keyup' && event.trusted);
+      if (downs.length !== nativeInput.count || ups.length !== nativeInput.count) return null;
+      const lastRelease = ups.at(-1);
+      const end = events.findLast(event => event.kind === 'document-scrollend' && event.trusted);
+      if (!end || end.at < lastRelease.at || end.rawScrollY !== y ||
+          Math.round(y) === previousY) return null;
+      return { keydowns: downs.length, keyups: ups.length, lastReleaseAt: lastRelease.at,
+        scrollendAt: end.at, rawScrollY: end.rawScrollY };
+    };
     const sample = () => {
       const y = observe();
       samples++;
       if (samples < 4 || performance.now() - quietSince < 600 ||
           (previousY !== null && Math.round(y) === previousY)) return;
+      const completion = nativeCompletion(y);
+      if (nativeInput && !completion) return;
       cleanup();
       resolve({
         historyState: history.state,
@@ -53,6 +76,7 @@ async function settledDocument(page, differentFrom = null) {
         hash: location.hash,
         rawScrollY: y,
         scrollY: Math.round(y),
+        ...(completion ? { nativeCompletion: completion } : {}),
       });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -60,10 +84,12 @@ async function settledDocument(page, differentFrom = null) {
     deadline = setTimeout(() => {
       cleanup();
       reject(new Error('Document did not settle: scrollY=' + window.scrollY +
-        ', previous=' + previousY + ', samples=' + samples));
+        ', previous=' + previousY + ', samples=' + samples +
+        ', requiredNativeInput=' + JSON.stringify(nativeInput) +
+        ', nativeCompletion=' + JSON.stringify(nativeCompletion(window.scrollY))));
     }, 5_000);
     sample();
-  }), differentFrom);
+  }), { previousY: differentFrom, nativeInput });
 }
 
 // Observe settled reader position using real scroll events and interval reads,
@@ -647,9 +673,14 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           setTimeout(() => snapshot('toc-click-after-dispatch', { ...detail, defaultPrevented: event.defaultPrevented }), 0);
         }
       }, true);
-      window.addEventListener('keydown', event => {
-        if (event.key === 'PageDown') snapshot('reader-keydown', { trusted: event.isTrusted, key: event.key });
-      }, true);
+      for (const kind of ['keydown', 'keyup']) {
+        window.addEventListener(kind, event => {
+          if (event.key === 'PageDown') snapshot('reader-' + kind, { trusted: event.isTrusted, key: event.key });
+        }, true);
+      }
+      document.addEventListener('scrollend', event => {
+        if (event.target === document) snapshot('document-scrollend', { trusted: event.isTrusted });
+      });
       window.addEventListener('wheel', event => {
         const node = event.target instanceof Element ? event.target : null;
         snapshot('reader-wheel', {
@@ -675,6 +706,8 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     });
     await test.step('Open canonical essay', () => openEssay(page, 'sergei-yesenin-1921-1925'), { timeout: 15_000 });
     const mobile = ['android-pixel7', 'iphone-safari'].includes(testInfo.project.name);
+    if (mobile) expect(await page.evaluate(() => 'onscrollend' in document),
+      'locked mobile browsers must expose native document scroll completion').toBe(true);
     const trigger = page.locator('.section-chip-btn');
     const panel = page.locator('#essay-toc-popover');
 
@@ -786,6 +819,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           paintClip,
         });
         if (mobile) {
+          await mark('reader-input-start', label);
           for (let step = 0; step < scrollInput; step++) await page.keyboard.press('PageDown');
         } else {
           // The previous click leaves the pointer inside the independently
@@ -805,7 +839,8 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           await page.mouse.wheel(0, scrollInput);
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
-        const sample = await settledDocument(page, beforeY);
+        const sample = await settledDocument(page, beforeY, mobile ? { label, count: scrollInput } : null);
+        if (mobile) expect(sample.nativeCompletion, label + ' must finish the trusted native keyboard scroll').toBeTruthy();
         // Distinguish a late native input from geometry and snapshot side effects.
         // Record the same strict witness; do not re-sample away a displacement.
         const capturePhase = phase => page.evaluate(({ phase, label }) => {
