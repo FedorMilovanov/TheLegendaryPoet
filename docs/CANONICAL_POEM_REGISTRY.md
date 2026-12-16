@@ -145,7 +145,7 @@
 ## Сводка
 
 - **Каноническая библиотека:** 115 произведений / 16 авторов / 115 уникальных стабильных ID. Историческая цифра 34 относится к состоянию реестра 04.11.2026 и не является текущим числом произведений.
-- **W10-инвентарь:** 115/115 ID и первичных sourceUrl представлены; у 79/115 есть textualNote + textualSourceUrl; у 36/115 нет ни одного из этих двух полей.
+- **W10-инвентарь:** 115/115 ID и первичных sourceUrl представлены; у 88/115 есть textualNote + textualSourceUrl; у 27/115 нет ни одного из этих двух полей.
 - **Текстологическая аттестация:** две независимые редакции и хотя бы один A+ не закрыты для всех 115. Наличие двух URL не доказывает независимость, а наличие textualNote не доказывает полноту коллации.
 - **Объём и права:** не выводятся из инвентаря. Draft PR #633 содержит пять явных excerpt HOLD и ноль самостоятельных publication approvals; остальные записи требуют индивидуальной проверки scope, edition и rights.
 - **Известные дефекты исправлены:** пять несоответствий URL/заголовков, две конкретные записи Лермонтова и уточнение датировки «Silentium!». Другие унаследованные строки требуют URL- и source-аудита.
@@ -257,13 +257,13 @@
 | `blok-2` | Александр Блок — Незнакомка | 1906 | [текст](<https://rvb.ru/20vek/blok/pss20/vol2/text/0443.html>) | — | note: no; material: no |
 | `blok-3` | Александр Блок — О доблестях, о подвигах, о славе | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0576.html>) | — | note: no; material: no |
 | `blok-4` | Александр Блок — О, я хочу безумно жить | 1914 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0593.html>) | — | note: no; material: no |
-| `blok-5` | Александр Блок — Россия | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0745.html>) | — | note: no; material: no |
-| `blok-6` | Александр Блок — На поле Куликовом — часть 1 («Река раскинулась…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0740.html>) | — | note: no; material: no |
-| `blok-7` | Александр Блок — На поле Куликовом — часть 2 («Мы, сам-друг…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0741.html>) | — | note: no; material: no |
-| `blok-9` | Александр Блок — На поле Куликовом — III («В ночь, когда Мамай залег с ордою…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0742.html>) | — | note: no; material: no |
-| `blok-10` | Александр Блок — На поле Куликовом — IV («Опять с вековою тоскою…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0743.html>) | — | note: no; material: no |
-| `blok-11` | Александр Блок — На поле Куликовом — V («Опять над полем Куликовым…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0744.html>) | — | note: no; material: no |
-| `blok-8` | Александр Блок — Скифы | 1918 | [текст](<https://ilibrary.ru/text/1233/p.1/index.html>) | — | note: no; material: no |
+| `blok-5` | Александр Блок — Россия | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0745.html>) | [материал](<https://biblio.imli.ru/index.php/ruslit/514-blok-a-a/510-blok-aa-polnoe-sobranie-sochinenij-v-20-t-t-3-1997>) | note: yes; material: yes |
+| `blok-6` | Александр Блок — На поле Куликовом — часть 1 («Река раскинулась…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0740.html>) | [материал](<https://biblio.imli.ru/index.php/ruslit/514-blok-a-a/510-blok-aa-polnoe-sobranie-sochinenij-v-20-t-t-3-1997>) | note: yes; material: yes |
+| `blok-7` | Александр Блок — На поле Куликовом — часть 2 («Мы, сам-друг…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0741.html>) | [материал](<https://biblio.imli.ru/index.php/ruslit/514-blok-a-a/510-blok-aa-polnoe-sobranie-sochinenij-v-20-t-t-3-1997>) | note: yes; material: yes |
+| `blok-9` | Александр Блок — На поле Куликовом — III («В ночь, когда Мамай залег с ордою…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0742.html>) | [материал](<https://biblio.imli.ru/index.php/ruslit/514-blok-a-a/510-blok-aa-polnoe-sobranie-sochinenij-v-20-t-t-3-1997>) | note: yes; material: yes |
+| `blok-10` | Александр Блок — На поле Куликовом — IV («Опять с вековою тоскою…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0743.html>) | [материал](<https://biblio.imli.ru/index.php/ruslit/514-blok-a-a/510-blok-aa-polnoe-sobranie-sochinenij-v-20-t-t-3-1997>) | note: yes; material: yes |
+| `blok-11` | Александр Блок — На поле Куликовом — V («Опять над полем Куликовым…») | 1908 | [текст](<https://rvb.ru/20vek/blok/pss20/vol3/text/0744.html>) | [материал](<https://biblio.imli.ru/index.php/ruslit/514-blok-a-a/510-blok-aa-polnoe-sobranie-sochinenij-v-20-t-t-3-1997>) | note: yes; material: yes |
+| `blok-8` | Александр Блок — Скифы | 1918 | [текст](<https://ilibrary.ru/text/1233/p.1/index.html>) | [материал](<https://ilibrary.ru/text/1233/index.html>) | note: yes; material: yes |
 | `blok-12` | Александр Блок — Рождество | 1906 | [текст](<https://ilibrary.ru/text/5113/p.1/index.html>) | [материал](<https://ru.djvu.online/file/doZyyXDXLRrt9>) | note: yes; material: yes |
 | `blok-13` | Александр Блок — Сочельник в лесу | 1912 | [текст](<https://djvu.online/jpg1/d/o/Z/doZyyXDXLRrt9/220.webp>) | [материал](<https://ru.djvu.online/file/doZyyXDXLRrt9>) | note: yes; material: yes |
 | `blok-14` | Александр Блок — Ночь на Новый год | 1901 | [текст](<https://ilibrary.ru/text/1995/p.1/index.html>) | [материал](<https://djvu.online/jpg1/1/B/2/1B2qAqphzPBgT/091.webp>) | note: yes; material: yes |
@@ -349,8 +349,8 @@
 | `yesenin-17` | Сергей Есенин — «Мелколесье. Степь и дали…» | 1925 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/166.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
 | `yesenin-18` | Сергей Есенин — «Я обманывать себя не стану…» | 1922 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/097.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
 | `yesenin-19` | Сергей Есенин — Хулиган | 1919 | [текст](<https://rvb.ru/20vek/esenin/pss7/vol1/poems/091.html>) | [материал](<https://djvu.online/file/vz2dupX7YPiEG>) | note: yes; material: yes |
-| `bryusov-yunomu-poetu-fragment` | Валерий Брюсов — Юному поэту | 1896 | [текст](<https://ru.wikisource.org/wiki/Юному_поэту_(Брюсов)/ПСС_1913_(ВТ:Ё)>) | — | note: no; material: no |
-| `bryusov-tvorchestvo-fragment` | Валерий Брюсов — Творчество | 1894 | [текст](<https://ru.wikisource.org/wiki/Творчество_(Брюсов)/ПСС_1913_(ВТ:Ё)>) | — | note: no; material: no |
+| `bryusov-yunomu-poetu-fragment` | Валерий Брюсов — Юному поэту | 1896 | [текст](<https://ru.wikisource.org/wiki/Юному_поэту_(Брюсов)/ПСС_1913_(ВТ:Ё)>) | [материал](<https://ru.wikisource.org/wiki/Страница:Полное_собрание_сочинений_и_переводов_В._Я._Брюсова,_том_1_(1913).djvu/181>) | note: yes; material: yes |
+| `bryusov-tvorchestvo-fragment` | Валерий Брюсов — Творчество | 1894 | [текст](<https://ru.wikisource.org/wiki/Творчество_(Брюсов)/ПСС_1913_(ВТ:Ё)>) | [материал](<https://ru.wikisource.org/wiki/Страница:Полное_собрание_сочинений_и_переводов_В._Я._Брюсова,_том_1_(1913).djvu/38>) | note: yes; material: yes |
 | `bryusov-gryadushchie-gunny` | Валерий Брюсов — Грядущие гунны | 1905 | [текст](<https://ru.wikisource.org/wiki/Грядущие_гунны_(Брюсов)/Stephanos,_1906_(ВТ:Ё)>) | [материал](<https://ru.wikisource.org/wiki/Страница:Валерий_Брюсов_-_Стефанос,_1906.pdf/147>) | note: yes; material: yes |
 | `mayak-1` | Владимир Маяковский — Облако в штанах (отрывок) | 1915 | [текст](<https://ru.wikisource.org/wiki/Облако_в_штанах_(Маяковский)>) | — | note: no; material: no |
 | `mayak-2` | Владимир Маяковский — Послушайте! | 1914 | [текст](<https://ru.wikisource.org/wiki/Послушайте!_(Маяковский)>) | — | note: no; material: no |
@@ -363,4 +363,4 @@
 - Draft PR #633 assigns 82 stable slugs to 16 authors but explicitly grants **zero** standalone publication approvals. Its five explicit excerpt HOLD records are `mandelstam-my-zhivem-fragment`, `simonov-zhdi-menya-short-excerpt`, `simonov-ty-pomnish-alesha-short-excerpt`, `mayak-1`, `akhmatova-1`. The other assigned records still require individual scope, edition and rights review; records without a slug remain held.
 - The known Mandelstam and Simonov legal HOLDs in W80/W81 remain in force. Do not infer clearance from an author being in the library, a source link existing, or a short excerpt already appearing on an author page.
 
-**Inventory result:** 115/115 unique IDs; 115/115 primary source URLs; 79/115 textological notes plus source material recorded; 36/115 with neither field. Independent-witness and A+ certification remains per-work and is not closed by this table.
+**Inventory result:** 115/115 unique IDs; 115/115 primary source URLs; 88/115 textological notes plus source material recorded; 27/115 with neither field. Independent-witness and A+ certification remains per-work and is not closed by this table.
