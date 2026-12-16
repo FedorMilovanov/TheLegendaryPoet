@@ -578,7 +578,13 @@ for (const theme of ['dark', 'light']) for (const slug of [
     expect(await sources.evaluate((node) => getComputedStyle(node).backgroundImage)).toBe('none');
     await expectReadableCardText(sources, `${theme} collapsed bibliography`);
     await sources.getByRole('button', { name: /Показать ещё/ }).click();
-    await expect(sources.locator('li[id^="source-"]')).toHaveCount(slug.startsWith('simonov') ? 21 : 13);
+    await expect(sources.locator('li[id^="source-"]')).toHaveCount(slug.startsWith('simonov') ? 22 : 13);
+    if (slug.startsWith('simonov')) {
+      const videoSource = sources.locator('#source-simonov-video-version');
+      await expect(videoSource).toBeVisible();
+      await expect(videoSource).toContainText('Контекст');
+      await expect(videoSource.locator('a')).toHaveAttribute('href', 'https://www.youtube.com/watch?v=fZ8T6AXrgLQ');
+    }
     await expectReadableCardText(sources, `${theme} expanded, including sources without URLs`);
     const primary = sources.getByRole('button', { name: /^Первичные/ });
     const count = Number((await primary.textContent()).match(/\d+/)[0]);
