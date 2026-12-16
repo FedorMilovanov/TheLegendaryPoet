@@ -478,6 +478,7 @@ expect(focusSource.includes('focusProgrammatically'), 'route and mutation focus 
 expect(focusSource.includes("target.setAttribute('tabindex', '-1')"), 'non-interactive focus destinations must receive a temporary programmatic tabindex');
 expect(focusSource.includes('scheduleProgrammaticFocus'), 'settled focus handoffs must be schedulable without sleeps');
 expect(autoHideSource.includes('syncChromeAccessibility'), 'reading-mode chrome must have an accessibility-state owner');
+expect(autoHideSource.includes("['wheel', 'pointerdown', 'touchstart', 'keydown']"), 'native iOS touch input must release anchor chrome preservation');
 expect(autoHideSource.includes('chromeIsolation.sync(elements)') && isolationSource.includes('element.inert = true'), 'visually hidden chrome must leave sequential focus');
 expect(autoHideSource.includes('chromeIsolation.clear()') && isolationSource.includes("element.setAttribute('aria-hidden', 'true')"), 'visually hidden chrome must leave the accessibility tree and release its own lease');
 expect(autoHideSource.includes("root.classList.contains('overlay-open')") && autoHideSource.includes("window.addEventListener('tlp-scroll-resumed', resumeAtRestoredPosition)"), 'modal scroll lock and restoration must not be interpreted as reading gestures');

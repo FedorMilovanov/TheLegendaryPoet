@@ -273,13 +273,18 @@ test.describe('W5 premium reader certification', () => {
       await expect(page.getByRole('option', { selected: true })).toHaveAttribute('id', track);
       await input.press('Enter');
       await expect(page).toHaveURL(/\/music\/yesenin-ya-ustalym-takim-eshche-ne-byl\/?$/);
-      await expect(page.locator('main h1')).toBeVisible();
-      await opener.click();
-      await input.fill('ещё');
-      const fresh = await ids();
+      await expect(page.locator('main h1')).toHaveText('Я усталым таким ещё не был');
+      // Do not reopen the persistent palette while route focus ownership from
+      // the prior dialog is still settling; that can make the old dialog
+      // teardown race a new activation on slower Chromium/Android runners.
+      await expect(page.locator('#main-content')).toBeFocused();
       const article = after.find(id => id.startsWith('command-option-essay-'));
       expect(article).toBeTruthy();
-      expect(fresh).toContain(article);
+      await opener.click();
+      await expect(input).toBeVisible();
+      await input.fill('ещё');
+      await expect.poll(async () => ids()).toContain(article);
+      const fresh = await ids();
       expect(fresh.indexOf(article)).toBeLessThan(fresh.indexOf(track));
     } finally { release(); }
   });
@@ -987,3 +992,90 @@ test('short-height TOC popover deliberately owns top-layer overlap with visible 
   }
 });
 
+
+
+test('rapid search reopen owns focus while destination module settles', async ({page}, testInfo) => {
+  const mobile = ['android-pixel7','iphone-safari'].includes(testInfo.project.name);
+  await page.setViewportSize({width:mobile?390:1200,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  let release, pending=0;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await page.route(/\/assets\/TrackDetailPage-[^/]+\.js(?:\?.*)?$/,async route=>{
+    pending++;
+    await gate;
+    await route.continue();
+  });
+  await page.addInitScript(()=>{
+    window.__w07Focus=[];
+    document.addEventListener('focusin',event=>{
+      window.__w07Focus.push({at:performance.now(),path:location.pathname,tag:event.target?.tagName,id:event.target?.id,role:event.target?.getAttribute('role')});
+    },true);
+    document.addEventListener('click',event=>{
+      const button=event.target?.closest?.('button');
+      if(button)window.__w07Focus.push({at:performance.now(),path:location.pathname,click:button.getAttribute('aria-label'),trusted:event.isTrusted});
+    },true);
+  });
+  const track='command-option-track-yesenin-ya-ustalym-takim-eshche-ne-byl';
+  const opener=page.getByRole('button',{name:mobile?'Открыть поиск и все разделы':'Открыть поиск — Ctrl K'});
+  const input=page.getByRole('combobox',{name:'Поисковый запрос'});
+  const dialog=page.getByRole('dialog',{name:'Поиск по сайту'});
+  const rows=page.getByRole('listbox').locator('[role="option"][id]');
+  const ids=()=>rows.evaluateAll(nodes=>nodes.map(n=>n.id));
+  try {
+    await page.goto(BASE_URL+'/privacy',{waitUntil:'domcontentloaded'});
+    await expect(page.locator('main h1').first()).toBeVisible();
+    await opener.click();
+    await expect(input).toBeFocused();
+    await input.fill('ещё');
+    await expect(page.locator('#'+track)).toBeAttached();
+    await expect.poll(async()=> (await ids()).some(id=>id.startsWith('command-option-essay-'))).toBe(true);
+    const before=await ids(), article=before.find(id=>id.startsWith('command-option-essay-'));
+    for(let i=0;i<before.indexOf(track);i++)await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant',track);
+    await input.press('Enter');
+    await expect(page).toHaveURL(/\/music\/yesenin-ya-ustalym-takim-eshche-ne-byl\/?$/);
+    await expect.poll(()=>pending).toBeGreaterThan(0);
+    await expect(dialog).toBeHidden();
+    // A real user can open the persistent chrome while the destination is still loading.
+    await expect(page.getByRole('heading',{name:'Я усталым таким ещё не был',exact:true,level:1,includeHidden:true})).toHaveCount(0);
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    await expect(input).toBeFocused();
+    await input.fill('ещё');
+    await expect.poll(ids).toContain(article);
+    const witness=await page.evaluate(()=>window.__w07Focus);
+    expect(witness.some(x=>x.path.includes('/music/')&&x.trusted&&x.click)).toBe(true);
+    const snapshot=()=>page.evaluate(()=>({active:document.activeElement?.getAttribute('role') || document.activeElement?.tagName, mainInert:document.getElementById('main-content')?.inert,mainAria:document.getElementById('main-content')?.getAttribute('aria-hidden'),overlay:window.__TLP_OVERLAY_DEBUG,rootClass:document.documentElement.className,dialogs:document.querySelectorAll('[role="dialog"]').length}));
+    const beforeRelease = await snapshot();
+    expect(beforeRelease.mainInert).toBe(true);
+    expect(beforeRelease.mainAria).toBe('true');
+    expect(beforeRelease.overlay.depth).toBe(1);
+    expect(beforeRelease.overlay.topLabel).toBe('command-palette');
+    release();
+    await expect(page.getByRole('heading',{name:'Я усталым таким ещё не был',exact:true,level:1,includeHidden:true})).toBeVisible();
+    const afterSettle = await snapshot();
+    expect(afterSettle.mainInert).toBe(true);
+    expect(afterSettle.mainAria).toBe('true');
+    expect(afterSettle.overlay.depth).toBe(1);
+    expect(afterSettle.overlay.topLabel).toBe('command-palette');
+    await expect(dialog).toBeVisible();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('\u0435\u0449\u0451');
+    const events = await page.evaluate(() => window.__w07Focus);
+    const reopenedAt = events.findIndex(x => x.path.includes('/music/') && x.trusted && x.click);
+    expect(reopenedAt).toBeGreaterThanOrEqual(0);
+    expect(events.slice(reopenedAt).some(x => x.id === 'main-content')).toBe(false);
+    const fresh=await ids();
+    expect(fresh).toContain(article);
+    expect(fresh.indexOf(article)).toBeLessThan(fresh.indexOf(track));
+    await input.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await snapshot()).overlay.depth).toBe(0);
+    await expect.poll(async () => (await snapshot()).mainInert).toBe(false);
+  } finally {
+    release();
+    const witness=await page.evaluate(()=>window.__w07Focus).catch(()=>[]);
+    await testInfo.attach('rapid-reopen-focus.json',{body:JSON.stringify({pending,witness},null,2),contentType:'application/json'});
+    console.log('W07_REOPEN_WITNESS',JSON.stringify({pending,witness}));
+  }
+});

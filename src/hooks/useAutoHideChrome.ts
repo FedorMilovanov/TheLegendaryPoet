@@ -88,7 +88,10 @@ export function useAutoHideChrome() {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('tlp-reveal-chrome', revealOnNavigation);
     window.addEventListener('tlp-anchor-navigation', preserveChromeForAnchorNavigation);
-    const releaseEvents = ['wheel', 'pointerdown', 'keydown'];
+    // Touch scrolling does not reliably emit pointerdown on iOS Safari.
+    // Release anchor-preservation on the actual touch gesture so subsequent
+    // native scroll events can once again own the chrome visibility state.
+    const releaseEvents = ['wheel', 'pointerdown', 'touchstart', 'keydown'];
     releaseEvents.forEach(type => window.addEventListener(type, releaseAnchorChrome, { passive: true }));
     window.addEventListener('tlp-scroll-resumed', resumeAtRestoredPosition);
     return () => {

@@ -26,6 +26,9 @@ export default function CommandPalette() {
   const navigate = useAppNavigate();
   const location = useLocation();
   const previousPathRef = useRef(location.pathname);
+  // The URL/history entry may advance before React commits the lazy route.
+  // A new activation belongs to the actual browser entry, not stale context.
+  const openEntryRef = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -75,6 +78,7 @@ export default function CommandPalette() {
   }, [items, query, earlyResults]);
 
   const close = useCallback(() => {
+    openEntryRef.current = null;
     setOpen(false);
     setQuery('');
     setEarlyResults([]);
@@ -91,6 +95,8 @@ export default function CommandPalette() {
   });
 
   const openPalette = useCallback(() => {
+    const key = window.history.state?.key;
+    openEntryRef.current = typeof key === 'string' ? key : '';
     restoreFocusRef.current = true;
     setOpen(true);
   }, []);
@@ -103,13 +109,14 @@ export default function CommandPalette() {
     close();
   }, [navigate, close]);
 
-  useEffect(() => {
+  // Own the global shortcut before paint; do not re-register it per session.
+  useLayoutEffect(() => {
     const onOpenPalette = () => openPalette();
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         if (!event.repeat) {
-          if (open) close();
+          if (openEntryRef.current !== null) close();
           else openPalette();
         }
       }
@@ -120,7 +127,7 @@ export default function CommandPalette() {
       window.removeEventListener('tlp-open-command-palette', onOpenPalette);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [close, open, openPalette]);
+  }, [close, openPalette]);
 
   // aria-activedescendant does not move DOM focus or scroll the selected row.
   // Keep the keyboard result visible inside its own list, never the reader.
@@ -134,12 +141,17 @@ export default function CommandPalette() {
     setActiveIndex((index) => results.length > 0 ? Math.min(index, results.length - 1) : 0);
   }, [results.length]);
 
-  useEffect(() => {
+  // Route changes must close the old search session before the new route
+  // is painted and can be interacted with. A passive effect leaves a narrow
+  // window in which an immediate reopen is closed by the stale route effect.
+  useLayoutEffect(() => {
     if (previousPathRef.current === location.pathname) return;
     previousPathRef.current = location.pathname;
+    // Do not retire a session explicitly opened for the arriving entry.
+    if (openEntryRef.current && openEntryRef.current === location.key) return;
     restoreFocusRef.current = false;
     close();
-  }, [close, location.pathname]);
+  }, [close, location.key, location.pathname]);
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown') {

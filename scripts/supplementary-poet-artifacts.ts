@@ -198,6 +198,8 @@ const runtimeTs = [
   ...imports,
   "import { supplementaryPoets } from './supplementaryPoets.generated';",
   '',
+  'export const canonicalPoemCount = ' + canonicalPoets.reduce((count, poet) => count + poet.poems.length, 0) + ';',
+  '',
   'export const poets: Poet[] = [',
   ...bindings.map((binding) => '  ' + binding + ','),
   '];',
