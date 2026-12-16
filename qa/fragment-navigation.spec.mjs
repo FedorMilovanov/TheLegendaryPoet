@@ -607,6 +607,7 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
           at: performance.now(),
           hash: location.hash,
           scrollY: Math.round(window.scrollY),
+          rawScrollY: window.scrollY,
           activeElement: document.activeElement?.id || document.activeElement?.tagName || null,
           historyLength: history.length,
           scrollRestoration: history.scrollRestoration,
@@ -805,10 +806,33 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
         }
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).not.toBe(beforeY);
         const sample = await settledDocument(page, beforeY);
-        const afterPaint = await captureArticlePaint(page, paintClip);
-        expect(await page.evaluate(() => Math.round(window.scrollY)), label + ' final crop must preserve the sampled position').toBe(sample.scrollY);
+        // Distinguish a late native input from geometry and snapshot side effects.
+        // Record the same strict witness; do not re-sample away a displacement.
+        const capturePhase = phase => page.evaluate(({ phase, label }) => {
+          const viewport = window.visualViewport;
+          const detail = {
+            label, rawScrollY: window.scrollY,
+            documentHeight: document.documentElement.scrollHeight,
+            viewport: { width: innerWidth, height: innerHeight,
+              pageTop: viewport?.pageTop ?? null, offsetTop: viewport?.offsetTop ?? null,
+              scale: viewport?.scale ?? null },
+            activeElement: document.activeElement?.id || document.activeElement?.tagName || null,
+          };
+          window.__tlpNativeHistorySnapshot?.(phase, detail);
+          return detail;
+        }, { phase, label });
+        const capture = observations.captures.at(-1);
+        capture.settledAfterInput = sample;
+        capture.beforeRegion = await capturePhase('after-input-before-region');
+        await articlePaintRegion(page, paintClip);
+        capture.beforeSnapshot = await capturePhase('after-input-before-snapshot');
+        const afterPaint = await page.screenshot({
+          clip: paintClip, type: 'png', scale: 'css', animations: 'disabled', caret: 'hide', timeout: 5_000,
+        });
+        capture.afterSnapshot = await capturePhase('after-input-after-snapshot');
         await testInfo.attach('fragment-article-before-' + label + '.png', { body: beforePaint, contentType: 'image/png' });
         await testInfo.attach('fragment-article-after-' + label + '.png', { body: afterPaint, contentType: 'image/png' });
+        expect(Math.round(capture.afterSnapshot.rawScrollY), label + ' final crop must preserve the sampled position').toBe(sample.scrollY);
         expect(afterPaint.equals(beforePaint), label + ' must paint a different article passage after reader input').toBe(false);
         observations.activations.push({ label, ...sample, paintClip });
         await mark('reading-position-sampled', label);
