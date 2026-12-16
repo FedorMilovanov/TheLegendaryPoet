@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { runProcessGroup } from './lib/process-group-runner.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -146,11 +147,24 @@ if(failedContours.includes('music-cold-paint-gate')){
 if (process.platform === 'linux' && process.env.CI) {
   for (const variant of ['default','texturemapper','skia']) {
     record('[webkit-native-window START] ' + variant);
-    const native = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1600x2200x24',
+    const native = await runProcessGroup('xvfb-run', ['-a', '-s', '-screen 0 1600x2200x24',
       process.execPath, 'scripts/diagnose-webkit-music-window-paint.mjs'], {
-      stdio: 'inherit', env: { ...process.env, TLP_WEBKIT_NATIVE_VARIANT: variant }, timeout: 120_000,
+      env: { ...process.env, TLP_WEBKIT_NATIVE_VARIANT: variant },
+      timeoutMs: 120_000,
+      killGraceMs: 5_000,
+      forwardOutput: true,
+      captureOutput: false,
     });
-    if (native.error || native.status !== 0) {
+    record('[webkit-native-window PROCESS] ' + variant + ' ' + JSON.stringify({
+      durationMs: native.durationMs,
+      timedOut: native.timedOut,
+      processGroupCleaned: native.processGroupCleaned,
+      cleanupAttempted: native.cleanupAttempted,
+      cleanupSignal: native.cleanupSignal,
+      cleanupEscalated: native.cleanupEscalated,
+      pid: native.pid,
+    }));
+    if (native.error || native.status !== 0 || !native.processGroupCleaned) {
       record('[webkit-native-window FAIL] ' + variant + ' ' + (native.error?.message || native.status));
       failedContours.push('music-native-window-evidence-' + variant);
     } else {
