@@ -1046,17 +1046,7 @@ test.describe('poets result status accessibility', () => {
           await expect(page.locator('#poem-pushkin-9 [data-poem-textual-note]')).toContainText('PA37');
           await expect(page.locator('#poem-pushkin-9 [data-poem-textual-note]')).toContainText('Стихи въ Альбомъ');
           await expect(page.locator('#poem-pushkin-9 [data-poem-textual-note] a')).toHaveAttribute('href', 'https://books.google.ru/books?id=8aFoAAAAcAAJ&pg=PA37');
-          for (const poemId of ['pushkin-1', 'pushkin-2', 'pushkin-3', 'pushkin-4', 'pushkin-9']) {
-            const note = page.locator('#poem-' + poemId + ' [data-poem-textual-note]');
-            const disclosure = note.locator('details');
-            await expect(disclosure).not.toHaveAttribute('open', '');
-            await note.locator('summary').click();
-            await expect(disclosure).toHaveAttribute('open', '');
-            const overflow = await note.evaluate((node) => node.scrollWidth - node.clientWidth);
-            expect(overflow, 'Textual note must wrap hashes and long URLs at width ' + width).toBeLessThanOrEqual(1);
-            await note.locator('summary').click();
-            await expect(disclosure).not.toHaveAttribute('open', '');
-          }
+          if (width !== 390) await assertPushkinNoteDisclosures(page, width);
           await expect(page.locator('#poem-pushkin-10 [data-poem-textual-note]')).toContainText('VERIFIED');
           await expect(page.locator('#poem-pushkin-10 [data-poem-textual-note]')).toContainText('16/16');
           await expect(page.locator('#poem-pushkin-10 [data-poem-textual-note]')).toContainText('DJVU-страница 28');
@@ -1288,13 +1278,45 @@ test.describe('poets result status accessibility', () => {
         for (const title of await cards.locator('h3').allTextContents()) {
           expect(title).not.toMatch(/««|»»/u);
         }
-        if (poetId !== 'mikhail-lermontov' || width !== 390) {
+        if (width !== 390 || !['mikhail-lermontov', 'alexander-pushkin'].includes(poetId)) {
           await expectExpandedContentsNavigation(page, testInfo, poetId, width, nav, entries, cards);
         }
       });
     }
   }
 
+
+  async function assertPushkinNoteDisclosures(page, width) {
+    for (const poemId of ['pushkin-1', 'pushkin-2', 'pushkin-3', 'pushkin-4', 'pushkin-9']) {
+      const note = page.locator('#poem-' + poemId + ' [data-poem-textual-note]');
+      const disclosure = note.locator('details');
+      await expect(disclosure).not.toHaveAttribute('open', '');
+      await note.locator('summary').click();
+      await expect(disclosure).toHaveAttribute('open', '');
+      const overflow = await note.evaluate((node) => node.scrollWidth - node.clientWidth);
+      expect(overflow, 'Textual note must wrap hashes and long URLs at width ' + width).toBeLessThanOrEqual(1);
+      await note.locator('summary').click();
+      await expect(disclosure).not.toHaveAttribute('open', '');
+    }
+  }
+
+  // Match the existing independent Lermontov navigation witness. Keep the
+  // five real Pushkin disclosure interactions, overflow and navigation gates
+  // together, without spending their 45s budget on static editorial checks.
+  test('Expanded classics preserve full canonical contents: alexander-pushkin at 390px navigation after note interaction', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(BASE_URL + '/poets/alexander-pushkin', { waitUntil: 'domcontentloaded' });
+    const nav = page.getByRole('navigation', { name: '\u041d\u0430\u0432\u0438\u0433\u0430\u0446\u0438\u044f \u043f\u043e \u043b\u0438\u0440\u0438\u043a\u0435' });
+    const entries = nav.locator('ol > li > a[href^="#poem-"]');
+    const cards = page.locator('div[id^="poem-"]');
+    await expect(nav).toBeVisible();
+    await expect(nav).toHaveClass(/poet-reading-index/);
+    await expect(cards).toHaveCount(10);
+    await expect(entries).toHaveCount(10);
+    await expect(page.locator('[data-poem-textual-note]')).toHaveCount(10);
+    await assertPushkinNoteDisclosures(page, 390);
+    await expectExpandedContentsNavigation(page, testInfo, 'alexander-pushkin', 390, nav, entries, cards);
+  });
 
   async function expectExpandedContentsNavigation(page, testInfo, poetId, width, nav, entries, cards) {
     await expect(nav).toHaveAttribute('id', 'poem-contents');
