@@ -69,7 +69,7 @@
     "validate:hall-pushkin-rights-policy-schema": "tsx scripts/validate-hall-pushkin-rights-policy-schema.ts",
     "validate:hall-pushkin-acquisition": "tsx scripts/validate-hall-pushkin-acquisition.ts",
     "validate:hover-stability": "tsx scripts/validate-hover-stability.ts",
-    "validate:browser-runtime": "node --test scripts/tests/png-rgba.test.mjs scripts/tests/webkit-native-window-analysis.test.mjs scripts/tests/process-group-runner.test.mjs && tsx scripts/validate-browser-runtime.ts",
+    "validate:browser-runtime": "node --test scripts/tests/png-rgba.test.mjs scripts/tests/webkit-native-window-analysis.test.mjs scripts/tests/process-group-runner.test.mjs scripts/tests/qa-github-failure-reporter.test.mjs && tsx scripts/validate-browser-runtime.ts",
     "validate:browser-install-timeouts": "node scripts/validate-browser-install-timeouts.mjs",
     "validate:workflow-consolidation": "node scripts/validate-workflow-consolidation.mjs",
     "validate:merge-certification": "node scripts/validate-merge-certification.mjs",
