@@ -573,14 +573,15 @@ test.describe('poets result status accessibility', () => {
     }
   });
 
-  test('landscape poem sheet clears header and reaches the last work', async ({ page }, testInfo) => {
-    test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name), 'Landscape regression belongs to Chrome and WebKit');
-    for (const viewport of [
-      { width: 667, height: 375 },
-      { width: 768, height: 360 },
-      { width: 844, height: 390 },
-      { width: 932, height: 430 },
-    ]) {
+  // Independent viewport journeys must not share a single 45s test budget.
+  for (const viewport of [
+    { width: 667, height: 375 },
+    { width: 768, height: 360 },
+    { width: 844, height: 390 },
+    { width: 932, height: 430 },
+  ]) {
+    test(`landscape poem sheet clears header and reaches the last work: ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+      test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name), 'Landscape regression belongs to Chrome and WebKit');
       await page.setViewportSize(viewport);
       await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
       const picker = page.locator('[data-poem-picker]');
@@ -617,9 +618,8 @@ test.describe('poets result status accessibility', () => {
       await last.click();
       await expect(page).toHaveURL(new RegExp(hash + '$'));
       await expect(picker).not.toHaveAttribute('open', '');
-    }
-  });
-
+    });
+  }
 
   // Each size and scroll state is its own fresh reader journey. The suite
   // must not carry a previous fragment scroll into the next viewport or spend
