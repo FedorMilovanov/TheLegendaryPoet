@@ -573,14 +573,15 @@ test.describe('poets result status accessibility', () => {
     }
   });
 
-  test('landscape poem sheet clears header and reaches the last work', async ({ page }, testInfo) => {
-    test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name), 'Landscape regression belongs to Chrome and WebKit');
-    for (const viewport of [
-      { width: 667, height: 375 },
-      { width: 768, height: 360 },
-      { width: 844, height: 390 },
-      { width: 932, height: 430 },
-    ]) {
+  // Independent viewport journeys must not share a single 45s test budget.
+  for (const viewport of [
+    { width: 667, height: 375 },
+    { width: 768, height: 360 },
+    { width: 844, height: 390 },
+    { width: 932, height: 430 },
+  ]) {
+    test(`landscape poem sheet clears header and reaches the last work: ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+      test.skip(!['chromium-core', 'iphone-safari'].includes(testInfo.project.name), 'Landscape regression belongs to Chrome and WebKit');
       await page.setViewportSize(viewport);
       await page.goto(BASE_URL + '/poets/alexander-blok/', { waitUntil: 'domcontentloaded' });
       const picker = page.locator('[data-poem-picker]');
@@ -617,9 +618,8 @@ test.describe('poets result status accessibility', () => {
       await last.click();
       await expect(page).toHaveURL(new RegExp(hash + '$'));
       await expect(picker).not.toHaveAttribute('open', '');
-    }
-  });
-
+    });
+  }
 
   // Each size and scroll state is its own fresh reader journey. The suite
   // must not carry a previous fragment scroll into the next viewport or spend
@@ -1101,12 +1101,7 @@ test.describe('poets result status accessibility', () => {
             await expect(page.locator('#poem-' + id + ' [data-poem-year-note]')).toBeVisible();
             await expect(page.locator('#poem-' + id + ' a[href^="https://rvb.ru/19vek/lermontov/ss4/vol1/poems/"]')).toHaveCount(1);
             await expect(note.locator('a[href^="https://rvb.ru/19vek/lermontov/ss4/vol1/notes/"]')).toHaveCount(1);
-            const disclosure = note.locator('details');
-            await note.locator('summary').click();
-            await expect(disclosure).toHaveAttribute('open', '');
-            expect(await note.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
-            await note.locator('summary').click();
-            await expect(disclosure).not.toHaveAttribute('open', '');
+            if (width !== 390) await assertLermontovNoteDisclosure(note);
           }
           await expect(page.locator('#poem-lermontov-2 [data-poem-textual-note]')).toContainText('чистой правды');
           await expect(page.locator('#poem-lermontov-3 [data-poem-textual-note]')).toContainText('17 лет');
@@ -1357,6 +1352,28 @@ test.describe('poets result status accessibility', () => {
       await page.evaluate(() => document.documentElement.classList.remove('theme-light'));
     }
   }
+
+  async function assertLermontovNoteDisclosure(note) {
+    const disclosure = note.locator('details');
+    await note.locator('summary').click();
+    await expect(disclosure).toHaveAttribute('open', '');
+    expect(await note.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await note.locator('summary').click();
+    await expect(disclosure).not.toHaveAttribute('open', '');
+  }
+
+  // Static source verification and independent real disclosure interactions
+  // each have the original test budget on mobile; desktop coverage stays intact.
+  test('Expanded classics preserve full canonical contents: mikhail-lermontov at 390px note disclosures', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(BASE_URL + '/poets/mikhail-lermontov', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('div[id^="poem-"]')).toHaveCount(17);
+    await expect(page.locator('[data-poem-textual-note]')).toHaveCount(17);
+    for (const number of [1, 2, 3, 4]) {
+      const note = page.locator('#poem-lermontov-' + number + ' [data-poem-textual-note]');
+      await assertLermontovNoteDisclosure(note);
+    }
+  });
 
   // The trace on f78c0367 reached the real jump click only near the 45s
   // deadline after the lengthy editorial checks. Keep every content

@@ -18,7 +18,7 @@ const rows = fs.readFileSync(manifestPath, 'utf8')
     }
   });
 
-const expectedCount = 29;
+const expectedCount = 30;
 if (rows.length !== expectedCount * 2) {
   throw new Error(`Expected ${expectedCount} START/terminal pairs (${expectedCount * 2} records), found ${rows.length}`);
 }
