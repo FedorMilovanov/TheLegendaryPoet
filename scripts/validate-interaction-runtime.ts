@@ -386,17 +386,23 @@ async function checkNativeEntrance(kind: string) {
   };
   try {
     const stop = startNativeDialogEntrance(entranceSurface);
+    // Retain a dispatched callback separately from the timer registry: clearing
+    // a timer must not allow an already queued stale task to cancel the root.
+    const queuedDeadline = [...tasks.values()][0]?.callback;
+    if (!queuedDeadline) throw new Error('native entrance must arm its liveness deadline');
     expect(animations.length === 1 && animations[0][0].opacity === 0 && animations[0][1].opacity === 1, 'native entrance must own the root fade');
     if (kind === 'stalled') {
       advance(1799);
       expect(cancelled === 0 && opacity === '0.37', 'entrance watchdog must not interrupt its authored window');
       advance(1);
       expect(cancelled === 1 && opacity === '1' && tasks.size === 0, 'stalled entrance must restore the visible root at its bounded deadline');
+      queuedDeadline();
       expect(stop() === 1 && cancelled === 1, 'forced entrance completion must not cancel twice');
     } else if (kind === 'partial') {
       expect(stop() === 0.37 && cancelled === 1, 'entrance cleanup must capture painted opacity before cancellation');
       advance(5000);
       reject(new Error('old cancelled entrance')); await Promise.resolve();
+      queuedDeadline();
       expect(cancelled === 1 && tasks.size === 0, 'stale entrance must not affect a subsequent exit');
     } else {
       opacity = '1';
@@ -404,6 +410,7 @@ async function checkNativeEntrance(kind: string) {
       else if (kind === 'promiseOnly') { resolve(); await Promise.resolve(); }
       else { reject(new Error('external cancellation')); await Promise.resolve(); }
       advance(5000);
+      queuedDeadline();
       expect(cancelled === 0 && tasks.size === 0, 'native entrance completion must clear its watchdog: ' + kind);
       expect(stop() === 1 && cancelled === 1, 'completed entrance cleanup must retain its visible state');
     }
