@@ -1264,7 +1264,7 @@ test('mini player restores the explicit immersive invoker after native exit', as
     await original.dispose();
   }
 });
-test('new reader focus survives dialog cleanup', async ({ page }) => {
+test('new reader focus survives dialog cleanup', async ({ page }, testInfo) => {
   await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
   const opener = page.getByRole('button', { name: 'Погружение' }).first();
@@ -1272,7 +1272,16 @@ test('new reader focus survives dialog cleanup', async ({ page }) => {
   const dialog = page.locator('[role="dialog"][aria-labelledby="immersive-track-title"]');
   await expect(dialog).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(true);
+  await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
   await page.evaluate(() => {
+    window.__qaFocusCleanup = { before: performance.now(), overlayBefore: { ...window.__TLP_OVERLAY_DEBUG }, events: [] };
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      window.__qaFocusCleanup.events.push({
+        at: performance.now(), trusted: event.isTrusted, defaultPrevented: event.defaultPrevented,
+        overlay: { ...window.__TLP_OVERLAY_DEBUG },
+      });
+    }, true);
     const root = document.getElementById('root');
     const destination = document.getElementById('main-content');
     window.__qaNewFocus = new Promise(resolve => {
@@ -1281,6 +1290,7 @@ test('new reader focus survives dialog cleanup', async ({ page }) => {
         observer.disconnect();
         destination.focus({ preventScroll: true });
         const received = document.activeElement === destination;
+        window.__qaFocusCleanup.release = { at: performance.now(), received };
         requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() =>
           resolve({ received, retained: document.activeElement === destination }))));
       });
@@ -1288,7 +1298,28 @@ test('new reader focus survives dialog cleanup', async ({ page }) => {
     });
   });
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  try {
+    await expect(dialog).toHaveCount(0);
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const node = document.querySelector('[aria-labelledby="immersive-track-title"]');
+      const active = document.activeElement;
+      return {
+        at: performance.now(), trace: window.__qaFocusCleanup,
+        overlay: window.__TLP_OVERLAY_DEBUG ?? null,
+        inert: document.getElementById('root')?.inert,
+        miniPresent: Boolean(document.querySelector('.global-audio-mini')),
+        focused: active instanceof HTMLElement ? { id: active.id, tag: active.tagName, insideDialog: Boolean(node?.contains(active)) } : null,
+        dialog: node ? { opacity: getComputedStyle(node).opacity, animations: node.getAnimations().map(animation => ({
+          state: animation.playState, pending: animation.pending, currentTime: animation.currentTime,
+        })) } : null,
+      };
+    }).catch(captureError => ({ captureError: String(captureError) }));
+    const body = JSON.stringify(diagnostic, null, 2);
+    console.error('NEW_READER_FOCUS_CLEANUP_FAILURE', body);
+    await testInfo.attach('new-reader-focus-cleanup-failure.json', { body, contentType: 'application/json' });
+    throw error;
+  }
   const proof = await page.evaluate(() => window.__qaNewFocus);
   expect(proof).toEqual({ received: true, retained: true });
   await expect(page.locator('#main-content')).toBeFocused();
