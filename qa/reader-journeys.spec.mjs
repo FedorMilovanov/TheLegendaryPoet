@@ -1545,6 +1545,7 @@ test('immersive root reverses one native entrance without competing opacity writ
     window.__qaRootFade = {
       entrance: null, exit: null, exitAnimation: null, escape: [],
       input: [], immersiveOpenAtExit: null, modalOpenAtExit: null,
+      watchdog: null, entranceCancels: 0,
     };
     const captureInput = event => {
       const target = event.target instanceof Element ? event.target : null;
@@ -1575,7 +1576,32 @@ test('immersive root reverses one native entrance without competing opacity writ
       if (frames[0]?.opacity === 0 && frames[1]?.opacity === 1) {
         animation.pause();
         animation.currentTime = 180;
-        window.__qaRootFade.entrance = animation;
+        const probe = window.__qaRootFade;
+        probe.entrance = animation;
+        const nativeCancel = animation.cancel.bind(animation);
+        animation.cancel = () => {
+          probe.entranceCancels += 1;
+          nativeCancel();
+        };
+        // This fixture deliberately freezes the entrance at 180ms. Control
+        // its corresponding liveness timer as well, so a slow Playwright
+        // round trip cannot turn a reversal test into a recovery test.
+        // The separate lost-completion test exercises the real watchdog.
+        const nativeSetTimeout = window.setTimeout;
+        window.setTimeout = function (callback, delay, ...args) {
+          window.setTimeout = nativeSetTimeout;
+          if (delay !== 1800 || typeof callback !== 'function') {
+            probe.watchdogMismatch = delay;
+            return nativeSetTimeout.call(window, callback, delay, ...args);
+          }
+          probe.watchdog = {
+            delay, registered: performance.now(), dispatched: false,
+            replay: () => callback(...args),
+          };
+          return nativeSetTimeout.call(window, () => {
+            probe.watchdog.dispatched = true;
+          }, delay);
+        };
       } else if (frames[1]?.opacity === 0) {
         window.__qaRootFade.exitAnimation = animation;
         // The shared hook creates this root exit only after logicalOpen becomes
@@ -1685,7 +1711,21 @@ test('immersive root reverses one native entrance without competing opacity writ
   await expect(dialog).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(window.__qaRootFade.entrance))).toBe(true);
   await expect.poll(() => dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
-  const opacity = await dialog.evaluate(node => Number(getComputedStyle(node).opacity));
+  const entranceProof = await dialog.evaluate(node => {
+    const probe = window.__qaRootFade;
+    return {
+      opacity: Number(getComputedStyle(node).opacity),
+      state: probe.entrance?.playState, currentTime: probe.entrance?.currentTime,
+      watchdogDelay: probe.watchdog?.delay, watchdogMismatch: probe.watchdogMismatch ?? null,
+      dispatched: probe.watchdog?.dispatched, cancels: probe.entranceCancels,
+    };
+  });
+  const body = JSON.stringify(entranceProof);
+  await testInfo.attach('immersive-controlled-entrance.json', { body, contentType: 'application/json' });
+  expect(entranceProof).toMatchObject({
+    state: 'paused', currentTime: 180, watchdogDelay: 1800, watchdogMismatch: null, cancels: 0,
+  });
+  const opacity = entranceProof.opacity;
   expect(opacity).toBeGreaterThan(0);
   expect(opacity).toBeLessThan(1);
   // Observe after the overlay's document-capture handler so a failure
@@ -1752,6 +1792,15 @@ test('immersive root reverses one native entrance without competing opacity writ
   expect(proof).toBeTruthy();
   expect(proof.from).toBeCloseTo(opacity, 3);
   expect(proof).toMatchObject({ oldState: 'idle', active: 1, duration: 450 });
+  // Replay the already-captured watchdog callback after the real Escape
+  // cleanup: the old entrance token must no longer authorize cancellation.
+  const stale = await page.evaluate(() => {
+    const probe = window.__qaRootFade;
+    const before = probe.entranceCancels;
+    probe.watchdog.replay();
+    return { before, after: probe.entranceCancels, state: probe.entrance.playState };
+  });
+  expect(stale).toEqual({ before: 1, after: 1, state: 'idle' });
   await expect.poll(() => page.evaluate(() => window.__TLP_OVERLAY_DEBUG?.depth)).toBe(0);
   try {
     await expect(opener).toBeFocused();
