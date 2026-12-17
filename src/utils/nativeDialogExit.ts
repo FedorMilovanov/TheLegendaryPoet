@@ -8,17 +8,38 @@ function safeOpacity(value: number) {
  * retaining its actual painted opacity for a continuous reversal. */
 export function startNativeDialogEntrance(surface: HTMLElement, from = 0) {
   let entrance: Animation | undefined;
+  let deadline: number | undefined;
+  let active = true;
+  let settled = false;
+  const settle = () => {
+    if (!active || settled) return;
+    settled = true;
+    if (deadline !== undefined) window.clearTimeout(deadline);
+    entrance?.removeEventListener('finish', settle);
+  };
   try {
     entrance = surface.animate(
       [{ opacity: safeOpacity(from) }, { opacity: 1 }],
       { duration: ROOT_FADE_MS, easing: 'ease-in-out' },
     );
-    // Cancellation on close or unmount is expected.
-    void entrance.finished.catch(() => {});
+    // No fill: cancelling a stalled entrance restores the visible authored
+    // root. Do not retain an invisible, focused modal indefinitely.
+    deadline = window.setTimeout(() => {
+      if (!active || settled) return;
+      const stalled = entrance;
+      settle();
+      entrance = undefined;
+      stalled?.cancel();
+    }, ROOT_FADE_MS * 4);
+    entrance.addEventListener('finish', settle);
+    void entrance.finished.then(settle, settle);
   } catch { /* A visible root remains usable without animation. */ }
   return () => {
     const opacity = safeOpacity(Number.parseFloat(getComputedStyle(surface).opacity));
+    settle();
+    active = false;
     entrance?.cancel();
+    entrance = undefined;
     return opacity;
   };
 }

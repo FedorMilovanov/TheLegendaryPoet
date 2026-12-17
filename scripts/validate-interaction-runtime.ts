@@ -347,25 +347,73 @@ for (const kind of ['normal', 'eventOnly', 'stalled', 'finishThrows', 'cancel', 
 }
 Object.assign(fakeDocument, { visibilityState: 'visible' });
 
-// The root's entrance must surrender the actual painted value before exit.
-{
-  let cancelled = false;
+// The root's entrance must surrender its painted value before exit, or
+// restore the visible authored state if both native completion signals stall.
+async function checkNativeEntrance(kind: string) {
+  let now = 0;
+  let nextId = 0;
+  let cancelled = 0;
+  let opacity = '0.37';
+  const tasks = new Map<number, { callback: () => void; at: number }>();
+  Object.assign(fakeWindow, {
+    setTimeout: (callback: () => void, delay: number) => {
+      tasks.set(++nextId, { callback, at: now + delay });
+      return nextId;
+    },
+    clearTimeout: (id: number) => tasks.delete(id),
+  });
   const animations: { opacity: number }[][] = [];
+  let resolve!: () => void;
+  let reject!: (reason: Error) => void;
+  const finished = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
+  const animation = Object.assign(new EventTarget(), {
+    finished,
+    cancel() { cancelled++; opacity = '1'; },
+  });
   const previousStyle = globalThis.getComputedStyle;
-  Object.assign(globalThis, { getComputedStyle: () => ({ opacity: '0.37' }) });
+  Object.assign(globalThis, { getComputedStyle: () => ({ opacity }) });
   const entranceSurface = {
     animate: (frames: { opacity: number }[]) => {
       animations.push(frames);
-      return { finished: Promise.resolve(), cancel: () => { cancelled = true; } };
+      return animation;
     },
   } as unknown as HTMLElement;
+  const advance = (ms: number) => {
+    now += ms;
+    for (const [id, task] of tasks) {
+      if (task.at <= now) { tasks.delete(id); task.callback(); }
+    }
+  };
   try {
     const stop = startNativeDialogEntrance(entranceSurface);
     expect(animations.length === 1 && animations[0][0].opacity === 0 && animations[0][1].opacity === 1, 'native entrance must own the root fade');
-    expect(stop() === 0.37 && cancelled, 'entrance cleanup must capture painted opacity before cancellation');
+    if (kind === 'stalled') {
+      advance(1799);
+      expect(cancelled === 0 && opacity === '0.37', 'entrance watchdog must not interrupt its authored window');
+      advance(1);
+      expect(cancelled === 1 && opacity === '1' && tasks.size === 0, 'stalled entrance must restore the visible root at its bounded deadline');
+      expect(stop() === 1 && cancelled === 1, 'forced entrance completion must not cancel twice');
+    } else if (kind === 'partial') {
+      expect(stop() === 0.37 && cancelled === 1, 'entrance cleanup must capture painted opacity before cancellation');
+      advance(5000);
+      reject(new Error('old cancelled entrance')); await Promise.resolve();
+      expect(cancelled === 1 && tasks.size === 0, 'stale entrance must not affect a subsequent exit');
+    } else {
+      opacity = '1';
+      if (kind === 'eventOnly') animation.dispatchEvent(new Event('finish'));
+      else if (kind === 'promiseOnly') { resolve(); await Promise.resolve(); }
+      else { reject(new Error('external cancellation')); await Promise.resolve(); }
+      advance(5000);
+      expect(cancelled === 0 && tasks.size === 0, 'native entrance completion must clear its watchdog: ' + kind);
+      expect(stop() === 1 && cancelled === 1, 'completed entrance cleanup must retain its visible state');
+    }
+    expect(tasks.size === 0, 'entrance cleanup must remove every timer');
   } finally {
     Object.assign(globalThis, { getComputedStyle: previousStyle });
   }
+}
+for (const kind of ['stalled', 'partial', 'eventOnly', 'promiseOnly', 'cancelled']) {
+  await checkNativeEntrance(kind);
 }
 
 // The same logical control may remount; a new route entry or track may not
@@ -447,6 +495,7 @@ expect(immersiveSource.includes('returnFocusResolverRef: immersiveReturnFocusRef
   dialogSource.includes('returnFocusResolverRef.current !== resolveReturnFocus') &&
   miniPlayerSource.includes('data-mini-immersive-track'),
   'remounted mini invoker must use the shared deferred focus path with current ownership');
+expect(miniPlayerSource.includes('if (immersiveOpen) return null;'), 'exclusive immersive handoff must remove the old mini invoker independently of decorative exit');
 expect(dialogSource.includes('useDialogExitLifetime'), 'animated dialogs must share a presence-aware lock lifetime');
 expect(dialogSource.includes('if (!deferReleaseUntilUnmount) handle.release()'), 'Escape must retain animated dialog ownership until exit completion');
 expect(immersiveSource.includes('useNativeDialogExitLifetime(immersiveOpen && Boolean(currentTrack), dialogRef)'), 'immersive playback must attach its native exit to the painted dialog');
