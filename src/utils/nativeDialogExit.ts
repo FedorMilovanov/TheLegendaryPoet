@@ -9,37 +9,32 @@ function safeOpacity(value: number) {
 export function startNativeDialogEntrance(surface: HTMLElement, from = 0) {
   let entrance: Animation | undefined;
   let deadline: number | undefined;
-  let active = true;
-  let settled = false;
   const settle = () => {
-    if (!active || settled) return;
-    settled = true;
-    if (deadline !== undefined) window.clearTimeout(deadline);
+    window.clearTimeout(deadline);
+    deadline = undefined;
     entrance?.removeEventListener('finish', settle);
+  };
+  const cancel = () => {
+    settle();
+    entrance?.cancel();
+    entrance = undefined;
   };
   try {
     entrance = surface.animate(
       [{ opacity: safeOpacity(from) }, { opacity: 1 }],
       { duration: ROOT_FADE_MS, easing: 'ease-in-out' },
     );
-    // No fill: cancelling a stalled entrance restores the visible authored
-    // root. Do not retain an invisible, focused modal indefinitely.
+    // No fill: cancellation restores the visible authored root. The pending
+    // timer is the single liveness token; late signals only clear that token.
     deadline = window.setTimeout(() => {
-      if (!active || settled) return;
-      const stalled = entrance;
-      settle();
-      entrance = undefined;
-      stalled?.cancel();
+      if (deadline !== undefined) cancel();
     }, ROOT_FADE_MS * 4);
     entrance.addEventListener('finish', settle);
     void entrance.finished.then(settle, settle);
-  } catch { /* A visible root remains usable without animation. */ }
+  } catch { cancel(); }
   return () => {
     const opacity = safeOpacity(Number.parseFloat(getComputedStyle(surface).opacity));
-    settle();
-    active = false;
-    entrance?.cancel();
-    entrance = undefined;
+    cancel();
     return opacity;
   };
 }
