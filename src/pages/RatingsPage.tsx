@@ -213,7 +213,7 @@ export default function RatingsPage() {
             <label className="group relative block">
               <span className="sr-only">Найти поэта в рейтинге</span>
               <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-100/55 transition group-focus-within:text-cyan-300" />
-              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Имя поэта, направление или эпоха" autoComplete="off" spellCheck="false" className="min-h-11 w-full rounded-full border border-cyan-400/15 bg-[#050b12] pl-11 pr-10 text-sm text-cyan-100 outline-none transition placeholder:text-cyan-100/55 focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/10" />
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value.slice(0, 100))} placeholder="Имя поэта, направление или эпоха" autoComplete="off" spellCheck="false" className="min-h-11 w-full rounded-full border border-cyan-400/15 bg-[#050b12] pl-11 pr-10 text-sm text-cyan-100 outline-none transition placeholder:text-cyan-100/55 focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/10" />
               {query && <button type="button" onClick={() => setQuery('')} aria-label="Очистить поиск" className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-white/30 transition hover:bg-white/[0.06] hover:text-white"><X size={14} /></button>}
             </label>
             <div className="text-xs text-cyan-100/60 lg:self-center" aria-live="polite">Найдено: <strong className="text-white/65">{filtered.length}</strong> из {rows.length}</div>

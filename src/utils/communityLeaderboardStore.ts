@@ -22,7 +22,6 @@ type LeaderboardRecord = {
   fingerprint: string;
   listeners: Set<() => void>;
   promise: Promise<void> | null;
-  followUp: Promise<void> | null;
   stopLocal: (() => void) | null;
   stopRemote: (() => void) | null;
 };
@@ -72,7 +71,6 @@ function createRecord(ids: readonly string[]): LeaderboardRecord {
     fingerprint: '',
     listeners: new Set(),
     promise: null,
-    followUp: null,
     stopLocal: null,
     stopRemote: null,
   };
@@ -89,18 +87,9 @@ function ensureRecord(ids: readonly string[]) {
   return record;
 }
 
-async function load(record: LeaderboardRecord, force = false): Promise<void> {
+async function load(record: LeaderboardRecord, force = false) {
   if (!remoteEnabled) return;
-  if (record.promise) {
-    if (!force) return record.promise;
-    // The in-flight response may predate the mutation that forced this read.
-    // Collapse any number of forces into one authoritative follow-up.
-    record.followUp ??= record.promise.then(() => {
-      record.followUp = null;
-      return record.listeners.size ? load(record, true) : undefined;
-    });
-    return record.followUp;
-  }
+  if (record.promise) return record.promise;
   if (!force && record.snapshot.phase === 'ready') return;
 
   record.snapshot = { ...record.snapshot, phase: 'loading', error: null };

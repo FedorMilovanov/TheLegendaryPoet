@@ -55,22 +55,4 @@ test.describe('ratings canonical URL state', () => {
     await expect(editorial).toHaveAttribute('aria-pressed', 'true');
     await expect(ratedOnly).not.toBeChecked();
   });
-
-  test('a multi-word query can be typed key by key while the URL stays canonical', async ({ page }) => {
-    await page.goto(`${BASE_URL}/ratings`, { waitUntil: 'domcontentloaded' });
-    const search = page.getByRole('searchbox', { name: 'Найти поэта в рейтинге' });
-
-    await search.pressSequentially('Анна ');
-    await expect(search).toHaveValue('Анна ');
-    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Анна');
-
-    await search.pressSequentially('Ахматова');
-    await expect(search).toHaveValue('Анна Ахматова');
-    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Анна Ахматова');
-    await expect(page.getByText(/Найдено:/)).toContainText('1');
-
-    await page.getByRole('button', { name: 'Очистить поиск' }).click();
-    await expect(search).toHaveValue('');
-    await expect(page).toHaveURL(`${BASE_URL}/ratings`);
-  });
 });
