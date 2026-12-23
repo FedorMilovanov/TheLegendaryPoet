@@ -27,4 +27,26 @@ assert.ok(onErrorBlock.includes('|| !audio.error) return;'), 'error handler must
 const onPauseBlock = provider.slice(provider.indexOf('const onPause = () => {'), provider.indexOf('const onEnd = () => {'));
 assert.ok(onPauseBlock.includes('if (!audio.paused) return;'), 'pause handler must require the element to be actually paused');
 
+// Silent network stall watchdog: a hung media request never publishes a
+// MediaError, so the frozen unpaused element must convert into the existing
+// recoverable network-failure state instead of spinning in buffering forever.
+assert.ok(provider.includes('const AUDIO_STALL_TIMEOUT_MS = 20_000;'), 'stall watchdog must use the conservative 20s timeout');
+const armStallWatch = provider.slice(provider.indexOf('const armStallWatch = useCallback('), provider.indexOf('const applyPendingSeek = useCallback('));
+assert.ok(
+  /armed\.sourceVersion !== sourceVersionRef\.current\) return;/.test(armStallWatch),
+  'stall watchdog must verify the armed source epoch before firing',
+);
+assert.ok(armStallWatch.includes('if (!currentTrackRef.current || audio.error || audio.paused) return;'), 'stall watchdog must not fire on ended sources, published media errors or paused elements');
+assert.ok(armStallWatch.includes('if (audio.readyState >= 3) return;'), 'stall watchdog must not fire while the element still holds media data');
+assert.ok(
+  armStallWatch.includes("setFailure({ reason: 'network', message: 'Соединение прервалось во время загрузки аудио.' })"),
+  'stall watchdog must reuse the existing network-failure presentation',
+);
+assert.ok(/setStatus\('error'\);\s*setPlaying\(false\);/.test(armStallWatch), 'stall watchdog must land on the recoverable error status');
+assert.ok(provider.includes('const onWaiting = () => {\n      if (audio.paused) return;\n      setStatus(\'buffering\');\n      armStallWatch();'), 'stalled playback must re-arm the watchdog');
+assert.ok(provider.includes('clearStallWatch();\n      setFailure(null);'), 'recovered playback (canplay) must disarm the watchdog');
+assert.ok(provider.includes('if (watch && Math.abs(audio.currentTime - watch.time) >= AUDIO_STALL_FROZEN_EPSILON) clearStallWatch();'), 'playback progress must disarm the watchdog');
+assert.ok(provider.slice(provider.indexOf('const requestPlayback = useCallback('), provider.indexOf('const setTrackSource = useCallback(')).includes('armStallWatch();'), 'the initial loading state must also be covered by the watchdog');
+assert.ok(provider.includes('document.removeEventListener(\'visibilitychange\', onVisibilityChange);\n      clearStallWatch();'), 'unmount cleanup must disarm the watchdog');
+
 console.log('Audio source lifecycle: 0 error(s), deferred close reset cannot clear a newer source guard.');

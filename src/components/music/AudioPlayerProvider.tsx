@@ -122,6 +122,14 @@ function failureFromMediaError(error: MediaError | null): AudioFailure {
   }
 }
 
+// A silent network death (hung TCP connection, captive portal, suspended
+// proxy) never publishes a MediaError: the element stays unpaused with stale
+// readyState and frozen currentTime while the UI spins in "Буферизация"
+// forever. The watchdog converts that dead state into the existing
+// recoverable network-failure presentation instead of waiting indefinitely.
+const AUDIO_STALL_TIMEOUT_MS = 20_000;
+const AUDIO_STALL_FROZEN_EPSILON = 0.1;
+
 function failureFromPlayError(error: unknown): AudioFailure | null {
   if (typeof DOMException !== 'undefined' && error instanceof DOMException) {
     if (error.name === 'AbortError') return null;
@@ -167,6 +175,7 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
   const [resumeAt, setResumeAt] = useState<number | null>(null);
   const [immersiveOpen, setImmersiveOpen] = useState(false);
   const immersiveReturnFocusRef = useRef<(() => HTMLElement | null) | null>(null);
+  const stallWatchRef = useRef<{ sourceVersion: number; time: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [completedTrackIds, setCompletedTrackIds] = useState<ReadonlySet<string>>(() => new Set(completedRef.current));
 
   useEffect(() => subscribeAudioSession((session) => {
@@ -212,6 +221,36 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
       lastSavedRef.current = position;
     }
   }, []);
+
+  const clearStallWatch = useCallback(() => {
+    if (!stallWatchRef.current) return;
+    clearTimeout(stallWatchRef.current.timer);
+    stallWatchRef.current = null;
+  }, []);
+
+  const armStallWatch = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    clearStallWatch();
+    const watch = { sourceVersion: sourceVersionRef.current, time: audio.currentTime, timer: null as unknown as ReturnType<typeof setTimeout> };
+    watch.timer = setTimeout(() => {
+      const armed = stallWatchRef.current;
+      stallWatchRef.current = null;
+      if (!armed || armed.sourceVersion !== sourceVersionRef.current) return;
+      if (!currentTrackRef.current || audio.error || audio.paused) return;
+      // Progress disarms the watch; a frozen unpaused element without media
+      // data is a silent network stall, not a decode failure.
+      if (Math.abs(audio.currentTime - armed.time) >= AUDIO_STALL_FROZEN_EPSILON) return;
+      if (audio.readyState >= 3) return;
+      pendingAutoplayRef.current = false;
+      playAttemptVersionRef.current = null;
+      activePlaybackClaimRef.current = null;
+      setFailure({ reason: 'network', message: 'Соединение прервалось во время загрузки аудио.' });
+      setStatus('error');
+      setPlaying(false);
+    }, AUDIO_STALL_TIMEOUT_MS);
+    stallWatchRef.current = watch;
+  }, [clearStallWatch]);
 
   const applyPendingSeek = useCallback(() => {
     const audio = audioRef.current;
@@ -261,6 +300,8 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
     pendingAutoplayRef.current = true;
     setFailure(null);
     setStatus('loading');
+    // The first data request can also die silently; cover the loading state too.
+    armStallWatch();
     if (playAttemptVersionRef.current === sourceVersion) return;
 
     playAttemptVersionRef.current = sourceVersion;
@@ -270,11 +311,12 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
       const nextFailure = failureFromPlayError(error);
       if (!nextFailure) return;
       pendingAutoplayRef.current = false;
+      clearStallWatch();
       setFailure(nextFailure);
       setStatus('error');
       setPlaying(false);
     });
-  }, []);
+  }, [armStallWatch, clearStallWatch]);
 
   const setTrackSource = useCallback((track: MusicTrack, startAt?: number) => {
     const audio = audioRef.current;
@@ -591,6 +633,8 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
       const track = currentTrackRef.current;
       setCurrentTime(audio.currentTime);
       updatePositionState();
+      const watch = stallWatchRef.current;
+      if (watch && Math.abs(audio.currentTime - watch.time) >= AUDIO_STALL_FROZEN_EPSILON) clearStallWatch();
       if (!track || audio.ended) return;
       persistCurrentPosition();
     };
@@ -606,15 +650,21 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
 
     const onLoadStart = () => {
       sourceTransitionRef.current = false;
+      clearStallWatch();
       setFailure(null);
       setStatus('loading');
     };
     const onCanPlay = () => {
+      clearStallWatch();
       setFailure(null);
       setStatus('ready');
       if (pendingAutoplayRef.current && audio.paused) requestPlayback(audio);
     };
-    const onWaiting = () => { if (!audio.paused) setStatus('buffering'); };
+    const onWaiting = () => {
+      if (audio.paused) return;
+      setStatus('buffering');
+      armStallWatch();
+    };
     const onError = () => {
       // A genuine media error always publishes a MediaError on the element.
       // Late error events from an aborted source must not mark a newer source
@@ -645,6 +695,7 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
       // A stale pause from a previous source cannot revoke an active playback
       // claim or overwrite the newer source's saved position.
       if (!audio.paused) return;
+      clearStallWatch();
       const suppressPersistence = suppressPausePersistenceRef.current;
       suppressPausePersistenceRef.current = false;
       playAttemptVersionRef.current = null;
@@ -657,6 +708,7 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
     };
     const onEnd = () => {
       const track = currentTrackRef.current;
+      clearStallWatch();
       playAttemptVersionRef.current = null;
       activePlaybackClaimRef.current = null;
       setPlaying(false);
@@ -713,9 +765,10 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
       audio.removeEventListener('ended', onEnd);
       window.removeEventListener('pagehide', persistBeforeLeave);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      clearStallWatch();
       clearMediaSession();
     };
-  }, [applyPendingSeek, closePlayer, persistCompleted, persistCurrentPosition, requestPlayback, requestPosition, seekBy, setTrackSource, tracks]);
+  }, [applyPendingSeek, armStallWatch, clearStallWatch, closePlayer, persistCompleted, persistCurrentPosition, requestPlayback, requestPosition, seekBy, setTrackSource, tracks]);
 
   const value = useMemo<AudioPlayerContextValue>(() => ({
     currentTrack,
