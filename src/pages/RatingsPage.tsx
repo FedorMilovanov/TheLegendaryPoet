@@ -24,6 +24,7 @@ import { poetRatingDimensions } from '../data/ratingDimensions';
 import { useSeo } from '../hooks/useSeo';
 import { useRatingsUrlState, type RatingsSortKey } from '../hooks/useRatingsUrlState';
 import { asset } from '../utils/asset';
+import { pluralRu } from '../utils/plural';
 import {
   getCommunitySyncSnapshot,
   subscribeCommunitySync,
@@ -270,7 +271,7 @@ export default function RatingsPage() {
           <div className="rounded-[2rem] border border-luxury-gold/12 bg-luxury-gold/[0.035] p-6 sm:p-8">
             <div className="mb-4 flex items-center gap-2 text-luxury-gold"><Award size={19} /><h2 className="font-serif text-2xl font-bold">Лидеры по отдельным качествам</h2></div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {dimensionLeaders.map((item) => <div key={item.key} className="rounded-2xl border border-luxury-gold/10 bg-black/20 p-4"><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-luxury-gold/75">{item.label}</div><div className="mt-2 font-serif text-lg text-white">{item.leader?.poet.name ?? 'Пока нет данных'}</div><div className="text-xs text-cyan-100/60">{item.leader ? `${(item.leader.dimensionIndexes[item.key] ?? 0).toFixed(2)} / 5 · ${item.leader.votes} голосов` : `Нужно ${READER_RANKING_MIN_VOTES}+ голоса`}</div></div>)}
+              {dimensionLeaders.map((item) => <div key={item.key} className="rounded-2xl border border-luxury-gold/10 bg-black/20 p-4"><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-luxury-gold/75">{item.label}</div><div className="mt-2 font-serif text-lg text-white">{item.leader?.poet.name ?? 'Пока нет данных'}</div><div className="text-xs text-cyan-100/60">{item.leader ? `${(item.leader.dimensionIndexes[item.key] ?? 0).toFixed(2)} / 5 · ${pluralRu(item.leader.votes, 'голос', 'голоса', 'голосов')}` : `Нужно ${READER_RANKING_MIN_VOTES}+ голоса`}</div></div>)}
             </div>
           </div>
           <div className="rounded-[2rem] border border-cyan-400/12 bg-[#071018]/70 p-6 sm:p-8">

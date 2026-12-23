@@ -57,7 +57,7 @@ type BrowserLockManager = {
 
 export type CommunityMutationResult =
   | { outcome: 'ack'; code: 'ok'; idempotent: boolean }
-  | { outcome: 'retry'; code: string; retryAfterMs: number | null }
+  | { outcome: 'retry'; code: string; retryAfterMs: number | null; /** Only this kind of action is limited. */ throttled?: boolean }
   | { outcome: 'reject'; code: string };
 
 export interface CommunityMutationOptions {
@@ -276,6 +276,7 @@ async function classifyMutationResponse(response: Response): Promise<CommunityMu
       outcome: 'retry',
       code: payload.code,
       retryAfterMs: parseRetryAfter(response) ?? (response.status === 429 ? 30_000 : null),
+      throttled: response.status === 429,
     };
   }
   if (TERMINAL_MUTATION_CODES.has(payload.code)) return { outcome: 'reject', code: payload.code };

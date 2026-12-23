@@ -12,6 +12,7 @@ import RatingDistribution from './RatingDistribution';
 import RatingForm from './RatingForm';
 import RatingStars from './RatingStars';
 import { getCriticalComment, getPositiveComment } from '../../utils/commentHighlights';
+import { pluralRu } from '../../utils/plural';
 
 interface CommunityPanelProps {
   targetType: FeedbackTargetType;
@@ -33,8 +34,9 @@ export default function CommunityPanel({
   const feedbackTargetKey = `${targetType}:${targetId}`;
   const [remoteActivated, setRemoteActivated] = useState(!deferRemote);
   const feedback = useCommunityFeedback(targetType, targetId, { mode: remoteActivated ? 'full' : 'passive' });
-  const positiveComment = getPositiveComment(feedback.comments);
-  const criticalComment = getCriticalComment(feedback.comments);
+  const shared = feedback.comments.filter((comment) => comment.delivery !== 'device');
+  const positiveComment = getPositiveComment(shared);
+  const criticalComment = getCriticalComment(shared);
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'warning' } | null>(null);
   const shell = compact ? 'rounded-[1.5rem] p-5' : 'rounded-[2rem] p-4 sm:p-8 md:p-10';
   const topGrid = compact ? 'mb-5 flex flex-col gap-3' : 'mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between';
@@ -132,7 +134,7 @@ export default function CommunityPanel({
     : summaryFailed
       ? 'Данные оценок сейчас недоступны'
       : hasRatings
-        ? `${feedback.ratingCount} оценок · ${feedback.trust}`
+        ? `${pluralRu(feedback.ratingCount, 'оценка', 'оценки', 'оценок')} · ${feedback.trust}`
         : 'Оценок пока нет';
 
   return (
@@ -153,6 +155,9 @@ export default function CommunityPanel({
             <syncPresentation.Icon size={13} aria-hidden="true" className={`mt-0.5 shrink-0 ${syncPresentation.spin ? 'animate-spin' : ''}`} />
             <span>{syncPresentation.text}</span>
           </p>
+          {feedback.sync.phase === 'offline' && feedback.sync.pendingCount > 0 && (
+            <button type="button" onClick={feedback.sendQueued} className="mt-2 min-h-11 rounded-full border border-amber-300/20 px-4 text-xs font-bold text-amber-100 transition hover:border-amber-200/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/60">Отправить сейчас</button>
+          )}
         </div>
         <div className="text-left md:text-right" data-community-summary-phase={localMode ? 'local' : feedback.summaryPhase}>
           <div className={`mb-1 font-bold text-white ${compact ? 'text-2xl' : 'text-3xl'}`}>{summaryLoading ? '…' : hasRatings ? feedback.summary.overall.toFixed(1) : '—'}</div>

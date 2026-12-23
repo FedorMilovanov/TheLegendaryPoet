@@ -23,8 +23,8 @@ import {
   type CommunityMutationOptions,
   type CommunityMutationResult,
 } from './communityRemote';
+import { COMMUNITY_STORE_KEY as STORE_KEY } from './communityConfig';
 
-const STORE_KEY = 'tlp-community-feedback:v3';
 const LEGACY_V2_STORE_KEY = 'tlp-community-feedback:v2';
 const LEGACY_STORE_KEY = 'tlp-community-feedback-v1';
 const LEGACY_COOLDOWN_KEY = 'tlp-community-cooldowns-v1';
@@ -35,7 +35,11 @@ const MAX_MERGED_OUTBOX_ITEMS = 1000;
 const MAX_SETTLED_OPERATIONS = 5000;
 const MAX_LOCAL_ENTRIES = 500;
 const STARTUP_REPLAY_DELAY_MS = 750;
+const OUTBOX_LOCK = 'tlp-community-outbox';
+/** Longer than one request, short enough that a frozen tab cannot stop delivery. */
+const OUTBOX_LOCK_WAIT_MS = 15_000;
 const MAX_RETRY_DELAY_MS = 5 * 60_000;
+const CONFIRM_BEFORE_READ_MS = 5000;
 const TARGET_ID = /^[a-z0-9][a-z0-9-]{1,159}$/i;
 const RATING_ID = /^rating-[a-z0-9][a-z0-9-]{7,199}$/i;
 const COMMENT_ID = /^comment-[a-z0-9][a-z0-9-]{7,199}$/i;
@@ -89,6 +93,7 @@ type OperationSettlement = {
   targetType?: FeedbackTargetType;
   targetId?: string;
   ratingId?: string;
+  acceptedScores?: Record<string, number>;
   rejectedScores?: Record<string, number>;
   previousScores?: Record<string, number>;
   helpfulScope?: string;
@@ -116,6 +121,13 @@ export interface CommunityRemoteMutation {
   targetType: FeedbackTargetType;
   targetId: string;
   kind: PendingOperation['kind'];
+  /** Present only when the server confirmed the write. */
+  accepted?: {
+    scores?: Record<string, number>;
+    previousScores?: Record<string, number>;
+    comment?: CommentEntry;
+    helpfulCommentId?: string;
+  };
 }
 
 export interface FlushCommunityOutboxOptions {
@@ -156,16 +168,23 @@ function validIsoDate(value: unknown) {
   return new Date(Math.min(parsed, Date.now() + 5 * 60_000)).toISOString();
 }
 
+/**
+ * Revisions order edits of one operation. Unlike display dates they are never
+ * clamped: a corrected device clock must not make two revisions look equal.
+ */
+function validRevision(value: unknown) {
+  const parsed = typeof value === 'string' ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+}
+
 function latestIso(left: string | null, right: string | null) {
   if (!left) return right;
   if (!right) return left;
   return Date.parse(left) >= Date.parse(right) ? left : right;
 }
 
-function nextRevisionIso(previous?: string) {
-  const now = Date.now();
-  const previousMs = previous ? Date.parse(previous) : Number.NaN;
-  return new Date(Number.isFinite(previousMs) ? Math.max(now, previousMs + 1) : now).toISOString();
+function nextRevisionIso(...previous: Array<string | undefined>) {
+  return new Date(Math.max(Date.now(), ...previous.map((value) => (value ? Date.parse(value) + 1 : 0)))).toISOString();
 }
 
 function normalizeText(value: unknown, maxLength: number) {
@@ -310,7 +329,8 @@ function sanitizeRecord(value: unknown, mode: 'cooldowns' | 'helpful' | 'ratings
     if (!key || key.length > 420) continue;
     if (mode === 'cooldowns') {
       const until = Number(raw);
-      if (Number.isFinite(until) && until > Date.now() - COMMUNITY_COMMENT_COOLDOWN_MS) result[key] = until;
+      // A cooldown further away than its own length was set by a wrong clock.
+      if (Math.abs(until - Date.now()) <= COMMUNITY_COMMENT_COOLDOWN_MS) result[key] = until;
     } else if (mode === 'helpful') {
       if (raw === true) result[key] = true;
     } else {
@@ -329,7 +349,7 @@ function parseHelpfulScope(scope: string, commentId: string) {
 function sanitizeOperation(value: unknown): PendingOperation | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const candidate = value as Partial<PendingOperation> & { entry?: unknown; previousScores?: unknown };
-  const createdAt = validIsoDate(candidate.createdAt) ?? new Date().toISOString();
+  const createdAt = validRevision(candidate.createdAt) ?? new Date().toISOString();
   const attempts = Math.max(0, Math.min(1000, Math.floor(Number(candidate.attempts) || 0)));
   if (
     typeof candidate.id !== 'string'
@@ -368,12 +388,13 @@ function sanitizeSettlement(value: unknown): OperationSettlement | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const candidate = value as Partial<OperationSettlement>;
   const at = validIsoDate(candidate.at);
-  const operationCreatedAt = candidate.operationCreatedAt ? (validIsoDate(candidate.operationCreatedAt) ?? undefined) : undefined;
+  const operationCreatedAt = validRevision(candidate.operationCreatedAt) ?? undefined;
   if (!at || (candidate.outcome !== 'ack' && candidate.outcome !== 'reject') || typeof candidate.code !== 'string') return null;
   if (candidate.kind !== 'rating' && candidate.kind !== 'comment' && candidate.kind !== 'helpful') return null;
   const targetType = candidate.targetType && TARGET_TYPES.has(candidate.targetType) ? candidate.targetType : undefined;
   const targetId = typeof candidate.targetId === 'string' && TARGET_ID.test(candidate.targetId) ? candidate.targetId : undefined;
   const ratingId = typeof candidate.ratingId === 'string' && RATING_ID.test(candidate.ratingId) ? candidate.ratingId : undefined;
+  const acceptedScores = sanitizeScores(candidate.acceptedScores) ?? undefined;
   const rejectedScores = sanitizeScores(candidate.rejectedScores) ?? undefined;
   const previousScores = sanitizeScores(candidate.previousScores) ?? undefined;
   const helpfulScope = typeof candidate.helpfulScope === 'string' && candidate.helpfulScope.length <= 420
@@ -388,6 +409,7 @@ function sanitizeSettlement(value: unknown): OperationSettlement | null {
     targetType,
     targetId,
     ratingId,
+    acceptedScores,
     rejectedScores,
     previousScores,
     helpfulScope,
@@ -406,7 +428,8 @@ function sanitizeSettlements(value: unknown) {
 function settlementCoversOperation(operation: PendingOperation, settled: Record<string, OperationSettlement>) {
   const settlement = settled[operation.id];
   if (!settlement) return false;
-  if (settlement.operationCreatedAt) return settlement.operationCreatedAt === operation.createdAt;
+  // Older revisions are covered too: a tab that slept must not resend a replaced vote.
+  if (settlement.operationCreatedAt) return Date.parse(settlement.operationCreatedAt) >= Date.parse(operation.createdAt);
   return Date.parse(settlement.at) >= Date.parse(operation.createdAt);
 }
 
@@ -416,11 +439,15 @@ function normalizeOutbox(values: unknown, settled: Record<string, OperationSettl
     for (const raw of values) {
       const operation = sanitizeOperation(raw);
       if (!operation || settlementCoversOperation(operation, settled)) continue;
+      // The server already holds an earlier revision, so this one replaces it.
+      const accepted = settled[operation.id]?.acceptedScores;
+      if (operation.kind === 'rating' && accepted) operation.previousScores = accepted;
       const existing = byId.get(operation.id);
       if (
         !existing
         || Date.parse(operation.createdAt) > Date.parse(existing.createdAt)
-        || (operation.createdAt === existing.createdAt && operation.attempts > existing.attempts)
+        // On a tie the later source wins, so two tabs settle on one copy.
+        || (operation.createdAt === existing.createdAt && operation.attempts >= existing.attempts)
       ) byId.set(operation.id, operation);
     }
   }
@@ -460,7 +487,10 @@ function mergeSettlements(left: Record<string, OperationSettlement>, right: Reco
   const merged: Record<string, OperationSettlement> = { ...left };
   for (const [id, settlement] of Object.entries(right)) {
     const existing = merged[id];
-    if (!existing || Date.parse(settlement.at) >= Date.parse(existing.at)) merged[id] = settlement;
+    const order = existing
+      ? Date.parse(settlement.operationCreatedAt ?? settlement.at) - Date.parse(existing.operationCreatedAt ?? existing.at)
+      : 1;
+    if (order > 0 || (order === 0 && Date.parse(settlement.at) >= Date.parse(existing.at))) merged[id] = settlement;
   }
   return sanitizeSettlements(merged);
 }
@@ -669,6 +699,8 @@ const remoteMutationListeners = new Set<(mutation: CommunityRemoteMutation) => v
 let storageBound = false;
 let networkBound = false;
 let flushPromise: Promise<void> | null = null;
+/** Whether a reader action stands behind the running flush; it may arrive midway. */
+let flushInteractive = false;
 let retryTimer: number | null = null;
 let activeRemoteReads = 0;
 let remoteReadFailed = false;
@@ -693,8 +725,20 @@ function setSyncState(patch: Partial<CommunitySyncState>) {
   emitSync();
 }
 
+/**
+ * Every tab learns about a delivery here, whether it sent the write or received
+ * the settlement through storage. Counters take the confirmed write over before
+ * the optimistic copy disappears.
+ */
 function adoptState(next: PersistedCommunityState) {
+  const previous = currentState;
   currentState = next;
+  for (const operation of previous.outbox) {
+    const settlement = next.settledOperations[operation.id];
+    if (!settlement || settlement.at === previous.settledOperations[operation.id]?.at) continue;
+    const mutation = settledMutation(operation, settlement);
+    if (mutation) for (const listener of remoteMutationListeners) listener(mutation);
+  }
   emit();
   setSyncState({ pendingCount: next.outbox.length, lastSyncedAt: next.lastSyncedAt });
 }
@@ -715,7 +759,7 @@ function applyState(nextValue: PersistedCommunityState, allowMemoryFallback = fa
   return persisted || allowMemoryFallback;
 }
 
-function reconcileStorageEvent() {
+function adoptStoredState() {
   const storage = getStorage();
   if (!storage) return;
   const incomingRaw = readJson(storage, STORE_KEY);
@@ -727,7 +771,16 @@ function reconcileStorageEvent() {
   const merged = mergeStates(currentState, incoming);
   if (JSON.stringify(merged) !== JSON.stringify(incoming)) persistState(storage, merged);
   adoptState(merged);
-  if (remoteEnabled && merged.outbox.length > 0) scheduleCommunityOutboxReplay(STARTUP_REPLAY_DELAY_MS);
+}
+
+function reconcileStorageEvent() {
+  const { lastSyncedAt } = currentState;
+  adoptStoredState();
+  if (currentState.outbox.length > 0) scheduleCommunityOutboxReplay(STARTUP_REPLAY_DELAY_MS);
+  // Another tab emptied the queue, which also proves that the server answers.
+  else if (remoteEnabled && syncState.phase === 'offline' && currentState.lastSyncedAt !== lastSyncedAt) {
+    setSyncState({ phase: 'online', message: null });
+  }
 }
 
 function bindStorageListener() {
@@ -737,6 +790,8 @@ function bindStorageListener() {
     if (![STORE_KEY, LEGACY_V2_STORE_KEY, LEGACY_STORE_KEY, LEGACY_COOLDOWN_KEY, LEGACY_HELPFUL_KEY, LEGACY_RATED_KEY].includes(event.key ?? '')) return;
     reconcileStorageEvent();
   });
+  // Storage events are not delivered to a page kept in the back/forward cache.
+  window.addEventListener('pageshow', (event) => { if (event.persisted) reconcileStorageEvent(); });
 }
 
 function bindNetworkListeners() {
@@ -758,6 +813,12 @@ export function subscribeCommunitySync(listener: () => void) {
   bindNetworkListeners();
   syncListeners.add(listener);
   return () => syncListeners.delete(listener);
+}
+
+/** Resumes delivery after a restart on pages that do not show the community themselves. */
+export function resumeCommunityDelivery() {
+  bindStorageListener();
+  bindNetworkListeners();
 }
 
 export function subscribeCommunityRemoteMutations(listener: (mutation: CommunityRemoteMutation) => void) {
@@ -868,7 +929,8 @@ export function trustLabel(count: number) {
 export function checkCooldown(scope: string) {
   const until = currentState.cooldowns[scope] ?? 0;
   const now = Date.now();
-  return { allowed: until <= now, remainingMs: Math.max(0, until - now) };
+  const remainingMs = until - now > COMMUNITY_COMMENT_COOLDOWN_MS ? 0 : Math.max(0, until - now);
+  return { allowed: remainingMs === 0, remainingMs };
 }
 
 export function setCooldown(scope: string) {
@@ -914,14 +976,20 @@ export function commitRatingFeedback(entryValue: RatingEntry, scope: string, vot
   if (!entry || !UUID.test(voterId)) return false;
   const operationId = `rating:${entry.id}`;
   const pending = currentState.outbox.find((item) => item.kind === 'rating' && item.id === operationId);
-  const previousScores = pending?.kind === 'rating' ? pending.previousScores : getOwnRating(scope)?.scores;
+  const own = getOwnRating(scope);
+  // Delivered votes leave the local snapshot, so one that is still there without
+  // a queued operation never reached the server and cannot be replaced.
+  const undelivered = remoteEnabled && currentState.localSnapshot.ratings.some((item) => item.id === entry.id);
+  const previousScores = pending?.kind === 'rating' ? pending.previousScores : undelivered ? undefined : own?.scores;
+  const revision = nextRevisionIso(pending?.createdAt, currentState.settledOperations[operationId]?.operationCreatedAt, own?.updatedAt);
+  entry.createdAt = revision;
   const operation: PendingOperation = {
     id: operationId,
     kind: 'rating',
     voterId,
     entry,
     previousScores,
-    createdAt: nextRevisionIso(pending?.createdAt),
+    createdAt: revision,
     attempts: 0,
   };
   const nextOutbox = remoteEnabled ? enqueueOperation(currentState.outbox, operation) : currentState.outbox;
@@ -934,7 +1002,7 @@ export function commitRatingFeedback(entryValue: RatingEntry, scope: string, vot
     },
     ownRatings: {
       ...currentState.ownRatings,
-      [scope]: { id: entry.id, scores: { ...entry.scores }, updatedAt: entry.createdAt },
+      [scope]: { id: entry.id, scores: { ...entry.scores }, updatedAt: revision },
     },
     outbox: nextOutbox ?? currentState.outbox,
   });
@@ -969,7 +1037,7 @@ export function commitHelpfulFeedback(commentId: string, scope: string, voterId:
     voterId,
     commentId,
     scope,
-    createdAt: new Date().toISOString(),
+    createdAt: nextRevisionIso(currentState.settledOperations[`helpful:${scope}`]?.operationCreatedAt),
     attempts: 0,
   };
   const nextOutbox = remoteEnabled ? enqueueOperation(currentState.outbox, operation) : currentState.outbox;
@@ -995,6 +1063,15 @@ function targetForOperation(operation: PendingOperation): CommunityRemoteMutatio
   return match ? { targetType: match[1] as FeedbackTargetType, targetId: match[2], kind: 'helpful' } : null;
 }
 
+function settledMutation(operation: PendingOperation, settlement: OperationSettlement): CommunityRemoteMutation | null {
+  const target = targetForOperation(operation);
+  if (!target || settlement.outcome !== 'ack') return target;
+  if (operation.kind === 'rating') {
+    return { ...target, accepted: { scores: settlement.acceptedScores, previousScores: operation.previousScores } };
+  }
+  return { ...target, accepted: operation.kind === 'comment' ? { comment: operation.entry } : { helpfulCommentId: operation.commentId } };
+}
+
 function settlementForOperation(operation: PendingOperation, result: Extract<CommunityMutationResult, { outcome: 'ack' | 'reject' }>) {
   const at = new Date().toISOString();
   const base = {
@@ -1010,6 +1087,7 @@ function settlementForOperation(operation: PendingOperation, result: Extract<Com
       targetType: operation.entry.targetType,
       targetId: operation.entry.targetId,
       ratingId: operation.entry.id,
+      acceptedScores: result.outcome === 'ack' ? { ...operation.entry.scores } : undefined,
       rejectedScores: result.outcome === 'reject' ? { ...operation.entry.scores } : undefined,
       previousScores: result.outcome === 'reject' && operation.previousScores ? { ...operation.previousScores } : undefined,
     } satisfies OperationSettlement;
@@ -1068,67 +1146,124 @@ function scheduleCommunityOutboxReplay(delayMs: number) {
   }, Math.max(0, Math.min(MAX_RETRY_DELAY_MS, delayMs)));
 }
 
-export function flushCommunityOutbox(options: FlushCommunityOutboxOptions = {}) {
-  if (!remoteEnabled || currentState.outbox.length === 0) return Promise.resolve();
-  if (flushPromise) return flushPromise;
-  clearRetryTimer();
+/**
+ * Tabs share one queue, so only one of them delivers it at a time: parallel
+ * delivery could store an older vote after a newer one. The wait is bounded
+ * because a frozen tab may never release the lock; the Worker is idempotent.
+ */
+async function withOutboxLock(task: () => Promise<void>) {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (!locks?.request) return task();
+  const wait = new AbortController();
+  const timer = setTimeout(() => wait.abort(), OUTBOX_LOCK_WAIT_MS);
+  try {
+    await locks.request(OUTBOX_LOCK, { signal: wait.signal }, () => {
+      clearTimeout(timer);
+      return task();
+    });
+  } catch (error) {
+    if (!wait.signal.aborted) throw error;
+    await task();
+  }
+}
 
-  flushPromise = (async () => {
-    setSyncState({ phase: 'syncing', message: 'Отправляем сохранённые изменения…' });
-    let transientFailure: { operation: PendingOperation; result: Extract<CommunityMutationResult, { outcome: 'retry' }> } | null = null;
-    let persistenceFailure = false;
-    let rejected = false;
+/** `release` runs in the same step as the last queue check, so a later action starts its own flush. */
+async function drainOutbox(release: () => void) {
+  // Another tab may have delivered part of the queue while this one waited.
+  adoptStoredState();
+  if (!currentState.outbox.length) return;
 
-    for (const queued of [...currentState.outbox]) {
-      const operation = currentState.outbox.find((item) => item.id === queued.id);
-      if (!operation) continue;
-      const result = await sendOperation(operation, { interactive: options.interactive === true });
+  setSyncState({ phase: 'syncing', message: 'Отправляем сохранённые изменения…' });
+  const throttled = new Set<PendingOperation['kind']>();
+  const retryDelays: number[] = [];
+  let failureCode: string | null = null;
+  let rejected = false;
 
-      if (result.outcome === 'retry') {
-        transientFailure = { operation, result };
-        applyState({
-          ...currentState,
-          outbox: currentState.outbox.map((item) => item.id === operation.id ? { ...item, attempts: item.attempts + 1 } : item),
-        }, true);
-        break;
-      }
+  // The queue is read again on every step: readers keep acting while it drains.
+  for (;;) {
+    const operation = currentState.outbox.find((item) => !throttled.has(item.kind));
+    if (!operation) break;
+    const interactive = flushInteractive;
+    const result = await sendOperation(operation, { interactive });
 
-      if (!settleOperation(operation, result)) {
-        persistenceFailure = true;
-        break;
-      }
-      const mutation = targetForOperation(operation);
-      if (mutation) for (const listener of remoteMutationListeners) listener(mutation);
-      if (result.outcome === 'reject') rejected = true;
+    if (result.outcome === 'retry') {
+      // The reader acted while a background attempt was running without a session.
+      if (result.code === 'actor_session_required' && !interactive && flushInteractive) continue;
+      applyState({
+        ...currentState,
+        outbox: currentState.outbox.map((item) => item.id === operation.id && item.createdAt === operation.createdAt
+          ? { ...item, attempts: item.attempts + 1 }
+          : item),
+      }, true);
+      failureCode = result.code;
+      const delay = retryDelay(operation, result);
+      if (delay !== null) retryDelays.push(delay);
+      if (!result.throttled) break;
+      // Budgets are counted per action, so other kinds of work may still pass.
+      throttled.add(operation.kind);
+      continue;
     }
 
-    if (persistenceFailure) {
+    if (!settleOperation(operation, result)) {
+      release();
+      scheduleCommunityOutboxReplay(MAX_RETRY_DELAY_MS);
       setSyncState({
         phase: 'offline',
         message: 'Сервер принял ответ, но браузер не смог надёжно сохранить reconciliation-state; операция оставлена для безопасного идемпотентного повтора.',
       });
       return;
     }
+    if (result.outcome === 'reject') rejected = true;
+  }
 
-    if (transientFailure) {
-      const delay = retryDelay(transientFailure.operation, transientFailure.result);
-      if (delay !== null) scheduleCommunityOutboxReplay(delay);
-      setSyncState({
-        phase: 'offline',
-        message: transientFailure.result.code === 'actor_session_required'
-          ? 'Для продолжения общей синхронизации подтвердите следующее действие; сохранённые изменения остаются в очереди.'
-          : 'Сервер временно недоступен; изменения безопасно сохранены и будут повторены.',
-      });
-    } else if (rejected) {
-      setSyncState({
-        phase: 'online',
-        message: 'Общая база отклонила несовместимое локальное изменение; локальное состояние согласовано с сервером.',
-        lastSyncedAt: currentState.lastSyncedAt,
-      });
-    } else {
-      setSyncState({ phase: 'online', message: null, pendingCount: currentState.outbox.length, lastSyncedAt: currentState.lastSyncedAt });
-    }
-  })().finally(() => { flushPromise = null; });
+  release();
+  if (failureCode) {
+    if (retryDelays.length) scheduleCommunityOutboxReplay(Math.min(...retryDelays));
+    setSyncState({
+      phase: 'offline',
+      message: failureCode === 'actor_session_required'
+        ? 'Для продолжения общей синхронизации подтвердите следующее действие; сохранённые изменения остаются в очереди.'
+        : 'Сервер временно недоступен; изменения безопасно сохранены и будут повторены.',
+    });
+    return;
+  }
+  setSyncState({
+    phase: 'online',
+    message: rejected
+      ? 'Общая база отклонила несовместимое локальное изменение; локальное состояние согласовано с сервером.'
+      : null,
+  });
+}
 
+export function flushCommunityOutbox(options: FlushCommunityOutboxOptions = {}) {
+  if (!remoteEnabled || currentState.outbox.length === 0) return Promise.resolve();
+  if (options.interactive) flushInteractive = true;
+  if (flushPromise) return flushPromise;
+  clearRetryTimer();
+
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    flushPromise = null;
+    flushInteractive = false;
+  };
+  flushPromise = Promise.resolve().then(() => withOutboxLock(() => drainOutbox(release))).finally(release);
   return flushPromise;
+}
+
+/**
+ * A vote whose answer was lost may already be part of the server aggregate, and
+ * only its retry tells. It is retried before the read, or it would be counted
+ * twice. The wait is bounded: the ACK triggers another read anyway.
+ */
+export async function confirmRatingsBeforeRead(targetType: FeedbackTargetType, targetIds: readonly string[]) {
+  const queued = currentState.outbox.some((item) => (
+    item.kind === 'rating' && item.entry.targetType === targetType && targetIds.includes(item.entry.targetId)
+  ));
+  if (!queued) return;
+  await Promise.race([
+    flushCommunityOutbox(),
+    new Promise((resolve) => { setTimeout(resolve, CONFIRM_BEFORE_READ_MS); }),
+  ]);
 }

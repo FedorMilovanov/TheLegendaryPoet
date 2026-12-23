@@ -136,6 +136,8 @@ export function useCommunityFeedback(
     markHelpful,
     hasMarkedHelpful,
     loadMoreComments: () => loadMoreFeedbackTargetComments(targetType, targetId),
+    /** A reader action, so it may open the session that background delivery cannot. */
+    sendQueued: () => { void flushCommunityOutbox({ interactive: true }); },
     retry: () => retryFeedbackTarget(targetType, targetId, mode),
   };
 }

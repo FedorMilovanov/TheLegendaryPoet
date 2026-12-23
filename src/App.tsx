@@ -23,6 +23,7 @@ import { AudioPlayerProvider, useAudioPlayer } from './components/music/AudioPla
 import { useAutoHideChrome } from './hooks/useAutoHideChrome';
 import { applicationRoutes, legacyRedirects, NotFoundPage } from './routes/routeModules';
 import { notifyAnalyticsRouteSettled } from './utils/analytics';
+import { resumeQueuedCommunityWork } from './utils/communityRecovery';
 
 const WipeOverlay = () => (
   <motion.div
@@ -120,7 +121,10 @@ function RouteContent() {
 function SiteLayout() {
   useAutoHideChrome();
   const showIntro = useRef(!introPlayed).current;
-  useEffect(() => { introPlayed = true; }, []);
+  useEffect(() => {
+    introPlayed = true;
+    resumeQueuedCommunityWork();
+  }, []);
 
   return (
     <SmoothScroll>

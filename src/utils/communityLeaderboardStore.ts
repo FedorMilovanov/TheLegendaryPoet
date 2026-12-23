@@ -1,12 +1,13 @@
 import type { CommunityAggregate } from '../types/community';
 import {
   beginCommunityRemoteRead,
+  confirmRatingsBeforeRead,
   finishCommunityRemoteRead,
   subscribeCommunityRemoteMutations,
   subscribeFeedback,
 } from './communityStore';
 import { emptyCommunityAggregate, fetchPoetAggregates, remoteEnabled } from './communityRemote';
-import { localCommunityAggregate, overlayPendingCommunityAggregate } from './communityTargetStore';
+import { confirmCommunityMutation, localCommunityAggregate, overlayPendingCommunityAggregate } from './communityTargetStore';
 
 export interface CommunityLeaderboardSnapshot {
   aggregates: readonly CommunityAggregate[];
@@ -95,6 +96,7 @@ async function load(record: LeaderboardRecord, force = false) {
   refreshRecord(record);
   beginCommunityRemoteRead('Загружаем сводный рейтинг…');
   record.promise = (async () => {
+    await confirmRatingsBeforeRead('poet', record.ids);
     const aggregates = await fetchPoetAggregates(record.ids);
     if (!aggregates) {
       record.snapshot = {
@@ -125,7 +127,11 @@ function bind(record: LeaderboardRecord) {
   const reload = () => { void load(record, true); };
   const stopLocal = subscribeFeedback(() => refreshRecord(record));
   const stopRemote = subscribeCommunityRemoteMutations((mutation) => {
-    if (mutation.targetType === 'poet' && record.ids.includes(mutation.targetId)) reload();
+    if (mutation.targetType !== 'poet' || !record.ids.includes(mutation.targetId)) return;
+    record.remoteAggregates = record.remoteAggregates.map((aggregate) => (
+      aggregate.targetId === mutation.targetId ? confirmCommunityMutation(aggregate, mutation) : aggregate
+    ));
+    reload();
   });
   window.addEventListener('online', reload);
   record.stop = () => {

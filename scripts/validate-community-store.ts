@@ -302,6 +302,9 @@ storage.failWrites = false;
 expect(!blocked, 'quota failures must be reported');
 expect(store.getFeedbackSnapshot().comments.length === countBeforeFailure, 'failed persistence must not create dishonest in-memory state');
 
+const { validateDeliveryLifecycle } = await import('./lib/community-delivery-lifecycle');
+failures.push(...await validateDeliveryLifecycle());
+
 for (const failure of failures) console.error(`ERROR community-store: ${failure}`);
-console.log(`Community store validation: ${failures.length} error(s), ${mutationRequestCount} Worker mutation request(s), typed ACK/retry/reject reconciliation, stale-tab-safe settlement and no startup writes.`);
+console.log(`Community store validation: ${failures.length} error(s), ${mutationRequestCount} Worker mutation request(s), typed ACK/retry/reject reconciliation, stale-tab-safe settlement, no startup writes, and the full delivery lifecycle against the real Worker SQL.`);
 if (failures.length) process.exit(1);
