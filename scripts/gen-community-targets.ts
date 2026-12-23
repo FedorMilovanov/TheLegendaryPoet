@@ -1,6 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { getAllEssays } from '../src/data/essays';
-import { musicTracks, poets } from '../src/data/poets';
+import { musicTracks, poets } from '../src/data/library/index';
+// The app-shell author projection intentionally truncates supplementary poems
+// for bundle budget. Community targets must cover the full canonical corpus,
+// because every rendered PoemCard owns a poem-scoped CommunityPanel.
+import { canonicalPoemCount } from '../src/data/runtime/poetRuntimeIndex.generated';
 
 const TARGET_ID = /^[a-z0-9][a-z0-9-]{1,159}$/;
 
@@ -23,6 +27,10 @@ const manifest = {
     article: uniqueSorted('article', getAllEssays().map((essay) => essay.id)),
   },
 } as const;
+
+if (manifest.targets.poem.length !== canonicalPoemCount) {
+  throw new Error(`Community poem targets (${manifest.targets.poem.length}) must match the canonical corpus (${canonicalPoemCount})`);
+}
 
 writeFileSync('public/community-targets.json', `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
