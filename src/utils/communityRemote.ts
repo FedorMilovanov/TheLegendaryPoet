@@ -86,7 +86,9 @@ async function fetchWithTimeout(input: string, init: RequestInit = {}) {
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    // fetch() settles on headers; read the body under the same deadline.
+    const response = await fetch(input, { ...init, signal: controller.signal });
+    return new Response(await response.arrayBuffer(), response);
   } finally {
     globalThis.clearTimeout(timeout);
   }
@@ -333,46 +335,38 @@ async function mutation(
   return second.result;
 }
 
+async function readJson<T>(path: string, init: RequestInit = { headers: { Accept: 'application/json' } }): Promise<T | null> {
+  try {
+    const response = await fetchWithTimeout(apiUrl(path), init);
+    return response.ok ? await response.json() as T : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchTargetAggregate(
   targetType: FeedbackTargetType,
   targetId: string,
 ): Promise<CommunityAggregate | null> {
   if (!remoteEnabled || !URL) return null;
-  try {
-    const params = new URLSearchParams({ targetType, targetId });
-    const response = await fetchWithTimeout(apiUrl(`/v1/summary?${params.toString()}`), {
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) return null;
-    return sanitizeAggregate(await response.json() as AggregateResponse, targetType, targetId);
-  } catch {
-    return null;
-  }
+  const params = new URLSearchParams({ targetType, targetId });
+  return sanitizeAggregate(await readJson<AggregateResponse>(`/v1/summary?${params.toString()}`), targetType, targetId);
 }
 
 export async function fetchPoetAggregates(targetIds: readonly string[]): Promise<CommunityAggregate[] | null> {
   if (!remoteEnabled || !URL) return null;
   const ids = [...new Set(targetIds)].filter(Boolean).slice(0, MAX_LEADERBOARD_TARGETS);
   if (!ids.length) return [];
-  try {
-    const response = await fetchWithTimeout(apiUrl('/v1/summary/batch'), {
-      method: 'POST',
-      headers: jsonHeaders(),
-      body: JSON.stringify({ targetType: 'poet', targetIds: ids }),
-    });
-    if (!response.ok) return null;
-    const payload = await response.json() as AggregateBatchResponse;
-    if (!Array.isArray(payload.aggregates)) return null;
-    const byId = new Map<string, CommunityAggregate>();
-    for (const id of ids) {
-      const raw = payload.aggregates.find((entry) => entry?.targetType === 'poet' && entry?.targetId === id);
-      const aggregate = sanitizeAggregate(raw, 'poet', id);
-      if (aggregate) byId.set(id, aggregate);
-    }
-    return ids.map((targetId) => byId.get(targetId) ?? emptyCommunityAggregate('poet', targetId));
-  } catch {
-    return null;
-  }
+  const payload = await readJson<AggregateBatchResponse>('/v1/summary/batch', {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify({ targetType: 'poet', targetIds: ids }),
+  });
+  const rows = payload?.aggregates;
+  if (!Array.isArray(rows)) return null;
+  return ids.map((id) => sanitizeAggregate(
+    rows.find((entry) => entry?.targetType === 'poet' && entry?.targetId === id), 'poet', id,
+  ) ?? emptyCommunityAggregate('poet', id));
 }
 
 export async function fetchTargetCommentsPage(
@@ -383,27 +377,19 @@ export async function fetchTargetCommentsPage(
 ): Promise<CommunityCommentPage | null> {
   if (!remoteEnabled || !URL) return null;
   const limit = Math.max(1, Math.min(MAX_COMMENT_PAGE_SIZE, Math.floor(requestedLimit) || DEFAULT_COMMENT_PAGE_SIZE));
-  try {
-    const params = new URLSearchParams({ targetType, targetId, limit: String(limit) });
-    if (cursor) {
-      params.set('cursorCreatedAt', cursor.createdAt);
-      params.set('cursorId', cursor.id);
-    }
-    const response = await fetchWithTimeout(apiUrl(`/v1/comments?${params.toString()}`), {
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) return null;
-    const payload = await response.json() as CommentsResponse;
-    if (!Array.isArray(payload.comments)) return null;
-    const comments = payload.comments.map(sanitizeComment).filter((entry): entry is CommentEntry => Boolean(entry));
-    const nextCursor = payload.nextCursor && typeof payload.nextCursor === 'object'
-      && typeof payload.nextCursor.createdAt === 'string' && typeof payload.nextCursor.id === 'string'
-      ? { createdAt: payload.nextCursor.createdAt, id: payload.nextCursor.id }
-      : null;
-    return { comments, nextCursor };
-  } catch {
-    return null;
+  const params = new URLSearchParams({ targetType, targetId, limit: String(limit) });
+  if (cursor) {
+    params.set('cursorCreatedAt', cursor.createdAt);
+    params.set('cursorId', cursor.id);
   }
+  const payload = await readJson<CommentsResponse>(`/v1/comments?${params.toString()}`);
+  if (!Array.isArray(payload?.comments)) return null;
+  const comments = payload.comments.map(sanitizeComment).filter((entry): entry is CommentEntry => Boolean(entry));
+  const nextCursor = payload.nextCursor && typeof payload.nextCursor === 'object'
+    && typeof payload.nextCursor.createdAt === 'string' && typeof payload.nextCursor.id === 'string'
+    ? { createdAt: payload.nextCursor.createdAt, id: payload.nextCursor.id }
+    : null;
+  return { comments, nextCursor };
 }
 
 export async function submitRatingRemote(

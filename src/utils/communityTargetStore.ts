@@ -158,6 +158,12 @@ function applyPendingAggregate(base: CommunityAggregate): CommunityAggregate {
   return aggregate;
 }
 
+function newestFirst(byId: Map<string, CommentEntry>) {
+  return [...byId.values()].sort(
+    (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.id.localeCompare(left.id),
+  );
+}
+
 function mergeComments(record: TargetRecord) {
   const local = getLocalTargetSnapshot(record.targetType, record.targetId).comments;
   const byId = new Map<string, CommentEntry>();
@@ -175,9 +181,7 @@ function mergeComments(record: TargetRecord) {
     if (existing) byId.set(commentId, { ...existing, helpful: existing.helpful + 1 });
   }
 
-  return [...byId.values()].sort(
-    (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.id.localeCompare(left.id),
-  );
+  return newestFirst(byId);
 }
 
 function createRecord(targetType: FeedbackTargetType, targetId: string): TargetRecord {
@@ -260,7 +264,15 @@ function refreshSubscribedRecords() {
   }
 }
 
+// The outbox flush proves nothing when it is empty; only reads confirm recovery.
+function handleReconnect() {
+  for (const { targetType, targetId, modeCounts } of records.values()) {
+    void retryFeedbackTarget(targetType, targetId, modeCounts.full ? 'full' : modeCounts.summary ? 'summary' : 'passive');
+  }
+}
+
 function ensureSharedSubscriptions() {
+  window.addEventListener('online', handleReconnect);
   if (!stopLocalSubscription) stopLocalSubscription = subscribeFeedback(refreshSubscribedRecords);
   if (!stopRemoteMutationSubscription) {
     stopRemoteMutationSubscription = subscribeCommunityRemoteMutations(handleRemoteMutation);
@@ -273,6 +285,7 @@ function releaseSharedSubscriptionsIfIdle() {
   stopLocalSubscription = null;
   stopRemoteMutationSubscription?.();
   stopRemoteMutationSubscription = null;
+  window.removeEventListener('online', handleReconnect);
   records.clear();
 }
 
@@ -325,16 +338,16 @@ async function loadComments(record: TargetRecord, reset = false) {
       refreshRecord(record);
       beginCommunityRemoteRead('Загружаем комментарии…');
       const cursor = shouldReset ? null : record.nextCursor;
-      const page = await fetchTargetCommentsPage(record.targetType, record.targetId, cursor);
+      // A reset replaces the list, so an expanded feed must come back expanded.
+      const limit = shouldReset && record.remoteComments.length > 10 ? 50 : undefined;
+      const page = await fetchTargetCommentsPage(record.targetType, record.targetId, cursor, limit);
       if (!page) {
         record.commentsPhase = 'error';
         finishCommunityRemoteRead(false);
       } else {
         const byId = new Map((shouldReset ? [] : record.remoteComments).map((comment) => [comment.id, comment]));
         for (const comment of page.comments) byId.set(comment.id, comment);
-        record.remoteComments = [...byId.values()].sort(
-          (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.id.localeCompare(left.id),
-        );
+        record.remoteComments = newestFirst(byId);
         record.nextCursor = page.nextCursor;
         record.commentsPhase = 'ready';
         finishCommunityRemoteRead(true);

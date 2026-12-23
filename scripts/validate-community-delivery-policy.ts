@@ -42,12 +42,12 @@ const writeActor = (token: string) => storage.setItem(ACTOR_KEY, JSON.stringify(
 }));
 writeActor(actorToken);
 
-type Mode = 'ack' | 'terminal' | 'unknown-404' | 'origin-denied' | 'rate-limit' | 'double-401';
+type Mode = 'ack' | 'terminal' | 'unknown-404' | 'origin-denied' | 'rate-limit' | 'double-401' | 'stalled-body';
 let mode: Mode = 'ack';
 let sessionRequests = 0;
 let mutationRequests = 0;
 
-globalThis.fetch = async (input) => {
+globalThis.fetch = async (input, init) => {
   const url = new URL(String(input));
   if (url.pathname === '/v1/session') {
     sessionRequests += 1;
@@ -63,6 +63,15 @@ globalThis.fetch = async (input) => {
     if (mode === 'origin-denied') return Response.json({ ok: false, code: 'origin_denied' }, { status: 403 });
     if (mode === 'rate-limit') {
       return Response.json({ ok: false, code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '1' } });
+    }
+    if (mode === 'stalled-body') {
+      // Headers arrive, then the connection goes silent. As in a real browser,
+      // only the request signal can end the pending body read.
+      return new Response(new ReadableStream({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')));
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (mode === 'double-401') return Response.json({ ok: false, code: 'invalid_session' }, { status: 401 });
     return new Response('<html>edge route mismatch</html>', { status: 404, headers: { 'Content-Type': 'text/html' } });
@@ -120,6 +129,20 @@ const sessionsBeforeBackground = sessionRequests;
 result = await remote.submitCommentRemote(entry, '11111111-1111-4111-8111-111111111111', { interactive: false });
 expect(result.outcome === 'retry' && result.code === 'actor_session_required', 'background replay without actor session must keep work queued');
 expect(sessionRequests === sessionsBeforeBackground, 'background replay must never summon Turnstile/session minting');
+
+// A response whose body never finishes must be bounded by the same timeout as the
+// headers; otherwise the single-flight outbox flush never settles again.
+mode = 'stalled-body';
+writeActor(actorToken);
+const nativeSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = ((handler: () => void, delay?: number) => nativeSetTimeout(handler, Math.min(delay ?? 0, 20))) as typeof setTimeout;
+const stalled = await Promise.race([
+  remote.submitCommentRemote(entry, '11111111-1111-4111-8111-111111111111'),
+  new Promise<null>((resolve) => nativeSetTimeout(() => resolve(null), 1500)),
+]);
+globalThis.setTimeout = nativeSetTimeout;
+expect(stalled !== null, 'a stalled response body must not hang delivery past the request timeout');
+expect(stalled?.outcome === 'retry' && stalled.code === 'network_unavailable', 'a stalled response body must keep the operation queued as a transient network failure');
 
 const commentContract = readFileSync('src/data/communityContract.ts', 'utf8');
 const feedbackHook = readFileSync('src/hooks/useCommunityFeedback.ts', 'utf8');
