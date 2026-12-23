@@ -160,6 +160,15 @@ expect(
   'search matching must not erase the semantic й/и distinction',
 );
 
+expect(
+  matchesRussianSearch('блок незнакомка', ['Незнакомка', 'Александр Блок · 1906', 'Стихи']),
+  'a reader may type author and title in either order',
+);
+expect(
+  !matchesRussianSearch('блок пророк', ['Незнакомка', 'Александр Блок · 1906', 'Стихи']),
+  'every query word must match; one word is not enough',
+);
+
 // Mutation-style proof: unseen source records must enter the inventory without
 // hard-coded production titles, ids or section anchors in commandItems.ts.
 const fixtureItems = buildCommandItems({

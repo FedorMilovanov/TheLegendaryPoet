@@ -612,6 +612,9 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
       if (pendingAutoplayRef.current && audio.paused) requestPlayback(audio);
     };
     const onWaiting = () => { if (!audio.paused) setStatus('buffering'); };
+    // `stalled` reports the download, not playback. While enough audio is buffered
+    // no `playing` event follows, so the label would stay stuck over audible music.
+    const onStalled = () => { if (audio.readyState < audio.HAVE_FUTURE_DATA) onWaiting(); };
     const onError = () => {
       if (sourceTransitionRef.current || !currentTrackRef.current) return;
       pendingAutoplayRef.current = false;
@@ -672,7 +675,7 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
     audio.addEventListener('canplay', onCanPlay);
     audio.addEventListener('playing', onCanPlay);
     audio.addEventListener('waiting', onWaiting);
-    audio.addEventListener('stalled', onWaiting);
+    audio.addEventListener('stalled', onStalled);
     audio.addEventListener('error', onError);
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
@@ -696,7 +699,7 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
       audio.removeEventListener('canplay', onCanPlay);
       audio.removeEventListener('playing', onCanPlay);
       audio.removeEventListener('waiting', onWaiting);
-      audio.removeEventListener('stalled', onWaiting);
+      audio.removeEventListener('stalled', onStalled);
       audio.removeEventListener('error', onError);
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);

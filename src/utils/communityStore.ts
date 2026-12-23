@@ -669,6 +669,7 @@ const remoteMutationListeners = new Set<(mutation: CommunityRemoteMutation) => v
 let storageBound = false;
 let networkBound = false;
 let flushPromise: Promise<void> | null = null;
+let flushInteractive = false;
 let retryTimer: number | null = null;
 let activeRemoteReads = 0;
 let remoteReadFailed = false;
@@ -1070,6 +1071,8 @@ function scheduleCommunityOutboxReplay(delayMs: number) {
 
 export function flushCommunityOutbox(options: FlushCommunityOutboxOptions = {}) {
   if (!remoteEnabled || currentState.outbox.length === 0) return Promise.resolve();
+  // A reader action may join a passive replay; it keeps its right to human proof.
+  flushInteractive = options.interactive === true || (flushPromise !== null && flushInteractive);
   if (flushPromise) return flushPromise;
   clearRetryTimer();
 
@@ -1079,12 +1082,18 @@ export function flushCommunityOutbox(options: FlushCommunityOutboxOptions = {}) 
     let persistenceFailure = false;
     let rejected = false;
 
-    for (const queued of [...currentState.outbox]) {
-      const operation = currentState.outbox.find((item) => item.id === queued.id);
-      if (!operation) continue;
-      const result = await sendOperation(operation, { interactive: options.interactive === true });
+    // Re-read the outbox after every delivery: an operation added or revised while
+    // one is in flight belongs to this flush. Each revision is attempted once.
+    const attempted = new Set<string>();
+    const revisionKey = (item: PendingOperation) => `${item.id}@${item.createdAt}`;
+    while (true) {
+      const operation = currentState.outbox.find((item) => !attempted.has(revisionKey(item)));
+      if (!operation) break;
+      const interactive = flushInteractive;
+      const result = await sendOperation(operation, { interactive });
 
       if (result.outcome === 'retry') {
+        if (result.code === 'actor_session_required' && !interactive && flushInteractive) continue;
         transientFailure = { operation, result };
         applyState({
           ...currentState,
@@ -1093,6 +1102,7 @@ export function flushCommunityOutbox(options: FlushCommunityOutboxOptions = {}) 
         break;
       }
 
+      attempted.add(revisionKey(operation));
       if (!settleOperation(operation, result)) {
         persistenceFailure = true;
         break;

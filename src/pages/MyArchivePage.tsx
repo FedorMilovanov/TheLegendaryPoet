@@ -12,6 +12,7 @@ import { useSeo } from '../hooks/useSeo';
 import { removeFavoritePoem } from '../utils/myArchiveStore';
 import { titleCase } from '../utils/titleCase';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
+import { normalizeFilterText } from '../utils/searchText';
 
 const PAGE_SIZE = 20;
 const addedDateFormatter = new Intl.DateTimeFormat('ru-RU', {
@@ -19,16 +20,6 @@ const addedDateFormatter = new Intl.DateTimeFormat('ru-RU', {
   month: 'short',
   year: 'numeric',
 });
-
-function normalizeSearch(value: string) {
-  return value
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ё/g, 'е')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .toLocaleLowerCase('ru-RU');
-}
 
 type ArchiveSort = 'date' | 'rating' | 'poet';
 
@@ -72,11 +63,11 @@ export default function MyArchivePage() {
   }, [favorites, sortBy]);
 
   const filteredPoems = useMemo(() => {
-    const normalized = normalizeSearch(deferredQuery);
+    const normalized = normalizeFilterText(deferredQuery);
     if (!normalized) return archivedPoems;
     const terms = normalized.split(' ');
     return archivedPoems.filter(({ poem, poetName }) => {
-      const haystack = normalizeSearch(`${poem.title} ${poetName} ${poem.year ?? ''}`);
+      const haystack = normalizeFilterText(`${poem.title} ${poetName} ${poem.year ?? ''}`);
       return terms.every((term) => haystack.includes(term));
     });
   }, [archivedPoems, deferredQuery]);

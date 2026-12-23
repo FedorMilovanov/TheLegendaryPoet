@@ -142,3 +142,20 @@ test('Fet «Сияла ночь» release loads its exact MP3 and advances real 
   await audio.evaluate((element) => element.pause());
 });
 
+test('a stalled download does not report buffering while buffered audio keeps playing', async ({ page }) => {
+  await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', {
+    name: /воспроизвести трек|поставить на паузу|повторить загрузку аудио/i,
+  }).first().click();
+
+  const audio = page.locator('audio');
+  await expect.poll(() => audio.evaluate((element) => !element.paused && element.readyState >= 3 && element.currentTime > 0), { timeout: 20_000 }).toBe(true);
+  await expect(page.getByText(/буферизация/i)).toHaveCount(0);
+
+  const before = await audio.evaluate((element) => {
+    element.dispatchEvent(new Event('stalled'));
+    return element.currentTime;
+  });
+  await expect.poll(() => audio.evaluate((element) => element.currentTime)).toBeGreaterThan(before);
+  await expect(page.getByText(/буферизация/i)).toHaveCount(0);
+});

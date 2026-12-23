@@ -55,6 +55,8 @@ let serverRatingCount = 9;
 let requestUrls: string[] = [];
 let summaryAvailable = true;
 let commentsAvailable = true;
+let batchHold: Promise<void> | null = null;
+let leaderVotes = 12;
 let summaryHold: Promise<void> | null = null;
 let commentsHold: Promise<void> | null = null;
 
@@ -93,11 +95,17 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === '/v1/summary/batch') {
     if (!summaryAvailable) return new Response(null, { status: 503 });
     const body = JSON.parse(String(init?.body ?? '{}')) as { targetIds?: string[] };
+    const votesAtRequest = leaderVotes;
+    const hold = batchHold;
+    if (hold) {
+      batchHold = null;
+      await hold;
+    }
     return Response.json({
       aggregates: (body.targetIds ?? []).map((id, index) => ({
         targetType: 'poet',
         targetId: id,
-        ratingCount: index === 0 ? 12 : 8,
+        ratingCount: index === 0 ? votesAtRequest : 8,
         commentCount: index === 0 ? 3 : 2,
         overall: index === 0 ? 4.5 : 4.2,
         dimensions: { language: index === 0 ? 4.7 : 4.3 },
@@ -256,7 +264,36 @@ expect(!leaderboardRequests.some((url) => url.includes('/v1/comments')), 'leader
 const leaderboardSnapshot = leaderboard.getCommunityLeaderboardSnapshot(leaderboardIds);
 expect(leaderboardSnapshot.phase === 'ready' && leaderboardSnapshot.aggregates[0]?.ratingCount === 12, 'leaderboard must expose aggregate rows');
 expect(leaderboardNotifications > 0, 'leaderboard completion must notify subscribers');
+
+// Same mutation-ACK race as above, for the leaderboard: a forced read arriving
+// while an older read is in flight must be followed by one authoritative read.
+let releaseBatch: () => void = () => undefined;
+batchHold = new Promise<void>((resolve) => { releaseBatch = resolve; });
+const leaderboardRaceStart = requestUrls.length;
+const staleLeaderboard = leaderboard.retryCommunityLeaderboard(leaderboardIds);
+await settle();
+leaderVotes = 13;
+const freshLeaderboard = Promise.all([
+  leaderboard.retryCommunityLeaderboard(leaderboardIds),
+  leaderboard.retryCommunityLeaderboard(leaderboardIds),
+]);
+releaseBatch();
+await Promise.all([staleLeaderboard, freshLeaderboard]);
+await settle();
+expect(requestUrls.length - leaderboardRaceStart === 2, 'overlapping forced leaderboard reads must collapse to the stale read plus exactly one follow-up');
+const racedLeaderboard = leaderboard.getCommunityLeaderboardSnapshot(leaderboardIds);
+expect(racedLeaderboard.phase === 'ready' && racedLeaderboard.aggregates[0]?.ratingCount === 13, 'leaderboard must not keep pre-ACK aggregates after a forced refresh');
+
+// A follow-up queued by a page that has since unmounted must not hit the network.
+batchHold = new Promise<void>((resolve) => { releaseBatch = resolve; });
+const abandonedStart = requestUrls.length;
+const abandoned = leaderboard.retryCommunityLeaderboard(leaderboardIds);
+const abandonedFollowUp = leaderboard.retryCommunityLeaderboard(leaderboardIds);
 stopLeaderboard();
+releaseBatch();
+await Promise.all([abandoned, abandonedFollowUp]);
+await settle();
+expect(requestUrls.length - abandonedStart === 1, 'an unmounted leaderboard must not run its queued follow-up read');
 
 summaryAvailable = false;
 requestUrls = [];

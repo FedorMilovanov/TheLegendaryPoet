@@ -124,6 +124,52 @@ expect(snapshot.comments.length === 1 && snapshot.comments[0]?.id === 'comment-0
 expect(snapshot.summaryPhase === 'ready' && snapshot.commentsPhase === 'ready', 'queued post-flight refreshes must settle both read phases as ready');
 
 stop();
+
+// Turnstile: a blocked or dropped script load must not poison later attempts.
+type FakeScript = { id: string; src: string; onload?: () => void; onerror?: () => void; remove: () => void; addEventListener: () => void };
+const scripts: FakeScript[] = [];
+const fakeElement = () => {
+  const element: FakeScript & { style: object; setAttribute: () => void } = {
+    id: '', src: '', style: {}, setAttribute: () => undefined, addEventListener: () => undefined,
+    remove: () => { const index = scripts.indexOf(element); if (index >= 0) scripts.splice(index, 1); },
+  };
+  return element;
+};
+let scriptLoads = 0;
+Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+  getElementById: (id: string) => scripts.find((script) => script.id === id) ?? null,
+  createElement: fakeElement,
+  body: { appendChild: () => undefined },
+  head: { appendChild: (script: FakeScript) => {
+    scripts.push(script);
+    scriptLoads += 1;
+    const succeeds = scriptLoads > 1;
+    setTimeout(() => {
+      if (!succeeds) { script.onerror?.(); return; }
+      Object.assign(testWindow, { turnstile: {
+        render: (_container: unknown, options: { callback: (token: string) => void }) => {
+          setTimeout(() => options.callback('proof-after-recovery'), 0);
+          return 'widget';
+        },
+        execute: () => undefined,
+        remove: () => undefined,
+      } });
+      script.onload?.();
+    }, 0);
+  } },
+} });
+Object.assign(testWindow, { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
+// The dead-script regression waits seconds on events that never fire again.
+const within = (work: Promise<string | null>) => Promise.race([
+  work,
+  new Promise<string>((resolve) => { setTimeout(() => resolve('timed-out'), 1000).unref(); }),
+]);
+const humanCheck = await import('../src/utils/communityHumanCheck');
+expect(await within(humanCheck.requestCommunityHumanProof()) === null, 'a failed Turnstile script load must resolve without a proof');
+expect(scripts.length === 0, 'a failed Turnstile script must not stay in the document');
+expect(await within(humanCheck.requestCommunityHumanProof()) === 'proof-after-recovery', 'the next attempt must load Turnstile again without a page reload');
+expect(scriptLoads === 2, 'Turnstile recovery must request the script exactly once more');
+
 for (const failure of failures) console.error(`ERROR community-refresh-race: ${failure}`);
 console.log(`Community refresh race validation: ${failures.length} error(s), forced reads are serialized and stale pre-ACK snapshots cannot become terminal state.`);
 if (failures.length) process.exit(1);

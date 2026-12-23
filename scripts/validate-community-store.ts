@@ -108,6 +108,7 @@ type MutationMode = 'retry' | 'ack' | 'reject' | 'rate-limit';
 let mutationMode: MutationMode = 'retry';
 let mutationRequestCount = 0;
 let sessionRequestCount = 0;
+let mutationGate: { entered: () => void; released: Promise<void> } | null = null;
 globalThis.fetch = async (input) => {
   const url = new URL(String(input));
   if (url.pathname === '/v1/session') {
@@ -119,6 +120,12 @@ globalThis.fetch = async (input) => {
   }
   if (['/v1/rating', '/v1/comment', '/v1/helpful'].includes(url.pathname)) {
     mutationRequestCount += 1;
+    if (mutationGate) {
+      const gate = mutationGate;
+      mutationGate = null;
+      gate.entered();
+      await gate.released;
+    }
     if (mutationMode === 'ack') return Response.json({ ok: true });
     if (mutationMode === 'reject') return Response.json({ ok: false, code: 'invalid_comment' }, { status: 400 });
     if (mutationMode === 'rate-limit') {
@@ -285,6 +292,69 @@ staleEvent.key = 'tlp-community-feedback:v3';
 testWindow.dispatchEvent(staleEvent);
 expect(store.getCommunitySyncSnapshot().pendingCount === 0, 'settlement tombstones must prevent a stale tab from resurrecting already-ACKed operations');
 expect(!store.getFeedbackSnapshot().comments.some((comment) => comment.id === crossTabA || comment.id === crossTabB), 'ACKed optimistic comments must not shadow later server moderation truth');
+
+// Hold one delivery open, act while it is in flight, then let it finish.
+async function duringDelivery(start: () => Promise<void>, act: () => void) {
+  let release: () => void = () => undefined;
+  const entered = new Promise<void>((resolve) => {
+    mutationGate = { entered: resolve, released: new Promise<void>((done) => { release = done; }) };
+  });
+  const flush = start();
+  await entered;
+  act();
+  release();
+  await flush;
+}
+const queueComment = (id: string, offsetMs: number) => store.commitCommentFeedback({
+  id,
+  targetType: 'article',
+  targetId: 'sergei-yesenin-1921-1925',
+  author: 'Автор',
+  text: 'Операция, добавленная во время уже идущей отправки.',
+  kind: 'literary',
+  helpful: 0,
+  createdAt: iso(offsetMs),
+}, 'comment:article:sergei-yesenin-1921-1925', voterId);
+
+mutationMode = 'ack';
+expect(queueComment('comment-cccccccc-cccc-4ccc-8ccc-cccccccccccc', 230), 'first in-flight fixture must queue');
+await duringDelivery(() => store.flushCommunityOutbox({ interactive: true }), () => {
+  expect(queueComment('comment-dddddddd-dddd-4ddd-8ddd-dddddddddddd', 240), 'mid-flight comment must queue');
+  void store.flushCommunityOutbox({ interactive: true });
+});
+expect(store.getCommunitySyncSnapshot().pendingCount === 0, 'an operation committed during an active flush must be delivered by that flush, not stranded while the UI reports online');
+
+const revisedRating = (language: number, offsetMs: number) => store.commitRatingFeedback({
+  id: 'rating-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  targetType: 'poet',
+  targetId: 'anna-akhmatova',
+  scores: { ...completePoetScores, language },
+  createdAt: iso(offsetMs),
+}, 'rating:poet:anna-akhmatova', voterId);
+expect(revisedRating(3, 250), 'rating must queue before its revision');
+const beforeRevision = mutationRequestCount;
+await duringDelivery(() => store.flushCommunityOutbox({ interactive: true }), () => {
+  expect(revisedRating(5, 260), 'mid-flight rating revision must queue');
+});
+expect(mutationRequestCount === beforeRevision + 2, 'a rating revised mid-flight must be sent exactly once more');
+expect(store.getCommunitySyncSnapshot().pendingCount === 0, 'a rating revised mid-flight must not stay pending');
+
+// A passive replay cannot mint a session. A reader action joining it must be
+// able to, instead of inheriting the passive flush's silent give-up.
+storage.setItem('tlp-community-actor:v1', JSON.stringify({ actorToken: 'v1.expired', expiresAt: 0 }));
+expect(queueComment('comment-ffffffff-ffff-4fff-8fff-ffffffffffff', 270), 'passive fixture must queue');
+const passive = store.flushCommunityOutbox({ interactive: false });
+void store.flushCommunityOutbox({ interactive: true });
+await passive;
+expect(store.getCommunitySyncSnapshot().pendingCount === 0, 'an interactive flush joining a passive one must keep its right to obtain an actor session');
+
+const beforeRetryBound = mutationRequestCount;
+mutationMode = 'retry';
+expect(queueComment('comment-abababab-abab-4bab-8bab-abababababab', 280), 'retry fixture must queue');
+await store.flushCommunityOutbox({ interactive: true });
+expect(mutationRequestCount === beforeRetryBound + 1, 'a transient failure must stop the flush after one attempt');
+mutationMode = 'ack';
+await store.flushCommunityOutbox({ interactive: true });
 
 const countBeforeFailure = store.getFeedbackSnapshot().comments.length;
 storage.failWrites = true;
