@@ -19,4 +19,12 @@ assert.ok(
 const setTrackSource = provider.slice(provider.indexOf('const setTrackSource = useCallback('), provider.indexOf('const loadTrack = useCallback('));
 assert.ok(setTrackSource.includes('sourceVersionRef.current += 1;'), 'a new source must advance the epoch and invalidate older deferred resets');
 
+// Native media events carry no source id; verify handlers against the element's
+// authoritative state so stale events from an aborted source cannot leak into
+// a newer source's status or saved position.
+const onErrorBlock = provider.slice(provider.indexOf('const onError = () => {'), provider.indexOf('const onPlay = () => {'));
+assert.ok(onErrorBlock.includes('|| !audio.error) return;'), 'error handler must require a published MediaError on the element');
+const onPauseBlock = provider.slice(provider.indexOf('const onPause = () => {'), provider.indexOf('const onEnd = () => {'));
+assert.ok(onPauseBlock.includes('if (!audio.paused) return;'), 'pause handler must require the element to be actually paused');
+
 console.log('Audio source lifecycle: 0 error(s), deferred close reset cannot clear a newer source guard.');

@@ -616,7 +616,10 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
     };
     const onWaiting = () => { if (!audio.paused) setStatus('buffering'); };
     const onError = () => {
-      if (sourceTransitionRef.current || !currentTrackRef.current) return;
+      // A genuine media error always publishes a MediaError on the element.
+      // Late error events from an aborted source must not mark a newer source
+      // as failed while it is still decoding/playing normally.
+      if (sourceTransitionRef.current || !currentTrackRef.current || !audio.error) return;
       pendingAutoplayRef.current = false;
       playAttemptVersionRef.current = null;
       activePlaybackClaimRef.current = null;
@@ -638,6 +641,10 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
       setMediaPlaybackState('playing');
     };
     const onPause = () => {
+      // A real pause always clears audio.paused before dispatching this event.
+      // A stale pause from a previous source cannot revoke an active playback
+      // claim or overwrite the newer source's saved position.
+      if (!audio.paused) return;
       const suppressPersistence = suppressPausePersistenceRef.current;
       suppressPausePersistenceRef.current = false;
       playAttemptVersionRef.current = null;
