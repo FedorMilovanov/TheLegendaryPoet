@@ -21,7 +21,7 @@ const integrityComments = Array.from({ length: 12 }, (_, index) => ({
   id: `comment-integrity-${String(index + 1).padStart(8, '0')}`,
   targetType: 'article',
   targetId: ARTICLE_ID,
-  author: `Integrity ${index + 1}`,
+  author: index === 11 ? '\u200b\u2800' : `Integrity ${index + 1}`,
   text: index === 0
     ? 'Строка первая\nСтрока вторая 😀 <script>globalThis.__communityXss=1</script>'
     : index === 1
@@ -531,6 +531,23 @@ export function registerCommunityRequestTopologyTests({
       await loadGlobal.click();
       await expect.poll(() => reads.filter((entry) => entry.url.pathname === '/v1/comments').length).toBe(before + 1);
       await expect(panel.getByRole('button', { name: 'Показать ещё 1' })).toBeVisible();
+    });
+
+    test('blank-looking comments are not sent and a blank-looking author stays readable', async ({ page }, testInfo) => {
+      useAllowedProject(test, testInfo, projects);
+      const { writes } = await installCommunityIntegrityBackend(page, { failReads: false, ratingWriteMode: 'success' });
+      await page.goto(`${BASE_URL}/essays/sergei-yesenin-1921-1925`, { waitUntil: 'networkidle' });
+      const panel = await visibleCommunityPanel(page, expect);
+      await panel.getByRole('textbox', { name: 'Текст комментария' }).fill('\u200b'.repeat(6) + '\u2800'.repeat(6));
+      await panel.getByRole('button', { name: 'Добавить комментарий' }).click();
+      await expect(panel.getByText('Комментарий слишком короткий')).toBeVisible();
+      expect(await pendingOutbox(page)).toHaveLength(0);
+      expect(writes.filter((entry) => entry.url.pathname === '/v1/comment')).toHaveLength(0);
+
+      const nameless = panel.locator('[data-community-comment-id="comment-integrity-00000012"]');
+      const more = panel.getByRole('button', { name: /Показать|Загрузить/ }).last();
+      for (let step = 0; step < 3 && !(await nameless.count()); step += 1) await more.click();
+      await expect(nameless).toContainText('Анонимный читатель');
     });
 
     test('parallel tabs deliver every queued rating exactly once', async ({ context }, testInfo) => {

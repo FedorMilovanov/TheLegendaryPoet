@@ -6,7 +6,7 @@ import type {
   FeedbackTargetType,
   RatingEntry,
 } from '../types/community';
-import { isCommunityCommentKind } from '../data/communityContract';
+import { isCommunityCommentKind, visibleCommunityText } from '../data/communityContract';
 import { safeRead, safeRemove, safeWrite } from './browserStorage';
 import { communityApiUrl, remoteEnabled } from './communityConfig';
 import { requestCommunityHumanProof } from './communityHumanCheck';
@@ -154,7 +154,7 @@ function sanitizeComment(value: unknown): CommentEntry | null {
     id: candidate.id,
     targetType: candidate.targetType as FeedbackTargetType,
     targetId: candidate.targetId,
-    author: candidate.author,
+    author: visibleCommunityText(candidate.author) ? candidate.author : 'Анонимный читатель',
     text: candidate.text,
     kind: candidate.kind,
     helpful: Math.max(0, Math.floor(Number(candidate.helpful) || 0)),
