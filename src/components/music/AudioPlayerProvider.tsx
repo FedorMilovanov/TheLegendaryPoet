@@ -32,6 +32,7 @@ import {
   type PlaybackCoordinationClaim,
   type PlaybackCoordinationClock,
 } from './audioCoordination';
+import { shouldApplyDeferredSourceReset } from './audioSourceTransition';
 
 export type AudioStatus = 'idle' | 'loading' | 'ready' | 'buffering' | 'error';
 export type AudioFailureReason = 'network' | 'decode' | 'source' | 'blocked' | 'aborted' | 'unknown';
@@ -416,7 +417,8 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
   const closePlayer = useCallback(() => {
     const audio = audioRef.current;
     persistCurrentPosition(true);
-    sourceVersionRef.current += 1;
+    const closeVersion = sourceVersionRef.current + 1;
+    sourceVersionRef.current = closeVersion;
     sourceTransitionRef.current = true;
     suppressPausePersistenceRef.current = Boolean(audio && (!audio.paused || playAttemptVersionRef.current !== null));
     playAttemptVersionRef.current = null;
@@ -442,6 +444,7 @@ export function AudioPlayerProvider({ tracks, children }: { tracks: readonly Mus
     setStoredLastTrack(null);
     clearMediaSession();
     window.setTimeout(() => {
+      if (!shouldApplyDeferredSourceReset(sourceVersionRef.current, closeVersion)) return;
       sourceTransitionRef.current = false;
       suppressPausePersistenceRef.current = false;
     }, 0);
