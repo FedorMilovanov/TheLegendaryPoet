@@ -99,7 +99,8 @@ export default function ImmersivePlayer() {
     <>
       {lifetime.lockOpen && currentTrack && (() => {
         const theme = getTrackTheme(currentTrack);
-        const totalDuration = duration || currentTrack.durationSeconds || 0;
+        const immersiveControlClass = 'inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/22 text-white/58 transition hover:border-white/25 hover:text-white';
+  const totalDuration = duration || currentTrack.durationSeconds || 0;
         const progress = totalDuration > 0 ? Math.min(1, currentTime / totalDuration) : 0;
         const bufferedProgress = totalDuration > 0 ? Math.min(1, buffered / totalDuration) : 0;
         const busy = status === 'loading' || status === 'buffering';
@@ -202,12 +203,12 @@ export default function ImmersivePlayer() {
                 )}
 
                 <div className="mt-7 flex flex-wrap items-center gap-3">
-                  <button type="button" onClick={() => { void playPrevious(); }} aria-label="Предыдущий релиз" className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/22 text-white/58 transition hover:border-white/25 hover:text-white"><ChevronLeft size={20} /></button>
-                  <button type="button" onClick={() => seekBy(-10)} disabled={status === 'error'} aria-label="Назад на 10 секунд" className="relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/22 text-white/58 transition hover:border-white/25 hover:text-white disabled:opacity-35"><RotateCcw size={19} /><span className="absolute text-[8px] font-black">10</span></button>
+                  <button type="button" onClick={() => { void playPrevious(); }} aria-label="Предыдущий релиз" className={immersiveControlClass}><ChevronLeft size={20} /></button>
+                  <button type="button" onClick={() => seekBy(-10)} disabled={status === 'error'} aria-label="Назад на 10 секунд" className={`${immersiveControlClass} relative disabled:opacity-35`}><RotateCcw size={19} /><span className="absolute text-[8px] font-black">10</span></button>
                   <button type="button" onClick={() => { if (status === 'error') retry(); else void toggleTrack(currentTrack); }} aria-label={status === 'error' ? 'Повторить загрузку' : playing ? 'Пауза' : 'Воспроизвести'} className="inline-flex h-16 min-w-16 items-center justify-center rounded-full px-6 text-black shadow-[0_0_42px_color-mix(in_srgb,var(--track-accent)_34%,transparent)] transition hover:scale-105 hover:brightness-110 active:scale-95" style={{ backgroundColor: status === 'error' ? '#fbbf24' : 'var(--track-accent)' }}>{busy && !playing ? <LoaderCircle size={25} className="animate-spin" /> : status === 'error' ? <RotateCw size={25} /> : playing ? <Pause size={25} fill="currentColor" /> : <Play size={26} fill="currentColor" className="ml-1" />}</button>
-                  <button type="button" onClick={() => seekBy(10)} disabled={status === 'error'} aria-label="Вперёд на 10 секунд" className="relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/22 text-white/58 transition hover:border-white/25 hover:text-white disabled:opacity-35"><RotateCw size={19} /><span className="absolute text-[8px] font-black">10</span></button>
-                  <button type="button" onClick={() => { void playNext(); }} aria-label="Следующий релиз" className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/22 text-white/58 transition hover:border-white/25 hover:text-white"><ChevronRight size={20} /></button>
-                  <button type="button" onClick={toggleMute} aria-label={muted ? 'Включить звук' : 'Выключить звук'} className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/22 text-white/58 transition hover:border-white/25 hover:text-white"><VolumeIcon size={19} /></button>
+                  <button type="button" onClick={() => seekBy(10)} disabled={status === 'error'} aria-label="Вперёд на 10 секунд" className={`${immersiveControlClass} relative disabled:opacity-35`}><RotateCw size={19} /><span className="absolute text-[8px] font-black">10</span></button>
+                  <button type="button" onClick={() => { void playNext(); }} aria-label="Следующий релиз" className={immersiveControlClass}><ChevronRight size={20} /></button>
+                  <button type="button" onClick={toggleMute} aria-label={muted ? 'Включить звук' : 'Выключить звук'} className={immersiveControlClass}><VolumeIcon size={19} /></button>
                   <div className="hidden min-w-32 items-center gap-2 sm:flex">
                     <input type="range" min="0" max="1" step="0.02" value={muted ? 0 : volume} onChange={(event) => setVolume(Number(event.target.value))} aria-label="Громкость" className="w-28 accent-[var(--track-secondary)]" />
                     <span className="w-8 text-right text-[10px] tabular-nums text-white/52">{Math.round((muted ? 0 : volume) * 100)}%</span>

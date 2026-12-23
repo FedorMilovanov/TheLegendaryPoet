@@ -31,22 +31,18 @@ assert.ok(onPauseBlock.includes('if (!audio.paused) return;'), 'pause handler mu
 // MediaError, so the frozen unpaused element must convert into the existing
 // recoverable network-failure state instead of spinning in buffering forever.
 assert.ok(provider.includes('const AUDIO_STALL_TIMEOUT_MS = 20_000;'), 'stall watchdog must use the conservative 20s timeout');
-const armStallWatch = provider.slice(provider.indexOf('const armStallWatch = useCallback('), provider.indexOf('const applyPendingSeek = useCallback('));
+assert.ok(provider.split("message: 'Соединение прервалось во время загрузки аудио.'").length - 1 === 1, 'the network-failure literal must stay a single shared string');
+const armStallWatch = provider.slice(provider.indexOf('const armStallWatch = () => {'), provider.indexOf('const onWaiting = () => {'));
 assert.ok(
-  /armed\.sourceVersion !== sourceVersionRef\.current\) return;/.test(armStallWatch),
+  /if \(armVersion !== sourceVersionRef\.current\) return;/.test(armStallWatch),
   'stall watchdog must verify the armed source epoch before firing',
 );
-assert.ok(armStallWatch.includes('if (!currentTrackRef.current || audio.error || audio.paused) return;'), 'stall watchdog must not fire on ended sources, published media errors or paused elements');
-assert.ok(armStallWatch.includes('if (audio.readyState >= 3) return;'), 'stall watchdog must not fire while the element still holds media data');
-assert.ok(
-  armStallWatch.includes("setFailure({ reason: 'network', message: 'Соединение прервалось во время загрузки аудио.' })"),
-  'stall watchdog must reuse the existing network-failure presentation',
-);
-assert.ok(/setStatus\('error'\);\s*setPlaying\(false\);/.test(armStallWatch), 'stall watchdog must land on the recoverable error status');
+assert.ok(armStallWatch.includes('if (audio.error || audio.paused || audio.readyState >= 3) return;'), 'stall watchdog must not fire on published media errors, paused elements or elements still holding media data');
+assert.ok(/setStatus\('error'\);\s*setPlaying\(false\);/.test(provider.slice(provider.indexOf('const publishRecoverableFailure = useCallback('), provider.indexOf('const armStallWatch = ') === -1 ? provider.indexOf('const applyPendingSeek = useCallback(') : provider.indexOf('const armStallWatch = '))), 'the shared publisher must land on the recoverable error status');
+assert.ok(armStallWatch.includes('publishRecoverableFailure(failureFromMediaError({ code: 2 } as unknown as MediaError));'), 'stall watchdog must publish through the shared recoverable-failure path');
+assert.ok(provider.slice(provider.indexOf('const onError = () => {'), provider.indexOf('const onPlay = () => {')).includes('publishRecoverableFailure(failureFromMediaError(audio.error));'), 'media errors must publish through the shared recoverable-failure path');
 assert.ok(provider.includes('const onWaiting = () => {\n      if (audio.paused) return;\n      setStatus(\'buffering\');\n      armStallWatch();'), 'stalled playback must re-arm the watchdog');
-assert.ok(provider.includes('clearStallWatch();\n      setFailure(null);'), 'recovered playback (canplay) must disarm the watchdog');
-assert.ok(provider.includes('if (watch && Math.abs(audio.currentTime - watch.time) >= AUDIO_STALL_FROZEN_EPSILON) clearStallWatch();'), 'playback progress must disarm the watchdog');
-assert.ok(provider.slice(provider.indexOf('const requestPlayback = useCallback('), provider.indexOf('const setTrackSource = useCallback(')).includes('armStallWatch();'), 'the initial loading state must also be covered by the watchdog');
 assert.ok(provider.includes('document.removeEventListener(\'visibilitychange\', onVisibilityChange);\n      clearStallWatch();'), 'unmount cleanup must disarm the watchdog');
+assert.ok(provider.includes('if (Math.abs(audio.currentTime - armTime) >= AUDIO_STALL_FROZEN_EPSILON) return;'), 'playback progress must cancel the silent-stall verdict');
 
 console.log('Audio source lifecycle: 0 error(s), deferred close reset cannot clear a newer source guard.');
