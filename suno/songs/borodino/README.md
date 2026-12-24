@@ -6,7 +6,7 @@
 
 ## Baseline и версии
 
-- Baseline — пользовательский Suno master от 24.11.2025, длительность около 4:49.88. Точный clip ID и приватный readback сохранены в приватном проектном Space.
+- Baseline — пользовательский Suno master от 24.11.2025, длительность 289.881 s (4:49.881). Точная публичная запись Suno найдена 24.12.2026: clip ID `4a3108ab-f224-43d9-b7d8-fe14b4376b62`, [Бородино](https://suno.com/song/4a3108ab-f224-43d9-b7d8-fe14b4376b62). Приватный проектный Space по-прежнему хранит рабочие stems и аранжировочные журналы; побайтное соответствие записи звуку опубликованного YouTube-фильма ещё не установлено.
 - V6 — целевая модель ремейка. Модель исходника не установлена: API readback основного clip не вернул поле `model`.
 - Есть ранние варианты от 08.11.2025, включая V5. Они reference-материал, но не заменяют выбранный baseline.
 - Текущая рабочая редакция — W08 / P09 в приватном проектном Space; W05–W07 и P08 — архивные снимки. Это не утверждённый мастер аудио.
@@ -107,3 +107,13 @@ An official V6 mashup of the existing vocal and instrumental stems was also test
 - In «Про день Бородина!», dictionary stress is **Бородина́** (genitive of Бородино́). Do not stress the first syllable. Test A: Cyrillic `Бородина́`; test B only if the first unstressed О remains unnaturally full: phonetic-only `Бародина́` (not standard spelling). This is a pronunciation experiment, not an accepted lyric edit.
 - Final 25-second listen: R03 has dense choir, strings, brass and cinematic percussion; a thick guitar wall over the chorus would crowd it. The tail opens after choir/brass drop. R07-B ending is comparatively sparse. First-choice test: one low, mournful solo cello legato phrase in the final sparse tail after the last sung words. Keep a thick sustained electric-guitar power chord as a separate optional rock-outro test, not combined with cello.
 - These are candidate tests only. W08/P09 remains unchanged; no new generation was run in this review.
+
+
+## Metadata-only source verification — 24.12.2026
+
+- Suno library record: **Бородино**, clip ID `4a3108ab-f224-43d9-b7d8-fe14b4376b62`; created `2025-11-24T11:11:56.421Z`; duration `289.8810208333 s` (`4:49.881`); status `complete`; visibility `public`; owner-liked. Public record: https://suno.com/song/4a3108ab-f224-43d9-b7d8-fe14b4376b62.
+- The corresponding released long-form YouTube film is now identified: [Бородино ⚔️ Михаил Лермонтов](https://www.youtube.com/watch?v=L5R0QgwMsgY), video ID `L5R0QgwMsgY`, published `2025-11-24T11:47:42Z`, duration `PT4M50S` (290 seconds as displayed by YouTube). Its publication date matches the Suno source date, and its displayed duration differs from the Suno source's exact duration by only 0.119 seconds. This is strong metadata-level evidence that this is the original release associated with the 24-Nov-2025 Suno master, but **not** a byte-for-byte audio comparison; do not state that the soundtrack has been proven identical.
+- A timed English transcript was retrievable for the YouTube film through vidIQ. It includes the poem's translated lines with timestamps, but the result does not identify whether the track is creator-uploaded, auto-translated or otherwise generated. It also has gaps (e.g. 3:32 to 4:29) and does not prove a complete, correctly timed subtitle file for all spoken/sung content. Treat it as a lead, not accepted festival subtitle evidence. The Russian video description contains the full 98-line poem text, but that is not a subtitle track.
+- The Suno `metadata.lyrics` field for this clip is not a clean transcript: it contains phonetic respellings and damaged tokens, and includes Intro/Interlude repetitions. It is not authoritative poem text, not a verified performance transcript, and not a timed subtitle file. Use the canonical poem text and a separately verified dialogue list/subtitle track.
+- The Suno library also contains December 2026 R01–R19 and M01 experimental/remake entries. They are not approved replacements for the 24.11.2025 baseline. This audit grants no permission for new generation, remastering, remixing, export, upload or replacement of the released master.
+- This was metadata retrieval only: no audio was generated or modified, no YouTube release was changed, and no local archive files were overwritten.
