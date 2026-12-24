@@ -185,8 +185,8 @@ export default function RatingsPage() {
   const syncBadge = (() => {
     if (sync.phase === 'local') return { Icon: ShieldCheck, spin: false, className: 'border-amber-400/20 bg-amber-400/8 text-amber-100/70', text: 'Сейчас показаны данные этого браузера; общий backend не подключён' };
     if (sync.phase === 'syncing' || sync.phase === 'idle') return { Icon: LoaderCircle, spin: true, className: 'border-cyan-400/20 bg-cyan-400/8 text-cyan-100/70', text: sync.message ?? 'Обновляем общую базу читательских оценок…' };
-    if (sync.phase === 'offline') return { Icon: CloudOff, spin: false, className: 'border-amber-400/20 bg-amber-400/8 text-amber-100/70', text: sync.pendingCount > 0 ? `Связь временно недоступна; в очереди ${sync.pendingCount} изменений` : 'Сводный рейтинг временно недоступен; локальные изменения сохранены' };
-    return { Icon: Cloud, spin: false, className: sync.pendingCount > 0 ? 'border-amber-400/20 bg-amber-400/8 text-amber-100/70' : 'border-emerald-400/20 bg-emerald-400/8 text-emerald-200', text: sync.pendingCount > 0 ? `Общая база подключена; в очереди ${sync.pendingCount} изменений` : 'Общая база синхронизирована для всех посетителей' };
+    if (sync.phase === 'offline') return { Icon: CloudOff, spin: false, className: 'border-amber-400/20 bg-amber-400/8 text-amber-100/70', text: sync.pendingCount > 0 ? `Связь временно недоступна; в очереди ${pluralRu(sync.pendingCount, 'изменение', 'изменения', 'изменений')}` : 'Сводный рейтинг временно недоступен; локальные изменения сохранены' };
+    return { Icon: Cloud, spin: false, className: sync.pendingCount > 0 ? 'border-amber-400/20 bg-amber-400/8 text-amber-100/70' : 'border-emerald-400/20 bg-emerald-400/8 text-emerald-200', text: sync.pendingCount > 0 ? `Общая база подключена; в очереди ${pluralRu(sync.pendingCount, 'изменение', 'изменения', 'изменений')}` : 'Общая база синхронизирована для всех посетителей' };
   })();
 
   return (

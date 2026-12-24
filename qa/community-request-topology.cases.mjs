@@ -622,12 +622,17 @@ export function registerCommunityRequestTopologyTests({
       const retry = panel.getByRole('button', { name: 'Отправить сейчас' });
       await expect(retry).toBeVisible({ timeout: 15_000 });
       await expect(panel.getByText('10 оценок', { exact: false })).toBeVisible();
-      state.ratingWriteMode = 'success';
+      // Automatic attempts must not take the button away from under the finger.
+      const sent = () => writes.filter((entry) => entry.url.pathname === '/v1/rating');
+      await retry.evaluate((node) => { node.dataset.firstShown = 'true'; });
+      const attempts = sent().length;
+      await expect.poll(() => sent().length, { timeout: 15_000 }).toBeGreaterThan(attempts);
+      await expect(retry).toHaveAttribute('data-first-shown', 'true');
       await retry.click();
+      state.ratingWriteMode = 'success';
       await expect.poll(async () => (await pendingOutbox(page)).length, { timeout: 15_000 }).toBe(0);
       await expect(retry).toHaveCount(0);
-      const sent = writes.filter((entry) => entry.url.pathname === '/v1/rating');
-      expect(new Set(sent.map((entry) => JSON.stringify(entry.body))).size).toBe(1);
+      expect(new Set(sent().map((entry) => JSON.stringify(entry.body))).size).toBe(1);
     });
 
     test('cross-tab durable ratings merge without lost work and settled work cannot resurrect', async ({ browser }, testInfo) => {

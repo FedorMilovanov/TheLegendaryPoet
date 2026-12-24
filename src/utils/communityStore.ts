@@ -690,6 +690,7 @@ let currentState = readState();
 let syncState: CommunitySyncState = {
   phase: remoteEnabled ? 'idle' : 'local',
   pendingCount: currentState.outbox.length,
+  stalled: isStalled(),
   lastSyncedAt: currentState.lastSyncedAt,
   message: null,
 };
@@ -713,11 +714,16 @@ function emitSync() {
   for (const listener of syncListeners) listener();
 }
 
+function isStalled() {
+  return currentState.outbox.some((item) => item.attempts > 0);
+}
+
 function setSyncState(patch: Partial<CommunitySyncState>) {
-  const next = { ...syncState, ...patch, pendingCount: patch.pendingCount ?? currentState.outbox.length };
+  const next = { ...syncState, ...patch, pendingCount: patch.pendingCount ?? currentState.outbox.length, stalled: isStalled() };
   if (
     next.phase === syncState.phase
     && next.pendingCount === syncState.pendingCount
+    && next.stalled === syncState.stalled
     && next.lastSyncedAt === syncState.lastSyncedAt
     && next.message === syncState.message
   ) return;

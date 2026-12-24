@@ -155,7 +155,7 @@ export default function CommunityPanel({
             <syncPresentation.Icon size={13} aria-hidden="true" className={`mt-0.5 shrink-0 ${syncPresentation.spin ? 'animate-spin' : ''}`} />
             <span>{syncPresentation.text}</span>
           </p>
-          {feedback.sync.phase === 'offline' && feedback.sync.pendingCount > 0 && (
+          {feedback.sync.pendingCount > 0 && (feedback.sync.stalled || feedback.sync.phase === 'offline') && (
             <button type="button" onClick={feedback.sendQueued} className="mt-2 min-h-11 rounded-full border border-amber-300/20 px-4 text-xs font-bold text-amber-100 transition hover:border-amber-200/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/60">Отправить сейчас</button>
           )}
         </div>

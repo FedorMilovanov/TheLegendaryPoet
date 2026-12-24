@@ -39,6 +39,8 @@ export type CommunitySyncPhase = 'local' | 'idle' | 'syncing' | 'online' | 'offl
 export interface CommunitySyncState {
   phase: CommunitySyncPhase;
   pendingCount: number;
+  /** At least one queued action already failed to reach the server. */
+  stalled: boolean;
   lastSyncedAt: string | null;
   message: string | null;
 }
