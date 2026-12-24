@@ -49,6 +49,11 @@ export default function GlobalMiniPlayer() {
     return () => document.documentElement.classList.remove('global-audio-active');
   }, [visible]);
 
+  // Immersive playback owns the interactive surface from this commit.
+  // Never retain its old mini invoker behind the modal waiting for a
+  // decorative Framer exit callback. Other mini-player exits keep their fade.
+  if (immersiveOpen) return null;
+
   return (
     <AnimatePresence>
       {visible && currentTrack && (
