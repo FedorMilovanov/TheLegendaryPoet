@@ -5,7 +5,11 @@ import { applyTransientDiscoveryHead, type DiscoveryStateName } from './discover
 import { canonicalRouteUrl } from './publicUrl';
 import { siteConfig } from '../config/site';
 
-type PageModule = { default: ComponentType };
+type PageModule = {
+  default: ComponentType;
+  /** Data without which the page cannot render anything of its own. */
+  loadData?: (params: Record<string, string | undefined>, visitKey: string) => Promise<unknown>;
+};
 type PageImporter = () => Promise<PageModule>;
 type RouteAuditKind = 'canonical' | 'utility' | 'dynamic' | 'not-found';
 
@@ -186,12 +190,24 @@ function pathnameFromTo(to: To) {
 }
 
 /**
- * Settles once the page of the first document is loaded. A failed import also
- * settles: rendering then goes through the ordinary retry and recovery path.
+ * Settles once the page of the first document and its required data are loaded.
+ * A failure also settles: rendering then meets the same error and goes through
+ * the ordinary retry, recovery and error path.
  */
-export async function loadInitialRoute(pathname: string): Promise<void> {
-  const route = applicationRoutes.find((candidate) => matchPath({ path: candidate.path, end: true }, pathname));
-  await route?.load().then(() => clearRecoveryMarker(route.id), () => undefined);
+export async function loadInitialRoute(pathname: string, visitKey: string): Promise<void> {
+  for (const route of applicationRoutes) {
+    const match = matchPath({ path: route.path, end: true }, pathname);
+    if (!match) continue;
+    try {
+      const page = await route.load();
+      clearRecoveryMarker(route.id);
+      const data = page.loadData?.(match.params, visitKey);
+      // The fields React itself keeps on a promise it has read. Without them the
+      // first synchronous `use` treats settled data as pending.
+      if (data) Object.assign(data, { status: 'fulfilled', value: await data });
+    } catch { /* the render reports it */ }
+    return;
+  }
 }
 
 function permitsPrefetch() {

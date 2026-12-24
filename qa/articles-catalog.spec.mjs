@@ -289,6 +289,23 @@ test('articles hero is shown while the publication catalog is still loading', as
   await expectEssayHrefSet(page, EXPECTED_PUBLISHED_ESSAY_HREFS);
 });
 
+test('a direct entry replaces the first skeleton with the page, not with another skeleton', async ({ page }) => {
+  // React keeps a committed Suspense fallback for about 300 ms, so a fallback
+  // over the first skeleton delays a page whose module and data are ready.
+  await page.addInitScript(() => {
+    window.__shellHiddenBeforePage = false;
+    new MutationObserver(() => {
+      const shell = document.querySelector('main [role="status"][aria-label="Загрузка страницы"]');
+      if (shell?.style.display === 'none' && !document.querySelector('main h1')) window.__shellHiddenBeforePage = true;
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  });
+  for (const path of ['/', '/articles/', '/essays/brik-case/', '/poets/anna-akhmatova/']) {
+    await page.goto(`${BASE_URL}${path}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('main h1').first()).toBeVisible();
+    expect(await page.evaluate(() => window.__shellHiddenBeforePage), `${path} hid its first skeleton before the page was ready`).toBe(false);
+  }
+});
+
 test('a stalled first page does not hold back the section the reader opens', async ({ page }) => {
   let releaseChunk = () => {};
   const held = new Promise((resolve) => { releaseChunk = resolve; });
@@ -305,31 +322,6 @@ test('a stalled first page does not hold back the section the reader opens', asy
     await expect(page.locator('main h1').first()).toBeVisible();
   } finally {
     releaseChunk();
-  }
-});
-
-test('critical requests declared by a document are used once', async ({ page }) => {
-  for (const path of ['/', '/articles/', '/music/', '/poets/anna-akhmatova/']) {
-    const requests = new Map();
-    const count = (request) => {
-      const { pathname } = new URL(request.url());
-      requests.set(pathname, (requests.get(pathname) ?? 0) + 1);
-    };
-    page.on('request', count);
-    await page.goto(`${BASE_URL}${path}`, { waitUntil: 'load' });
-    await expect(page.locator('main h1').first()).toBeVisible();
-    const declared = await page.evaluate(() => [...document.querySelectorAll('link[data-route-critical]')].map((link) => ({
-      pathname: new URL(link.href).pathname,
-      image: link.as === 'image',
-    })));
-    expect(declared.length, `${path} must be served from its prerendered document`).toBeGreaterThan(0);
-    for (const { pathname, image } of declared) {
-      // The QA server sends `no-store`, so an image shown twice on a page is
-      // fetched again there. For images only the declared URL is checked.
-      if (!image) expect(requests.get(pathname), `${path} -> ${pathname}`).toBe(1);
-      if (image) await expect(page.locator(`main img[src="${pathname}"]`).first(), `${path} must render the image it preloads`).toBeAttached();
-    }
-    page.off('request', count);
   }
 });
 

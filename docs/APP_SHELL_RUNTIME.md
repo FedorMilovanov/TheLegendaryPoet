@@ -35,7 +35,7 @@ Do not add eager page imports or manual route paths to `App.tsx`. New pages and 
 
 Each prerendered document lists its own route chunk, styles and hero image next to the entry (`scripts/route-critical-assets.mjs`, checked by `validate:seo-output`). The hero image is declared last with `fetchpriority="high"`: it queues behind the scripts, but ahead of card images that the rendered page requests. The shell paints first; `loadInitialRoute` then mounts the page once.
 
-Do not bring `React.lazy` back for route pages. In production it suspends even for a downloaded module, and React keeps a committed fallback for about 300 ms. A page must also not suspend as a whole on data that only one section needs.
+Do not bring `React.lazy` back for route pages. In production it suspends even for a downloaded module, and React keeps a committed fallback for about 300 ms. The same delay follows when a page suspends as a whole on its data: a page that cannot render without data exports `loadData`, which `loadInitialRoute` awaits, and data that only one section needs belongs to a `Suspense` around that section.
 
 ## Intent prefetch
 

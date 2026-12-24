@@ -63,14 +63,14 @@ function RouteContent() {
   const shouldFocusOnSettleRef = useRef(false);
   const [announcement, setAnnouncement] = useState('');
   // The first document paints the shell with its skeleton, then mounts the page
-  // once, when its module is here. Left to Suspense, the same skeleton would
+  // once, when its module and data are here. Left to Suspense, the same skeleton would
   // stay for another 300 ms: React throttles how soon a fallback is replaced.
   // A reader who already moved on must not wait for the page they left.
   const [firstPageReady, setFirstPageReady] = useState(false);
-  const firstPathRef = useRef(location.pathname);
+  const firstVisitRef = useRef(location);
   useEffect(() => {
     let active = true;
-    void loadInitialRoute(firstPathRef.current).then(() => { if (active) setFirstPageReady(true); });
+    void loadInitialRoute(firstVisitRef.current.pathname, firstVisitRef.current.key).then(() => { if (active) setFirstPageReady(true); });
     return () => { active = false; };
   }, []);
 
@@ -101,7 +101,7 @@ function RouteContent() {
   const page = (
     <ErrorBoundary resetKey={location.pathname} variant="page">
       <Suspense fallback={<RouteLoadingShell />}>
-        {firstPageReady || location.pathname !== firstPathRef.current ? (
+        {firstPageReady || location.pathname !== firstVisitRef.current.pathname ? (
           <RouteSettled pathname={location.pathname} onSettled={handleSettled}>
             {outlet}
           </RouteSettled>
