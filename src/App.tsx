@@ -21,7 +21,7 @@ import GlobalMiniPlayer from './components/music/GlobalMiniPlayer';
 import ImmersivePlayer from './components/music/ImmersivePlayer';
 import { AudioPlayerProvider, useAudioPlayer } from './components/music/AudioPlayerProvider';
 import { useAutoHideChrome } from './hooks/useAutoHideChrome';
-import { applicationRoutes, legacyRedirects, NotFoundPage } from './routes/routeModules';
+import { applicationRoutes, legacyRedirects, loadInitialRoute, NotFoundPage } from './routes/routeModules';
 import { notifyAnalyticsRouteSettled } from './utils/analytics';
 
 const WipeOverlay = () => (
@@ -62,6 +62,17 @@ function RouteContent() {
   const routeNavigationSequenceRef = useRef(0);
   const shouldFocusOnSettleRef = useRef(false);
   const [announcement, setAnnouncement] = useState('');
+  // The first document paints the shell with its skeleton, then mounts the page
+  // once, when its module and data are here. Left to Suspense, the same skeleton would
+  // stay for another 300 ms: React throttles how soon a fallback is replaced.
+  // A reader who already moved on must not wait for the page they left.
+  const [firstPageReady, setFirstPageReady] = useState(false);
+  const firstVisitRef = useRef(location);
+  useEffect(() => {
+    let active = true;
+    void loadInitialRoute(firstVisitRef.current.pathname, firstVisitRef.current.key).then(() => { if (active) setFirstPageReady(true); });
+    return () => { active = false; };
+  }, []);
 
   if (renderedPathRef.current !== location.pathname) {
     renderedPathRef.current = location.pathname;
@@ -90,9 +101,11 @@ function RouteContent() {
   const page = (
     <ErrorBoundary resetKey={location.pathname} variant="page">
       <Suspense fallback={<RouteLoadingShell />}>
-        <RouteSettled pathname={location.pathname} onSettled={handleSettled}>
-          {outlet}
-        </RouteSettled>
+        {firstPageReady || location.pathname !== firstVisitRef.current.pathname ? (
+          <RouteSettled pathname={location.pathname} onSettled={handleSettled}>
+            {outlet}
+          </RouteSettled>
+        ) : <RouteLoadingShell />}
       </Suspense>
     </ErrorBoundary>
   );

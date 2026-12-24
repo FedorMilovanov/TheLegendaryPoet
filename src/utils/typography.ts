@@ -79,10 +79,12 @@ export function ruTypography(input: string, options: RuTypographyOptions = {}): 
     `$1${NB}`,
   );
 
-  // Short words must not be left hanging at the end of a line.
+  // Short words must not be left hanging at the end of a line. The boundary is a
+  // look-behind so that consecutive short words (`и в доме`) are all glued: a
+  // consumed boundary would swallow the space the next word needs.
   text = text.replace(
-    new RegExp(`(^|[\\s(«"'—-])(${SHORT_WORDS})\\s+`, 'gi'),
-    `$1$2${NB}`,
+    new RegExp(`(?<=^|[\\s(«"'—-])(${SHORT_WORDS})\\s+`, 'gi'),
+    `$1${NB}`,
   );
 
   // Em dash keeps company with the word before it.

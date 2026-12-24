@@ -268,6 +268,63 @@ test('homepage remains available when the essay catalog fails and retries after 
   expect(documentRequests).toBe(1);
 });
 
+test('articles hero is shown while the publication catalog is still loading', async ({ page }) => {
+  let releaseCatalog = () => {};
+  const held = new Promise((resolve) => { releaseCatalog = resolve; });
+  await page.route('**/data/essays/catalog.json', async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await page.goto(`${BASE_URL}/articles`, { waitUntil: 'domcontentloaded' });
+  const listing = page.getByRole('status', { name: 'Загрузка исследований' });
+  try {
+    await expect(page.getByRole('heading', { level: 1, name: /Исследования/i })).toBeVisible();
+    await expect(listing).toHaveCount(1);
+    await expect(page.locator('main a[href^="/essays/"]')).toHaveCount(0);
+  } finally {
+    releaseCatalog();
+  }
+  await expect(listing).toHaveCount(0);
+  await expectEssayHrefSet(page, EXPECTED_PUBLISHED_ESSAY_HREFS);
+});
+
+test('a direct entry replaces the first skeleton with the page, not with another skeleton', async ({ page }) => {
+  // React keeps a committed Suspense fallback for about 300 ms, so a fallback
+  // over the first skeleton delays a page whose module and data are ready.
+  await page.addInitScript(() => {
+    window.__shellHiddenBeforePage = false;
+    new MutationObserver(() => {
+      const shell = document.querySelector('main [role="status"][aria-label="Загрузка страницы"]');
+      if (shell?.style.display === 'none' && !document.querySelector('main h1')) window.__shellHiddenBeforePage = true;
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  });
+  for (const path of ['/', '/articles/', '/essays/brik-case/', '/poets/anna-akhmatova/']) {
+    await page.goto(`${BASE_URL}${path}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('main h1').first()).toBeVisible();
+    expect(await page.evaluate(() => window.__shellHiddenBeforePage), `${path} hid its first skeleton before the page was ready`).toBe(false);
+  }
+});
+
+test('a stalled first page does not hold back the section the reader opens', async ({ page }) => {
+  let releaseChunk = () => {};
+  const held = new Promise((resolve) => { releaseChunk = resolve; });
+  await page.route('**/assets/ArticlesPage-*.js', async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+
+  try {
+    await page.goto(`${BASE_URL}/articles/`, { waitUntil: 'commit' });
+    await expect(page.locator('main [role="status"]')).toBeVisible();
+    await page.locator('a[href="/music"]').filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/music\/?$/);
+    await expect(page.locator('main h1').first()).toBeVisible();
+  } finally {
+    releaseChunk();
+  }
+});
+
 test('failed catalog Suspense visit stays stable until a later SPA visit retries it', async ({ page }) => {
   let catalogAttempts = 0;
   let documentRequests = 0;

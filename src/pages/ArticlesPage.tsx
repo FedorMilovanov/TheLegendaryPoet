@@ -1,4 +1,4 @@
-import { use, useState } from 'react';
+import { Suspense, use, useState } from 'react';
 import { useLocation } from 'react-router';
 import { motion } from 'framer-motion';
 import { Filter } from 'lucide-react';
@@ -7,6 +7,7 @@ import type { EssaySummary } from '../types/essay';
 import EssayCard from '../components/essay/EssayCard';
 import ResilientImage from '../components/media/ResilientImage';
 import Reveal from '../components/Reveal';
+import { articlesSectionCover } from '../data/sectionCovers';
 import { useSeo } from '../hooks/useSeo';
 import { titleCase } from '../utils/titleCase';
 
@@ -37,10 +38,38 @@ function matchesCategory(essay: EssaySummary, category: string) {
   return true;
 }
 
+/** Only the publication list needs the catalog; the page hero must not wait for it. */
+function EssayListing({ category, visitKey }: { category: string; visitKey: string }) {
+  const essays = use(getBrowserEssayCatalog(visitKey));
+  const filteredEssays = essays.filter((essay) => matchesCategory(essay, category));
+
+  return (
+    <>
+      <Reveal direction="up">
+        <div className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] theme-poet-accent">
+          <span className="h-px w-8 bg-luxury-gold/50" /> Проверенные публикации · {filteredEssays.length}
+        </div>
+      </Reveal>
+      <div className="space-y-6">
+        {filteredEssays.map((essay) => (
+          <Reveal key={essay.id} direction="up">
+            <EssayCard essay={essay} variant="feature" headingLevel={2} />
+          </Reveal>
+        ))}
+      </div>
+
+      {filteredEssays.length === 0 && (
+        <div className="py-20 text-center">
+          <p className="text-lg theme-functional-muted">В этом разделе пока нет материалов.</p>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function ArticlesPage() {
   const [selectedCategory, setSelectedCategory] = useState('');
   const location = useLocation();
-  const essays = use(getBrowserEssayCatalog(location.key));
 
   useSeo({
     title: 'Исследования и большие статьи — THE LEGENDARY POET',
@@ -48,13 +77,11 @@ export default function ArticlesPage() {
     path: '/articles',
   });
 
-  const filteredEssays = essays.filter((essay) => matchesCategory(essay, selectedCategory));
-
   return (
     <div className="min-h-screen bg-[#050505] pb-20">
       <div className="relative overflow-hidden pt-40 pb-16">
         <ResilientImage
-          src="/images/sections/articles-cover.jpg"
+          src={articlesSectionCover}
           alt=""
           aria-hidden="true"
           priority
@@ -111,24 +138,9 @@ export default function ArticlesPage() {
           </div>
         </motion.div>
 
-        <Reveal direction="up">
-          <div className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] theme-poet-accent">
-            <span className="h-px w-8 bg-luxury-gold/50" /> Проверенные публикации · {filteredEssays.length}
-          </div>
-        </Reveal>
-        <div className="space-y-6">
-          {filteredEssays.map((essay) => (
-            <Reveal key={essay.id} direction="up">
-              <EssayCard essay={essay} variant="feature" headingLevel={2} />
-            </Reveal>
-          ))}
-        </div>
-
-        {filteredEssays.length === 0 && (
-          <div className="py-20 text-center">
-            <p className="text-lg theme-functional-muted">В этом разделе пока нет материалов.</p>
-          </div>
-        )}
+        <Suspense fallback={<div role="status" aria-label="Загрузка исследований" className="min-h-screen" />}>
+          <EssayListing category={selectedCategory} visitKey={location.key} />
+        </Suspense>
       </div>
     </div>
   );
