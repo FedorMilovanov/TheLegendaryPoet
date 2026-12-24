@@ -1,7 +1,4 @@
-import { clsx, type ClassValue } from "clsx";
+import { clsx } from "clsx";
 
-// Joins classes without resolving conflicts: a caller must choose one utility
-// per property. tailwind-merge would add about 25 KB to the entry bundle.
-export function cn(...inputs: ClassValue[]) {
-  return clsx(inputs);
-}
+/** Joins class names; callers choose exclusive branches instead of overriding utilities. */
+export const cn = clsx;

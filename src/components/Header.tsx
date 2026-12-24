@@ -54,8 +54,11 @@ const Header = () => {
                 to={item.path}
                 className={cn(
                   'relative inline-flex min-h-11 min-w-9 shrink-0 items-center justify-center text-sm font-medium transition-colors',
-                  isActive(item.path) ? 'text-cyan-300 neon-glow-text' : 'theme-functional-muted',
-                  item.accent && !isActive(item.path) ? 'text-luxury-gold hover:text-luxury-gold-light' : 'hover:text-cyan-300',
+                  isActive(item.path)
+                    ? 'text-cyan-300 neon-glow-text hover:text-cyan-300'
+                    : item.accent
+                      ? 'theme-functional-muted text-luxury-gold hover:text-luxury-gold-light'
+                      : 'theme-functional-muted hover:text-cyan-300',
                 )}
               >
                 {titleCase(item.name)}
