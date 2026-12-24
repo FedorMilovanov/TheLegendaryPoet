@@ -1,142 +1,83 @@
 import type { EssayBlock } from '../../types/essay';
 
-interface CitationRule {
-  startsWith: string;
+export interface CitationRule {
+  citationId: string;
   sourceIds: string[];
 }
 
+/** Attach only by the authored prose identity, never wording or position.
+ * Fail closed on missing, duplicate or unregistered identities. */
 export function attachEssayCitations(
   blocks: EssayBlock[],
-  rules: CitationRule[],
+  rules: readonly CitationRule[],
 ): EssayBlock[] {
-  return blocks.map((block) => {
-    if (block.type !== 'paragraph' && block.type !== 'lead' && block.type !== 'note') return block;
-    const rule = rules.find(({ startsWith }) => block.text.startsWith(startsWith));
-    return rule ? { ...block, sourceIds: rule.sourceIds } : block;
+  const byId = new Map<string, CitationRule>();
+  for (const rule of rules) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(rule.citationId) || byId.has(rule.citationId)) {
+      throw new Error(`Invalid or duplicate citation rule: ${rule.citationId}`);
+    }
+    if (!rule.sourceIds.length || new Set(rule.sourceIds).size !== rule.sourceIds.length) {
+      throw new Error(`Invalid citation sources: ${rule.citationId}`);
+    }
+    byId.set(rule.citationId, rule);
+  }
+  const seen = new Set<string>();
+  const result = blocks.map((block) => {
+    if (!('citationId' in block) || block.citationId === undefined) return block;
+    const id = block.citationId;
+    const rule = byId.get(id);
+    if (!rule || seen.has(id)) throw new Error(`Unknown or duplicate citation block: ${id}`);
+    seen.add(id);
+    if (block.sourceIds && !sameCitationSources(block.sourceIds, rule.sourceIds)) {
+      throw new Error(`Conflicting authored citation sources: ${id}`);
+    }
+    return { ...block, sourceIds: [...rule.sourceIds] };
   });
+  for (const id of byId.keys()) {
+    if (!seen.has(id)) throw new Error(`Missing citation block: ${id}`);
+  }
+  return result;
+}
+
+export function sameCitationSources(actual: readonly string[], expected: readonly string[]): boolean {
+  return actual.length === expected.length && actual.every((id, i) => id === expected[i]);
 }
 
 export const mayakovskyPartOneCitationRules: CitationRule[] = [
-  {
-    startsWith: 'Владимир Маяковский родился',
-    sourceIds: ['self-autobiography', 'family-1905'],
-  },
-  {
-    startsWith: 'В пятнадцать лет он вступил',
-    sourceIds: ['self-autobiography', 'reg-card-1908'],
-  },
-  {
-    startsWith: 'В 1911 году в училище',
-    sourceIds: ['self-autobiography', 'student-1910', 'early-chronicle-1912'],
-  },
-  {
-    startsWith: 'В декабре 1912 года',
-    sourceIds: ['early-chronicle-1912', 'futurists-1912', 'early-latest-russian-poetry'],
-  },
-  {
-    startsWith: 'Высокий рост, жёлтая кофта',
-    sourceIds: ['early-chronicle-1913', 'nate'],
-  },
-  {
-    startsWith: 'Раннего Маяковского легко свести',
-    sourceIds: ['listen'],
-  },
-  {
-    startsWith: 'Главная дореволюционная поэма',
-    sourceIds: ['cloud', 'cloud-preface'],
-  },
-  {
-    startsWith: 'В конце июля 1915 года Эльза Каган',
-    sourceIds: ['self-autobiography', 'mayakovsky-lilya-1915', 'early-chronicle-1915'],
-  },
-  {
-    startsWith: 'В 1916 году Маяковский написал',
-    sourceIds: ['lilichka'],
-  },
-  {
-    startsWith: 'В 1918 году Маяковский писал сценарии',
-    sourceIds: ['lady-hooligan', 'mystery-bouffe-first'],
-  },
+  { citationId: 'mayakovsky-early-baghdadi-birth', sourceIds: ['self-autobiography', 'family-1905'] },
+  { citationId: 'mayakovsky-early-underground-arrests', sourceIds: ['self-autobiography', 'reg-card-1908'] },
+  { citationId: 'mayakovsky-early-burliuk-school', sourceIds: ['self-autobiography', 'student-1910', 'early-chronicle-1912'] },
+  { citationId: 'mayakovsky-early-futurists-1912', sourceIds: ['early-chronicle-1912', 'futurists-1912', 'early-latest-russian-poetry'] },
+  { citationId: 'mayakovsky-early-yellow-jacket', sourceIds: ['early-chronicle-1913', 'nate'] },
+  { citationId: 'mayakovsky-early-listen-vulnerability', sourceIds: ['listen'] },
+  { citationId: 'mayakovsky-early-cloud-history', sourceIds: ['cloud', 'cloud-preface'] },
+  { citationId: 'mayakovsky-early-briks-1915', sourceIds: ['self-autobiography', 'mayakovsky-lilya-1915', 'early-chronicle-1915'] },
+  { citationId: 'mayakovsky-early-lilichka-1916', sourceIds: ['lilichka'] },
+  { citationId: 'mayakovsky-early-film-revolution-1918', sourceIds: ['lady-hooligan', 'mystery-bouffe-first'] },
 ];
 
 export const mayakovskyPartTwoCitationRules: CitationRule[] = [
-  {
-    startsWith: 'Вторая часть начинается там',
-    sourceIds: ['self-late', 'full-voice'],
-  },
-  {
-    startsWith: 'В 1919–1922 годах Маяковский работал',
-    sourceIds: ['articles-1918-1930', 'how-to-make-poems'],
-  },
-  {
-    startsWith: 'В 1922 году возник ЛЕФ',
-    sourceIds: ['lef-ref', 'circle-1924', 'circle-1925'],
-  },
-  {
-    startsWith: 'В 1925 году Маяковский через Мексику',
-    sourceIds: ['mexico-1925', 'jangfeldt-biography'],
-  },
-  {
-    startsWith: 'Связь с Лилей Брик сохранялась',
-    sourceIds: ['yakovleva-letter', 'kostrov-letter', 'crimea-1926'],
-  },
-  {
-    startsWith: 'На открытии выставки «20 лет работы»',
-    sourceIds: ['opening-exhibition', 'museum-invited-list'],
-  },
-  {
-    startsWith: 'Октябрьскую революцию Маяковский принял',
-    sourceIds: ['self-late', 'mystery-bouffe-libretto', 'lenin-poem'],
-  },
-  {
-    startsWith: 'Последние месяцы не укладываются',
-    sourceIds: ['bathhouse', 'letter-lilya-march-1930', 'opening-exhibition', 'red-presnya-speech'],
-  },
-  {
-    startsWith: '14 апреля 1930 года',
-    sourceIds: ['letter-everyone', 'chronicle-1930'],
-  },
-  {
-    startsWith: 'Похороны 17 апреля 1930 года',
-    sourceIds: ['chronicle-1930', 'kle-mayakovsky'],
-  },
+  { citationId: 'mayakovsky-late-bridge', sourceIds: ['self-late', 'full-voice'] },
+  { citationId: 'mayakovsky-late-rosta', sourceIds: ['articles-1918-1930', 'how-to-make-poems'] },
+  { citationId: 'mayakovsky-late-lef', sourceIds: ['lef-ref', 'circle-1924', 'circle-1925'] },
+  { citationId: 'mayakovsky-late-america-1925', sourceIds: ['mexico-1925', 'jangfeldt-biography'] },
+  { citationId: 'mayakovsky-late-lilya-yakovleva-home', sourceIds: ['yakovleva-letter', 'kostrov-letter', 'crimea-1926'] },
+  { citationId: 'mayakovsky-late-exhibition-role', sourceIds: ['opening-exhibition', 'museum-invited-list'] },
+  { citationId: 'mayakovsky-late-october-revolution', sourceIds: ['self-late', 'mystery-bouffe-libretto', 'lenin-poem'] },
+  { citationId: 'mayakovsky-late-crises-1930', sourceIds: ['bathhouse', 'letter-lilya-march-1930', 'opening-exhibition', 'red-presnya-speech'] },
+  { citationId: 'mayakovsky-late-death-1930', sourceIds: ['letter-everyone', 'chronicle-1930'] },
+  { citationId: 'mayakovsky-late-funeral-canon', sourceIds: ['chronicle-1930', 'kle-mayakovsky'] },
 ];
 
 export const brikCitationRules: CitationRule[] = [
-  {
-    startsWith: 'В конце июля 1915 года Маяковский познакомился',
-    sourceIds: ['brik-self', 'brik-photo-mayakovsky-lilya-1915', 'brik-correspondence'],
-  },
-  {
-    startsWith: 'Квартира Бриков на улице Жуковского',
-    sourceIds: ['brik-self', 'brik-photo-circle-1924', 'brik-photo-circle-1925'],
-  },
-  {
-    startsWith: 'Эта сцена не была мгновенным пленением',
-    sourceIds: ['brik-self', 'brik-variants'],
-  },
-  {
-    startsWith: 'Слово «треугольник» создаёт',
-    sourceIds: ['brik-correspondence', 'rgali-lilya-katanyan', 'rgali-osip'],
-  },
-  {
-    startsWith: 'Эта свобода не уничтожила ревность',
-    sourceIds: ['brik-correspondence', 'puppy-note'],
-  },
-  {
-    startsWith: 'Одним из самых точных символов',
-    sourceIds: ['ring-lyub', 'brik-love'],
-  },
-  {
-    startsWith: 'В конце 1922 года отношения переживали кризис',
-    sourceIds: ['brik-letter-dec-1922', 'brik-letter-jan-1923', 'brik-pro-eto'],
-  },
-  {
-    startsWith: 'Формула «добровольное заключение»',
-    sourceIds: ['brik-correspondence', 'paperny-pro-eto'],
-  },
-  {
-    startsWith: 'История публикации письма-дневника',
-    sourceIds: ['parnis-diary', 'rgali-lilya-katanyan'],
-  },
+  { citationId: 'brik-lead-1915', sourceIds: ['brik-self', 'brik-photo-mayakovsky-lilya-1915', 'brik-correspondence'] },
+  { citationId: 'brik-zhukovskogo-apartment', sourceIds: ['brik-self', 'brik-photo-circle-1924', 'brik-photo-circle-1925'] },
+  { citationId: 'brik-cloud-before-lilya', sourceIds: ['brik-self', 'brik-variants'] },
+  { citationId: 'brik-changing-union', sourceIds: ['brik-correspondence', 'rgali-lilya-katanyan', 'rgali-osip'] },
+  { citationId: 'brik-jealousy', sourceIds: ['brik-correspondence', 'puppy-note'] },
+  { citationId: 'brik-ring', sourceIds: ['ring-lyub', 'brik-love'] },
+  { citationId: 'brik-separation-1922', sourceIds: ['brik-letter-dec-1922', 'brik-letter-jan-1923', 'brik-pro-eto'] },
+  { citationId: 'brik-voluntary-confinement', sourceIds: ['brik-correspondence', 'paperny-pro-eto'] },
+  { citationId: 'brik-diary-publication', sourceIds: ['parnis-diary', 'rgali-lilya-katanyan'] },
 ];
+
