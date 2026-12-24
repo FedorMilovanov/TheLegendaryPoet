@@ -30,13 +30,19 @@ function staticClosure(manifest, startKey) {
   return seen;
 }
 
+/** Separate chunks a page waits for through its `loadData` export. */
+const REQUIRED_WITH_PAGE = {
+  'src/pages/PoetDetailPage.tsx': ['src/components/poet-detail/PoemCard.tsx'],
+};
+
 /** Chunks and styles the route needs that the entry document does not already load. */
 export function collectRouteAssets(manifest, routeModule) {
   const routeKey = Object.keys(manifest).find((key) => key === routeModule || manifest[key].src === routeModule);
   if (!routeKey) throw new Error(`route-critical: route module is absent from the manifest: ${routeModule}`);
   const eager = staticClosure(manifest, findEntryKey(manifest));
   const eagerCss = new Set([...eager].flatMap((key) => manifest[key].css ?? []));
-  const keys = [...staticClosure(manifest, routeKey)].filter((key) => !eager.has(key));
+  const required = [routeKey, ...(REQUIRED_WITH_PAGE[routeModule] ?? [])];
+  const keys = [...new Set(required.flatMap((key) => [...staticClosure(manifest, key)]))].filter((key) => !eager.has(key));
   return {
     js: [...new Set(keys.map((key) => manifest[key].file))],
     css: [...new Set(keys.flatMap((key) => manifest[key].css ?? []))].filter((file) => !eagerCss.has(file)),
