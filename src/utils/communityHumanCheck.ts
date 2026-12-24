@@ -51,8 +51,16 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
     const existingScript = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
     if (existingScript) {
       existingScript.addEventListener('load', finish, { once: true });
-      existingScript.addEventListener('error', () => resolve(null), { once: true });
-      window.setTimeout(finish, 5000);
+      // A script element left behind by a previous failed load must not make
+      // every later proof attempt wait for an event that will never arrive.
+      existingScript.addEventListener('error', () => {
+        existingScript.remove();
+        resolve(null);
+      }, { once: true });
+      window.setTimeout(() => {
+        if (!getTurnstile()) existingScript.remove();
+        finish();
+      }, 5000);
       return;
     }
 
@@ -62,7 +70,10 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
     script.defer = true;
     script.async = true;
     script.onload = finish;
-    script.onerror = () => resolve(null);
+    script.onerror = () => {
+      script.remove();
+      resolve(null);
+    };
     document.head.appendChild(script);
   }).then((value) => {
     if (!value) scriptPromise = null;

@@ -79,7 +79,7 @@ jobs:
           --reporter=line,html
 
       - name: Diagnose live production Memory Places runtime
-        if: ${{ (github.event_name == 'pull_request' && github.head_ref == 'fix/memory-places-production-20261201') || (github.event_name == 'workflow_dispatch' && inputs.run_production_memory_diagnostics) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_production_memory_diagnostics }}
         run: >-
           npx playwright test
           qa/memory-places-production.spec.mjs

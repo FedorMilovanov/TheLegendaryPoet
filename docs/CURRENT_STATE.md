@@ -32,7 +32,7 @@ The exact evidence remains in AuditRepo, but the current source tree enforces th
 7. **Explicit private governance.** Package/lock identity, supported Node range, `UNLICENSED` disposition and SHA-based release promotion are machine-checked.
 8. **Forensic branch retirement.** Historical refs remain evidence only; they do not restore obsolete runtime/workflows.
 9. **Single route/runtime truth.** Router elements, redirects, sitemap membership, route QA and route budgets derive from one machine contract.
-10. **Canonical poet source authority.** All ten published poet records own their portrait/conclusion prose directly in canonical source modules.
+10. **Canonical poet source authority.** All sixteen published poet records own their portrait/conclusion prose directly in canonical source modules.
 11. **Hall v3 bounded production web slice, architecture root completed.** `TLP-HALL-001` / Product #369 remains closed. The later owner-directed #465/#466 transaction activated the route-isolated Hall-v3 runtime. Its current phase, permissions and remaining gates are projected from the Hall machine contract below; they are not inferred from #369 closure. H3 topology, R1 guided camera, L0 lighting and UV0 remain governed by the Hall decision records. Technical WebGL acceptance does not grant documentary rights or full-museum approval.
 
 ## Current quality gates
