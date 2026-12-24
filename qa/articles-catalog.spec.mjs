@@ -268,6 +268,71 @@ test('homepage remains available when the essay catalog fails and retries after 
   expect(documentRequests).toBe(1);
 });
 
+test('articles hero is shown while the publication catalog is still loading', async ({ page }) => {
+  let releaseCatalog = () => {};
+  const held = new Promise((resolve) => { releaseCatalog = resolve; });
+  await page.route('**/data/essays/catalog.json', async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await page.goto(`${BASE_URL}/articles`, { waitUntil: 'domcontentloaded' });
+  const listing = page.getByRole('status', { name: 'Загрузка исследований' });
+  try {
+    await expect(page.getByRole('heading', { level: 1, name: /Исследования/i })).toBeVisible();
+    await expect(listing).toHaveCount(1);
+    await expect(page.locator('main a[href^="/essays/"]')).toHaveCount(0);
+  } finally {
+    releaseCatalog();
+  }
+  await expect(listing).toHaveCount(0);
+  await expectEssayHrefSet(page, EXPECTED_PUBLISHED_ESSAY_HREFS);
+});
+
+test('a stalled first page does not hold back the section the reader opens', async ({ page }) => {
+  let releaseChunk = () => {};
+  const held = new Promise((resolve) => { releaseChunk = resolve; });
+  await page.route('**/assets/ArticlesPage-*.js', async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+
+  try {
+    await page.goto(`${BASE_URL}/articles/`, { waitUntil: 'commit' });
+    await expect(page.locator('main [role="status"]')).toBeVisible();
+    await page.locator('a[href="/music"]').filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/music\/?$/);
+    await expect(page.locator('main h1').first()).toBeVisible();
+  } finally {
+    releaseChunk();
+  }
+});
+
+test('critical requests declared by a document are used once', async ({ page }) => {
+  for (const path of ['/', '/articles/', '/music/', '/poets/anna-akhmatova/']) {
+    const requests = new Map();
+    const count = (request) => {
+      const { pathname } = new URL(request.url());
+      requests.set(pathname, (requests.get(pathname) ?? 0) + 1);
+    };
+    page.on('request', count);
+    await page.goto(`${BASE_URL}${path}`, { waitUntil: 'load' });
+    await expect(page.locator('main h1').first()).toBeVisible();
+    const declared = await page.evaluate(() => [...document.querySelectorAll('link[data-route-critical]')].map((link) => ({
+      pathname: new URL(link.href).pathname,
+      image: link.as === 'image',
+    })));
+    expect(declared.length, `${path} must be served from its prerendered document`).toBeGreaterThan(0);
+    for (const { pathname, image } of declared) {
+      // The QA server sends `no-store`, so an image shown twice on a page is
+      // fetched again there. For images only the declared URL is checked.
+      if (!image) expect(requests.get(pathname), `${path} -> ${pathname}`).toBe(1);
+      if (image) await expect(page.locator(`main img[src="${pathname}"]`).first(), `${path} must render the image it preloads`).toBeAttached();
+    }
+    page.off('request', count);
+  }
+});
+
 test('failed catalog Suspense visit stays stable until a later SPA visit retries it', async ({ page }) => {
   let catalogAttempts = 0;
   let documentRequests = 0;

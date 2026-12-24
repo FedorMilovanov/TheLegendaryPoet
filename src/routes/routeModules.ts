@@ -1,4 +1,4 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { createElement, use, type ComponentType } from 'react';
 import { matchPath, type To } from 'react-router';
 import routeContractData from './route-contract.json';
 import { applyTransientDiscoveryHead, type DiscoveryStateName } from './discoveryHead';
@@ -25,7 +25,8 @@ type RedirectContractRecord = { from: string; to: string };
 
 type RouteModuleRecord = RouteContractRecord & {
   load: PageImporter;
-  Component: LazyExoticComponent<ComponentType>;
+  loaded: () => PageModule | null;
+  Component: ComponentType;
 };
 
 const CHUNK_RECOVERY_PREFIX = 'tlp-route-chunk-recovery:';
@@ -55,17 +56,19 @@ function isPageName(value: string): value is PageName {
   return Object.prototype.hasOwnProperty.call(pageImporters, value);
 }
 
-function createCachedImporter(importer: PageImporter): PageImporter {
+function createCachedImporter(importer: PageImporter) {
   let pending: Promise<PageModule> | null = null;
-  return () => {
+  let module: PageModule | null = null;
+  const load: PageImporter = () => {
     if (!pending) {
-      pending = importer().catch((error: unknown) => {
+      pending = importer().then((value) => (module = value), (error: unknown) => {
         pending = null;
         throw error;
       });
     }
     return pending;
   };
+  return { load, loaded: () => module };
 }
 
 function isChunkLoadFailure(error: unknown) {
@@ -135,11 +138,23 @@ async function loadForRender(record: Pick<RouteModuleRecord, 'id' | 'load' | 'di
   }
 }
 
+/**
+ * A lazy page that renders at once when its module is already here. React.lazy
+ * suspends even then, which commits the skeleton and keeps it for about 300 ms.
+ * The render outcome is kept for the session, exactly as React.lazy keeps it.
+ */
+function createRoutePage(record: RouteModuleRecord): ComponentType {
+  let rendered: Promise<PageModule> | null = null;
+  return function RoutePage() {
+    const page = record.loaded() ?? use(rendered ??= loadForRender(record));
+    return createElement(page.default);
+  };
+}
+
 function defineRoute(contract: RouteContractRecord): RouteModuleRecord {
   if (!isPageName(contract.page)) throw new Error(`Unknown route page importer: ${contract.page}`);
-  const load = createCachedImporter(pageImporters[contract.page]);
-  const record = { ...contract, load } as RouteModuleRecord;
-  record.Component = lazy(() => loadForRender(record));
+  const record = { ...contract, ...createCachedImporter(pageImporters[contract.page]) } as RouteModuleRecord;
+  record.Component = createRoutePage(record);
   return record;
 }
 
@@ -168,6 +183,15 @@ function pathnameFromTo(to: To) {
   if (!raw || raw.startsWith('#') || /^[a-z][a-z\d+.-]*:/i.test(raw)) return null;
   const pathname = raw.split(/[?#]/, 1)[0] || '/';
   return pathname.startsWith('/') ? pathname : `/${pathname}`;
+}
+
+/**
+ * Settles once the page of the first document is loaded. A failed import also
+ * settles: rendering then goes through the ordinary retry and recovery path.
+ */
+export async function loadInitialRoute(pathname: string): Promise<void> {
+  const route = applicationRoutes.find((candidate) => matchPath({ path: candidate.path, end: true }, pathname));
+  await route?.load().then(() => clearRecoveryMarker(route.id), () => undefined);
 }
 
 function permitsPrefetch() {

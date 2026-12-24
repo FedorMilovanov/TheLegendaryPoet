@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { collectRouteAssets } from './route-critical-assets.mjs';
 
 const DIST = path.resolve('dist');
 const SITE_URL = 'https://thelegendarypoet.ru';
@@ -120,6 +121,39 @@ expect(notFoundHtml.includes('<title>Страница не найдена — TH
 expect(!notFoundHtml.includes('rel="canonical"'), '404.html must not canonicalize errors to the homepage');
 expect(!notFoundHtml.includes('property="og:url"'), '404.html must not expose an og:url');
 expect(!notFoundHtml.includes('id="route-jsonld"'), '404.html must not expose route-level structured data');
+
+// Critical requests are declared by the document, not discovered after the
+// entry bundle has run. Each page must name exactly its own route chunk.
+const manifest = JSON.parse(read('.vite/manifest.json') || '{}');
+const criticalLinks = (html) => [...html.matchAll(/<link\b[^>]*\sdata-route-critical\s*\/?>/g)].map((match) => match[0]);
+const criticalHref = (link) => link.match(/\bhref="([^"]+)"/)?.[1].replace(/&amp;/g, '&') ?? '';
+const base = rootHtml.match(/<script\b[^>]*\bsrc="([^"]*)assets\//)?.[1] ?? '/';
+const routeFor = (pathname) => {
+  const bare = pathname === '/' ? '/' : pathname.replace(/\/$/, '');
+  return routeContract.routes.find((route) => route.path === bare)
+    ?? routeContract.routes.find((route) => route.path.includes(':') && bare.startsWith(route.path.split(':')[0]));
+};
+for (const urlString of uniqueUrls) {
+  const { pathname } = new URL(urlString);
+  const html = htmlForPath(pathname);
+  const links = criticalLinks(html);
+  const hrefs = links.map(criticalHref);
+  const { js, css } = collectRouteAssets(manifest, routeFor(pathname).module);
+  const scripts = links.filter((link) => link.includes('rel="modulepreload"')).map(criticalHref);
+  const styles = links.filter((link) => link.includes('as="style"')).map(criticalHref);
+  const images = links.filter((link) => link.includes('as="image"')).map(criticalHref);
+  expect(JSON.stringify(scripts) === JSON.stringify(js.map((file) => base + file)), `critical scripts differ from the route graph: ${pathname}`);
+  expect(JSON.stringify(styles) === JSON.stringify(css.map((file) => base + file)), `critical styles differ from the route graph: ${pathname}`);
+  expect(images.length <= 1, `only the first painted image may be preloaded: ${pathname}`);
+  if (/^\/(?:articles\/|music\/|essays\/[^/]+\/|poets\/[^/]+\/)$/.test(pathname)) expect(images.length === 1, `hero image is not declared: ${pathname}`);
+  expect(new Set(hrefs).size === hrefs.length, `duplicate critical request: ${pathname}`);
+  expect(links.filter((link) => !link.includes('as="image"')).every((link) => link.includes(' crossorigin ')), `critical script/style must match the crossorigin request of Vite: ${pathname}`);
+  for (const href of hrefs) {
+    expect(fs.existsSync(path.join(DIST, decodeURI(href.slice(base.length)))), `critical request has no file in dist: ${pathname} -> ${href}`);
+    expect(html.split(`href="${href}"`).length === 2, `critical request repeats a template link: ${pathname} -> ${href}`);
+  }
+}
+expect(criticalLinks(notFoundHtml).length === 0, '404.html must not guess a route chunk');
 
 if (failures.length) {
   console.error('\nSEO output validation failed:');
