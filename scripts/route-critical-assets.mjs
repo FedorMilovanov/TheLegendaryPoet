@@ -69,10 +69,10 @@ export function injectRouteCritical(html, { manifest, routeModule, heroImage }) 
     ...css.map((file) => `<link rel="preload" as="style" crossorigin href="${attribute(base + file)}" ${MARKER} />`),
     ...js.map((file) => `<link rel="modulepreload" crossorigin href="${attribute(base + file)}" ${MARKER} />`),
   ];
-  // No fetchpriority: the image cannot paint before the scripts run, so it must
-  // use spare bandwidth instead of competing with them.
+  // High, and declared last: the image queues behind the scripts that paint it,
+  // but ahead of the cards and decoration requested once the page has rendered.
   if (heroImage && !/^(?:https?:)?\/\//i.test(heroImage)) {
-    links.push(`<link rel="preload" as="image" href="${attribute(base + heroImage.replace(/^\//, ''))}" ${MARKER} />`);
+    links.push(`<link rel="preload" as="image" fetchpriority="high" href="${attribute(base + heroImage.replace(/^\//, ''))}" ${MARKER} />`);
   }
   if (!links.length) return html;
   return html.replace('</head>', `    ${links.join('\n    ')}\n  </head>`);

@@ -144,6 +144,7 @@ for (const urlString of uniqueUrls) {
   const images = links.filter((link) => link.includes('as="image"')).map(criticalHref);
   expect(JSON.stringify(scripts) === JSON.stringify(js.map((file) => base + file)), `critical scripts differ from the route graph: ${pathname}`);
   expect(JSON.stringify(styles) === JSON.stringify(css.map((file) => base + file)), `critical styles differ from the route graph: ${pathname}`);
+  expect(!images.length || (links.at(-1).includes('as="image"') && links.at(-1).includes('fetchpriority="high"')), `hero image must be last and high priority: ${pathname}`);
   expect(images.length <= 1, `only the first painted image may be preloaded: ${pathname}`);
   if (/^\/(?:articles\/|music\/|essays\/[^/]+\/|poets\/[^/]+\/)$/.test(pathname)) expect(images.length === 1, `hero image is not declared: ${pathname}`);
   expect(new Set(hrefs).size === hrefs.length, `duplicate critical request: ${pathname}`);
