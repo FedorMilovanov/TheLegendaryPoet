@@ -11,7 +11,7 @@ type IdleCapableWindow = Window & typeof globalThis & {
 
 const CustomCursor = () => {
   const { pathname } = useLocation();
-  const onHall = pathname === '/hall';
+  const onHall = /^\/hall\/?$/.test(pathname);
   const rawX = useMotionValue(-100);
   const rawY = useMotionValue(-100);
   const ringX = useSpring(rawX, { stiffness: 680, damping: 52, mass: 0.3 });

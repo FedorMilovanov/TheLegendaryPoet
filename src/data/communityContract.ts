@@ -22,6 +22,11 @@ export function communityTextLength(value: string) {
   return Array.from(value).length;
 }
 
+/** Zero-width characters and the blank Braille cell render as nothing. */
+export function visibleCommunityText(value: string) {
+  return value.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, '').trim();
+}
+
 export function truncateCommunityText(value: string, maxLength: number) {
   return Array.from(value).slice(0, Math.max(0, maxLength)).join('');
 }

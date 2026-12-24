@@ -53,6 +53,9 @@ export function useRatingsUrlState(validTags: readonly string[]) {
   const currentQuery = searchParams.toString();
 
   const [intentState, setIntentState] = useState<RatingsUrlState>(canonicalState);
+  // The URL holds the trimmed query; the input keeps what was typed, otherwise
+  // the space between two words disappears before the second word begins.
+  const [draft, setDraft] = useState('');
   const intentRef = useRef<RatingsUrlState>(canonicalState);
   const pendingTargetRef = useRef<string | null>(null);
   const internalTargetsRef = useRef<Set<string>>(new Set());
@@ -138,8 +141,9 @@ export function useRatingsUrlState(validTags: readonly string[]) {
   }, [canonicalQuery, setSearchParams, syncIntent, validTagSet]);
 
   const setQuery = useCallback((value: string) => {
-    const bounded = value.slice(0, QUERY_LIMIT).trim();
-    updateState((current) => ({ ...current, query: bounded }), { replace: true });
+    const bounded = value.slice(0, QUERY_LIMIT);
+    setDraft(bounded);
+    updateState((current) => ({ ...current, query: bounded.trim() }), { replace: true });
   }, [updateState]);
 
   const setTag = useCallback((value: string) => {
@@ -161,11 +165,13 @@ export function useRatingsUrlState(validTags: readonly string[]) {
   }, [updateState]);
 
   const resetFilters = useCallback(() => {
+    setDraft('');
     updateState(() => ({ query: '', tag: '', sortBy: 'reader', ratedOnly: false }));
   }, [updateState]);
 
   return {
     ...intentState,
+    query: draft.trim() === intentState.query ? draft : intentState.query,
     setQuery,
     setTag,
     setSortBy,

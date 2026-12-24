@@ -1,12 +1,13 @@
 import type { CommunityAggregate } from '../types/community';
 import {
   beginCommunityRemoteRead,
+  confirmRatingsBeforeRead,
   finishCommunityRemoteRead,
   subscribeCommunityRemoteMutations,
   subscribeFeedback,
 } from './communityStore';
 import { emptyCommunityAggregate, fetchPoetAggregates, remoteEnabled } from './communityRemote';
-import { localCommunityAggregate, overlayPendingCommunityAggregate } from './communityTargetStore';
+import { confirmCommunityMutation, localCommunityAggregate, overlayPendingCommunityAggregate } from './communityTargetStore';
 
 export interface CommunityLeaderboardSnapshot {
   aggregates: readonly CommunityAggregate[];
@@ -22,8 +23,8 @@ type LeaderboardRecord = {
   fingerprint: string;
   listeners: Set<() => void>;
   promise: Promise<void> | null;
-  stopLocal: (() => void) | null;
-  stopRemote: (() => void) | null;
+  stale: boolean;
+  stop: (() => void) | null;
 };
 
 const records = new Map<string, LeaderboardRecord>();
@@ -43,12 +44,7 @@ function buildAggregates(record: LeaderboardRecord) {
 }
 
 function refreshRecord(record: LeaderboardRecord, notify = true) {
-  const next: CommunityLeaderboardSnapshot = {
-    aggregates: buildAggregates(record),
-    phase: record.snapshot.phase,
-    resolved: record.snapshot.resolved,
-    error: record.snapshot.error,
-  };
+  const next = { ...record.snapshot, aggregates: buildAggregates(record) };
   const fingerprint = JSON.stringify(next);
   if (fingerprint === record.fingerprint) return;
   record.snapshot = next;
@@ -71,8 +67,8 @@ function createRecord(ids: readonly string[]): LeaderboardRecord {
     fingerprint: '',
     listeners: new Set(),
     promise: null,
-    stopLocal: null,
-    stopRemote: null,
+    stale: false,
+    stop: null,
   };
   refreshRecord(record, false);
   return record;
@@ -89,13 +85,18 @@ function ensureRecord(ids: readonly string[]) {
 
 async function load(record: LeaderboardRecord, force = false) {
   if (!remoteEnabled) return;
-  if (record.promise) return record.promise;
+  if (record.promise) {
+    // The answer in flight predates this request, so it needs one more read.
+    record.stale ||= force;
+    return record.promise;
+  }
   if (!force && record.snapshot.phase === 'ready') return;
 
   record.snapshot = { ...record.snapshot, phase: 'loading', error: null };
   refreshRecord(record);
   beginCommunityRemoteRead('Загружаем сводный рейтинг…');
   record.promise = (async () => {
+    await confirmRatingsBeforeRead('poet', record.ids);
     const aggregates = await fetchPoetAggregates(record.ids);
     if (!aggregates) {
       record.snapshot = {
@@ -114,25 +115,36 @@ async function load(record: LeaderboardRecord, force = false) {
   })().finally(() => {
     record.promise = null;
     refreshRecord(record);
+    if (!record.stale) return;
+    record.stale = false;
+    return load(record, true);
   });
   return record.promise;
 }
 
 function bind(record: LeaderboardRecord) {
-  if (!record.stopLocal) record.stopLocal = subscribeFeedback(() => refreshRecord(record));
-  if (!record.stopRemote) {
-    record.stopRemote = subscribeCommunityRemoteMutations((mutation) => {
-      if (mutation.targetType === 'poet' && record.ids.includes(mutation.targetId)) void load(record, true);
-    });
-  }
+  if (record.stop) return;
+  const reload = () => { void load(record, true); };
+  const stopLocal = subscribeFeedback(() => refreshRecord(record));
+  const stopRemote = subscribeCommunityRemoteMutations((mutation) => {
+    if (mutation.targetType !== 'poet' || !record.ids.includes(mutation.targetId)) return;
+    record.remoteAggregates = record.remoteAggregates.map((aggregate) => (
+      aggregate.targetId === mutation.targetId ? confirmCommunityMutation(aggregate, mutation) : aggregate
+    ));
+    reload();
+  });
+  window.addEventListener('online', reload);
+  record.stop = () => {
+    stopLocal();
+    stopRemote();
+    window.removeEventListener('online', reload);
+  };
 }
 
 function release(record: LeaderboardRecord) {
   if (record.listeners.size) return;
-  record.stopLocal?.();
-  record.stopLocal = null;
-  record.stopRemote?.();
-  record.stopRemote = null;
+  record.stop?.();
+  record.stop = null;
   records.delete(idsKey(record.ids));
 }
 

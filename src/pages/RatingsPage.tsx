@@ -24,6 +24,7 @@ import { poetRatingDimensions } from '../data/ratingDimensions';
 import { useSeo } from '../hooks/useSeo';
 import { useRatingsUrlState, type RatingsSortKey } from '../hooks/useRatingsUrlState';
 import { asset } from '../utils/asset';
+import { pluralRu } from '../utils/plural';
 import {
   getCommunitySyncSnapshot,
   subscribeCommunitySync,
@@ -184,8 +185,8 @@ export default function RatingsPage() {
   const syncBadge = (() => {
     if (sync.phase === 'local') return { Icon: ShieldCheck, spin: false, className: 'border-amber-400/20 bg-amber-400/8 text-amber-100/70', text: 'Сейчас показаны данные этого браузера; общий backend не подключён' };
     if (sync.phase === 'syncing' || sync.phase === 'idle') return { Icon: LoaderCircle, spin: true, className: 'border-cyan-400/20 bg-cyan-400/8 text-cyan-100/70', text: sync.message ?? 'Обновляем общую базу читательских оценок…' };
-    if (sync.phase === 'offline') return { Icon: CloudOff, spin: false, className: 'border-amber-400/20 bg-amber-400/8 text-amber-100/70', text: sync.pendingCount > 0 ? `Связь временно недоступна; в очереди ${sync.pendingCount} изменений` : 'Сводный рейтинг временно недоступен; локальные изменения сохранены' };
-    return { Icon: Cloud, spin: false, className: sync.pendingCount > 0 ? 'border-amber-400/20 bg-amber-400/8 text-amber-100/70' : 'border-emerald-400/20 bg-emerald-400/8 text-emerald-200', text: sync.pendingCount > 0 ? `Общая база подключена; в очереди ${sync.pendingCount} изменений` : 'Общая база синхронизирована для всех посетителей' };
+    if (sync.phase === 'offline') return { Icon: CloudOff, spin: false, className: 'border-amber-400/20 bg-amber-400/8 text-amber-100/70', text: sync.pendingCount > 0 ? `Связь временно недоступна; в очереди ${pluralRu(sync.pendingCount, 'изменение', 'изменения', 'изменений')}` : 'Сводный рейтинг временно недоступен; локальные изменения сохранены' };
+    return { Icon: Cloud, spin: false, className: sync.pendingCount > 0 ? 'border-amber-400/20 bg-amber-400/8 text-amber-100/70' : 'border-emerald-400/20 bg-emerald-400/8 text-emerald-200', text: sync.pendingCount > 0 ? `Общая база подключена; в очереди ${pluralRu(sync.pendingCount, 'изменение', 'изменения', 'изменений')}` : 'Общая база синхронизирована для всех посетителей' };
   })();
 
   return (
@@ -270,7 +271,7 @@ export default function RatingsPage() {
           <div className="rounded-[2rem] border border-luxury-gold/12 bg-luxury-gold/[0.035] p-6 sm:p-8">
             <div className="mb-4 flex items-center gap-2 text-luxury-gold"><Award size={19} /><h2 className="font-serif text-2xl font-bold">Лидеры по отдельным качествам</h2></div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {dimensionLeaders.map((item) => <div key={item.key} className="rounded-2xl border border-luxury-gold/10 bg-black/20 p-4"><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-luxury-gold/75">{item.label}</div><div className="mt-2 font-serif text-lg text-white">{item.leader?.poet.name ?? 'Пока нет данных'}</div><div className="text-xs text-cyan-100/60">{item.leader ? `${(item.leader.dimensionIndexes[item.key] ?? 0).toFixed(2)} / 5 · ${item.leader.votes} голосов` : `Нужно ${READER_RANKING_MIN_VOTES}+ голоса`}</div></div>)}
+              {dimensionLeaders.map((item) => <div key={item.key} className="rounded-2xl border border-luxury-gold/10 bg-black/20 p-4"><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-luxury-gold/75">{item.label}</div><div className="mt-2 font-serif text-lg text-white">{item.leader?.poet.name ?? 'Пока нет данных'}</div><div className="text-xs text-cyan-100/60">{item.leader ? `${(item.leader.dimensionIndexes[item.key] ?? 0).toFixed(2)} / 5 · ${pluralRu(item.leader.votes, 'голос', 'голоса', 'голосов')}` : `Нужно ${READER_RANKING_MIN_VOTES}+ голоса`}</div></div>)}
             </div>
           </div>
           <div className="rounded-[2rem] border border-cyan-400/12 bg-[#071018]/70 p-6 sm:p-8">

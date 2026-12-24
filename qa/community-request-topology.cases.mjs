@@ -21,7 +21,7 @@ const integrityComments = Array.from({ length: 12 }, (_, index) => ({
   id: `comment-integrity-${String(index + 1).padStart(8, '0')}`,
   targetType: 'article',
   targetId: ARTICLE_ID,
-  author: `Integrity ${index + 1}`,
+  author: index === 11 ? '\u200b\u2800' : `Integrity ${index + 1}`,
   text: index === 0
     ? 'Строка первая\nСтрока вторая 😀 <script>globalThis.__communityXss=1</script>'
     : index === 1
@@ -257,6 +257,10 @@ async function installCommunityIntegrityBackend(page, state) {
           headers: corsHeaders({ 'retry-after': '60' }),
           body: JSON.stringify({ ok: false, code: 'rate_limited' }),
         });
+        return;
+      }
+      if (state.ratingWriteMode === 'lost-response') {
+        await route.abort('connectionreset');
         return;
       }
       if (state.ratingWriteMode === 'reject') {
@@ -527,6 +531,108 @@ export function registerCommunityRequestTopologyTests({
       await loadGlobal.click();
       await expect.poll(() => reads.filter((entry) => entry.url.pathname === '/v1/comments').length).toBe(before + 1);
       await expect(panel.getByRole('button', { name: 'Показать ещё 1' })).toBeVisible();
+    });
+
+    test('blank-looking comments are not sent and a blank-looking author stays readable', async ({ page }, testInfo) => {
+      useAllowedProject(test, testInfo, projects);
+      const { writes } = await installCommunityIntegrityBackend(page, { failReads: false, ratingWriteMode: 'success' });
+      await page.goto(`${BASE_URL}/essays/sergei-yesenin-1921-1925`, { waitUntil: 'networkidle' });
+      const panel = await visibleCommunityPanel(page, expect);
+      await panel.getByRole('textbox', { name: 'Текст комментария' }).fill('\u200b'.repeat(6) + '\u2800'.repeat(6));
+      await panel.getByRole('button', { name: 'Добавить комментарий' }).click();
+      await expect(panel.getByText('Комментарий слишком короткий')).toBeVisible();
+      expect(await pendingOutbox(page)).toHaveLength(0);
+      expect(writes.filter((entry) => entry.url.pathname === '/v1/comment')).toHaveLength(0);
+
+      const nameless = panel.locator('[data-community-comment-id="comment-integrity-00000012"]');
+      const more = panel.getByRole('button', { name: /Показать|Загрузить/ }).last();
+      for (let step = 0; step < 3 && !(await nameless.count()); step += 1) await more.click();
+      await expect(nameless).toContainText('Анонимный читатель');
+    });
+
+    test('parallel tabs deliver every queued rating exactly once', async ({ context }, testInfo) => {
+      useAllowedProject(test, testInfo, projects);
+      const pageA = await context.newPage();
+      const pageB = await context.newPage();
+      const state = { failReads: false, ratingWriteMode: 'rate-limit' };
+      const { writes: writesA } = await installCommunityIntegrityBackend(pageA, state);
+      const { writes: writesB } = await installCommunityIntegrityBackend(pageB, state);
+      await pageA.goto(`${BASE_URL}/essays/sergei-yesenin-1921-1925`, { waitUntil: 'networkidle' });
+      await pageB.goto(`${BASE_URL}/essays/${PART_ONE_SLUG}`, { waitUntil: 'networkidle' });
+      await fillArticleRating(await visibleCommunityPanel(pageA, expect));
+      await expect.poll(async () => (await pendingOutbox(pageA)).length).toBe(1);
+      await fillArticleRating(await visibleCommunityPanel(pageB, expect));
+      await expect.poll(async () => (await pendingOutbox(pageA)).length).toBe(2);
+
+      const ratings = () => [...writesA, ...writesB].filter((entry) => entry.url.pathname === '/v1/rating');
+      await expect.poll(() => ratings().length).toBeGreaterThanOrEqual(2);
+      const before = ratings().length;
+      state.ratingWriteMode = 'success';
+      await Promise.all([pageA, pageB].map((page) => page.evaluate(() => window.dispatchEvent(new Event('online')))));
+      await expect.poll(async () => (await pendingOutbox(pageB)).length, { timeout: 15_000 }).toBe(0);
+      await expect(pageA.locator(`[data-community-target="article:${ARTICLE_ID}"] p[role="status"]`)).toContainText('Общая база синхронизирована', { timeout: 15_000 });
+      await expect(pageB.locator(`[data-community-target="article:${PART_ONE_ID}"] p[role="status"]`)).toContainText('Общая база синхронизирована', { timeout: 15_000 });
+      expect(ratings().slice(before)).toHaveLength(2);
+    });
+
+    test('ratings queued before a restart are delivered from the home page', async ({ page }, testInfo) => {
+      useAllowedProject(test, testInfo, projects);
+      const { writes } = await installCommunityIntegrityBackend(page, { failReads: false, ratingWriteMode: 'success' });
+      await page.addInitScript(({ targetId, actorToken }) => {
+        if (localStorage.getItem('tlp-community-feedback:v3')) return;
+        const createdAt = new Date().toISOString();
+        const id = 'rating-11111111-1111-4111-8111-111111111111';
+        const entry = { id, targetType: 'article', targetId, scores: { clarity: 5, depth: 5, fairness: 5 }, createdAt };
+        localStorage.setItem('tlp-community-actor:v1', JSON.stringify({ version: 1, actorToken, expiresAt: Date.now() + 86_400_000 }));
+        localStorage.setItem('tlp-community-feedback:v3', JSON.stringify({
+          version: 3,
+          localSnapshot: { ratings: [entry], comments: [] },
+          outbox: [{ id: `rating:${id}`, kind: 'rating', voterId: '11111111-1111-4111-8111-111111111111', entry, createdAt, attempts: 3 }],
+          cooldowns: {}, helpfulVotes: {}, ownRatings: {}, settledOperations: {}, updatedAt: createdAt, lastSyncedAt: null,
+        }));
+      }, { targetId: ARTICLE_ID, actorToken: ACTOR_TOKEN });
+      await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await expect.poll(() => writes.filter((entry) => entry.url.pathname === '/v1/rating').length, { timeout: 20_000 }).toBe(1);
+      await expect.poll(async () => (await pendingOutbox(page)).length).toBe(0);
+    });
+
+    test('an unsent rating offers a retry and a device-only comment is not shown as public', async ({ page }, testInfo) => {
+      useAllowedProject(test, testInfo, projects);
+      const state = { failReads: false, ratingWriteMode: 'lost-response' };
+      const { writes } = await installCommunityIntegrityBackend(page, state);
+      await page.addInitScript(({ targetId }) => {
+        if (localStorage.getItem('tlp-community-feedback:v3')) return;
+        const createdAt = new Date().toISOString();
+        localStorage.setItem('tlp-community-feedback:v3', JSON.stringify({
+          version: 3,
+          localSnapshot: {
+            ratings: [],
+            comments: [{ id: 'comment-device-00000001', targetType: 'article', targetId, author: 'Читатель', text: 'Написано до подключения общей базы.', kind: 'literary', helpful: 500, createdAt }],
+          },
+          outbox: [], cooldowns: {}, helpfulVotes: {}, ownRatings: {}, settledOperations: {}, updatedAt: createdAt, lastSyncedAt: null,
+        }));
+      }, { targetId: ARTICLE_ID });
+      await page.goto(`${BASE_URL}/essays/sergei-yesenin-1921-1925`, { waitUntil: 'networkidle' });
+      const panel = page.locator(`[data-community-target="article:${ARTICLE_ID}"]`);
+      const card = panel.locator('[data-community-comment-id="comment-device-00000001"]');
+      await expect(card).toContainText('Только на этом устройстве', { timeout: 15_000 });
+      await expect(card.getByRole('button', { name: /полезн/i })).toHaveCount(0);
+
+      await fillArticleRating(panel);
+      const retry = panel.getByRole('button', { name: 'Отправить сейчас' });
+      await expect(retry).toBeVisible({ timeout: 15_000 });
+      await expect(panel.getByText('10 оценок', { exact: false })).toBeVisible();
+      // Automatic attempts must not take the button away from under the finger.
+      const sent = () => writes.filter((entry) => entry.url.pathname === '/v1/rating');
+      await retry.evaluate((node) => { node.dataset.firstShown = 'true'; });
+      const attempts = sent().length;
+      await expect.poll(() => sent().length, { timeout: 15_000 }).toBeGreaterThan(attempts);
+      await expect(retry).toHaveAttribute('data-first-shown', 'true');
+      await retry.click();
+      state.ratingWriteMode = 'success';
+      await expect.poll(async () => (await pendingOutbox(page)).length, { timeout: 15_000 }).toBe(0);
+      await expect(retry).toHaveCount(0);
+      expect(new Set(sent().map((entry) => JSON.stringify(entry.body))).size).toBe(1);
     });
 
     test('cross-tab durable ratings merge without lost work and settled work cannot resurrect', async ({ browser }, testInfo) => {

@@ -1,4 +1,4 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { createElement, lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import { matchPath, type To } from 'react-router';
 import routeContractData from './route-contract.json';
 import { applyTransientDiscoveryHead, type DiscoveryStateName } from './discoveryHead';
@@ -25,7 +25,7 @@ type RedirectContractRecord = { from: string; to: string };
 
 type RouteModuleRecord = RouteContractRecord & {
   load: PageImporter;
-  Component: LazyExoticComponent<ComponentType>;
+  Component: ComponentType;
 };
 
 const CHUNK_RECOVERY_PREFIX = 'tlp-route-chunk-recovery:';
@@ -68,7 +68,7 @@ function createCachedImporter(importer: PageImporter): PageImporter {
   };
 }
 
-function isChunkLoadFailure(error: unknown) {
+export function isChunkLoadFailure(error: unknown) {
   const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   return /ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i.test(message);
 }
@@ -135,11 +135,29 @@ async function loadForRender(record: Pick<RouteModuleRecord, 'id' | 'load' | 'di
   }
 }
 
+// React.lazy keeps a rejection forever, so a failed route needs a new lazy
+// component. Only navigation may re-arm it: re-arming on rejection would make
+// React retry in a loop while the reader is offline.
+const failedRoutes = new Set<() => void>();
+
+export function rearmFailedRoutes() {
+  failedRoutes.forEach((arm) => arm());
+  failedRoutes.clear();
+}
+
 function defineRoute(contract: RouteContractRecord): RouteModuleRecord {
   if (!isPageName(contract.page)) throw new Error(`Unknown route page importer: ${contract.page}`);
   const load = createCachedImporter(pageImporters[contract.page]);
   const record = { ...contract, load } as RouteModuleRecord;
-  record.Component = lazy(() => loadForRender(record));
+  let Page: LazyExoticComponent<ComponentType>;
+  const arm = () => {
+    Page = lazy(() => loadForRender(record).catch((error: unknown) => {
+      failedRoutes.add(arm);
+      throw error;
+    }));
+  };
+  arm();
+  record.Component = () => createElement(Page);
   return record;
 }
 

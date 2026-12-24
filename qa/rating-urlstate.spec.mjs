@@ -55,4 +55,22 @@ test.describe('ratings canonical URL state', () => {
     await expect(editorial).toHaveAttribute('aria-pressed', 'true');
     await expect(ratedOnly).not.toBeChecked();
   });
+
+  test('typing a full name keeps the space between words', async ({ page }) => {
+    await page.goto(`${BASE_URL}/ratings`, { waitUntil: 'domcontentloaded' });
+    const search = page.getByRole('searchbox', { name: 'Найти поэта в рейтинге' });
+    // fill() sets the whole value at once and hides per-key normalization.
+    await search.pressSequentially('анна ахматова', { delay: 40 });
+    await expect(search).toHaveValue('анна ахматова');
+    await expect(page.getByText(/Найдено:/)).toContainText('1');
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('анна ахматова');
+
+    await search.press('End');
+    await search.press('Space');
+    await expect(search).toHaveValue('анна ахматова ');
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('анна ахматова');
+
+    await page.getByRole('button', { name: /сбросить/i }).click();
+    await expect(search).toHaveValue('');
+  });
 });
