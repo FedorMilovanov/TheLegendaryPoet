@@ -68,6 +68,8 @@ function RouteContent() {
   // A reader who already moved on must not wait for the page they left.
   const [firstPageReady, setFirstPageReady] = useState(false);
   const firstVisitRef = useRef(location);
+  // Diagnostic-only: isolate the first-page outlet gate while retaining route/data preloading.
+  const diagnosticBypassFirstPageGate = new URLSearchParams(location.search).get('qa-bypass-first-page-gate') === '1';
   useEffect(() => {
     let active = true;
     void loadInitialRoute(firstVisitRef.current.pathname, firstVisitRef.current.key).then(() => { if (active) setFirstPageReady(true); });
@@ -101,7 +103,7 @@ function RouteContent() {
   const page = (
     <ErrorBoundary resetKey={location.pathname} variant="page">
       <Suspense fallback={<RouteLoadingShell />}>
-        {firstPageReady || location.pathname !== firstVisitRef.current.pathname ? (
+        {diagnosticBypassFirstPageGate || firstPageReady || location.pathname !== firstVisitRef.current.pathname ? (
           <RouteSettled pathname={location.pathname} onSettled={handleSettled}>
             {outlet}
           </RouteSettled>

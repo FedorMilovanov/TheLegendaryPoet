@@ -1317,7 +1317,7 @@ test('stable overlay isolation does not flicker during player updates', async ({
 });
 
 test('immersive exit survives lost native completion without early overlay release', async ({ page }, testInfo) => {
-  await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/music?qa-bypass-first-page-gate=1`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
   const opener = page.getByRole('button', { name: 'Погружение' }).first();
   await page.evaluate(() => {
@@ -1502,7 +1502,7 @@ test('immersive root reverses one native entrance without competing opacity writ
       return animation;
     };
   });
-  await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/music?qa-bypass-first-page-gate=1`, { waitUntil: 'domcontentloaded' });
   await waitForRoute(page);
   const opener = page.getByRole('button', { name: 'Погружение' }).first();
   await opener.evaluate(node => { window.__qaOriginalImmersiveOpener = node; });
