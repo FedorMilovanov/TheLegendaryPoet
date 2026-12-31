@@ -20,16 +20,22 @@ The audio provider remains above the router and the audio chrome remains outside
 
 ## Route contract and lazy runtime
 
-`src/routes/route-contract.json` is the single machine-readable owner of route ids, paths, page modules, explicit legacy redirects, sitemap participation, route-audit role, prefetch eligibility, and per-route build budgets. `src/routes/routeModules.ts` binds that contract to cached dynamic importers and `React.lazy`. `App.tsx`, sitemap generation, route QA, and build-budget validation consume the same contract instead of maintaining parallel path lists.
+`src/routes/route-contract.json` is the single machine-readable owner of route ids, paths, page modules, explicit legacy redirects, sitemap participation, route-audit role, prefetch eligibility, and per-route build budgets. `src/routes/routeModules.ts` binds that contract to cached dynamic importers and one page component per route. `App.tsx`, sitemap generation, route QA, and build-budget validation consume the same contract instead of maintaining parallel path lists.
 
 Each page has:
 
 - one cached dynamic importer;
-- one `React.lazy` component;
+- one page component that renders at once when its module is loaded and suspends otherwise;
 - one route pattern used for intent prefetch;
 - one stable recovery ID.
 
 Do not add eager page imports or manual route paths to `App.tsx`. New pages and redirects must be registered in `route-contract.json`; the runtime and validators must fail when its importer, module, sitemap, QA, or budget ownership drifts. Unknown `/articles/:id` URLs reach the normal NotFound boundary; only named historical URLs may redirect.
+
+## First load
+
+Each prerendered document lists its own route chunk, styles and hero image next to the entry (`scripts/route-critical-assets.mjs`, checked by `validate:seo-output`). The hero image is declared last with `fetchpriority="high"`: it queues behind the scripts, but ahead of card images that the rendered page requests. The shell paints first; `loadInitialRoute` then mounts the page once.
+
+Do not bring `React.lazy` back for route pages. In production it suspends even for a downloaded module, and React keeps a committed fallback for about 300 ms. The same delay follows when a page suspends as a whole on its data: a page that cannot render without data exports `loadData`, which `loadInitialRoute` awaits, and data that only one section needs belongs to a `Suspense` around that section.
 
 ## Intent prefetch
 

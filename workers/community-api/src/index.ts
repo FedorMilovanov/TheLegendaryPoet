@@ -77,22 +77,24 @@ const decoder = new TextDecoder();
 let manifestCache: { expiresAt: number; keys: Set<string> } | null = null;
 
 class HttpError extends Error {
-  constructor(public status: number, public code: string) {
+  constructor(public status: number, public code: string, public retryAfterSeconds: number | null = null) {
     super(code);
   }
 }
 
-function json(status: number, body: unknown, origin: string | null, env: Env) {
+function json(status: number, body: unknown, origin: string | null, env: Env, retryAfterSeconds: number | null = null) {
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
   });
+  if (retryAfterSeconds !== null) headers.set('Retry-After', String(Math.max(1, Math.ceil(retryAfterSeconds))));
   const allowed = allowedOrigin(origin, env);
   if (allowed) {
     headers.set('Access-Control-Allow-Origin', allowed);
     headers.set('Access-Control-Allow-Headers', 'authorization, content-type');
     headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    headers.set('Access-Control-Expose-Headers', 'Retry-After');
     headers.set('Vary', 'Origin');
   }
   return new Response(JSON.stringify(body), { status, headers });
@@ -126,6 +128,19 @@ function cleanIp(request: Request) {
   return value;
 }
 
+/** One IPv6 subscriber holds a whole /64, so a budget per address is no budget. */
+function networkScope(ip: string) {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail] = ip.split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const rest = tail ? tail.split(':') : [];
+    while (groups.length + rest.length < 8) groups.push('0');
+    groups.push(...rest);
+  }
+  return `${groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16)).join(':')}::/64`;
+}
+
 async function hmacKey(secret: string) {
   return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
@@ -137,7 +152,7 @@ function hex(bytes: ArrayBuffer) {
 async function networkKey(request: Request, env: Env) {
   const secret = env.COMMUNITY_NETWORK_SECRET ?? '';
   if (secret.length < 32) throw new HttpError(503, 'server_not_ready');
-  const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(cleanIp(request)));
+  const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(networkScope(cleanIp(request))));
   return hex(signature);
 }
 
@@ -223,7 +238,7 @@ async function takeBudget(
     DO UPDATE SET hits = hits + 1
     RETURNING hits
   `).bind(key, action, scope, windowStart).first<{ hits: number }>();
-  if (!row || Number(row.hits) > limit) throw new HttpError(429, 'rate_limited');
+  if (!row || Number(row.hits) > limit) throw new HttpError(429, 'rate_limited', windowStart + windowSeconds - nowSeconds);
 }
 
 function targetKey(type: FeedbackTargetType, id: string) {
@@ -433,12 +448,14 @@ async function aggregateForTarget(db: D1Database, type: FeedbackTargetType, id: 
 async function aggregateBatch(db: D1Database, type: FeedbackTargetType, ids: string[]) {
   const unique = [...new Set(ids)].slice(0, MAX_BATCH_TARGETS);
   if (!unique.length) return [];
-  const placeholders = unique.map(() => '?').join(',');
+  // D1 allows 100 bound parameters per statement: one JSON array keeps the full
+  // MAX_BATCH_TARGETS usable next to target_type.
+  const idsJson = JSON.stringify(unique);
   const [ratingsResult, commentsResult] = await Promise.all([
-    db.prepare(`SELECT target_id, ${aggregateSelect(type)} FROM tlp_ratings WHERE target_type = ? AND target_id IN (${placeholders}) GROUP BY target_id`)
-      .bind(type, ...unique).all<Record<string, unknown>>(),
-    db.prepare(`SELECT target_id, COUNT(*) AS count FROM tlp_comments WHERE target_type = ? AND target_id IN (${placeholders}) AND status = 'published' GROUP BY target_id`)
-      .bind(type, ...unique).all<{ target_id: string; count: number }>(),
+    db.prepare(`SELECT target_id, ${aggregateSelect(type)} FROM tlp_ratings WHERE target_type = ? AND target_id IN (SELECT value FROM json_each(?)) GROUP BY target_id`)
+      .bind(type, idsJson).all<Record<string, unknown>>(),
+    db.prepare(`SELECT target_id, COUNT(*) AS count FROM tlp_comments WHERE target_type = ? AND target_id IN (SELECT value FROM json_each(?)) AND status = 'published' GROUP BY target_id`)
+      .bind(type, idsJson).all<{ target_id: string; count: number }>(),
   ]);
   const ratings = new Map((ratingsResult.results ?? []).map((row) => [String(row.target_id), row]));
   const comments = new Map((commentsResult.results ?? []).map((row) => [row.target_id, Number(row.count) || 0]));
@@ -520,6 +537,12 @@ async function handleComment(request: Request, env: Env) {
     if (commentMatches(existing, actor, comment)) return { ok: true, idempotent: true };
     throw new HttpError(409, 'comment_id_conflict');
   }
+  // Refuse a cooling-down author before charging the hourly budget; the INSERT
+  // below re-checks atomically for concurrent requests.
+  const lastComment = await env.DB.prepare('SELECT MAX(created_at) AS created_at FROM tlp_comments WHERE actor_id = ?')
+    .bind(actor).first<{ created_at: number | null }>();
+  const cooldownMs = Number(lastComment?.created_at ?? 0) + COMMUNITY_COMMENT_COOLDOWN_MS - Date.now();
+  if (cooldownMs > 0) throw new HttpError(429, 'comment_cooldown', cooldownMs / 1000);
   const key = await networkKey(request, env);
   await takeBudget(env.DB, key, 'comment', '*', 3600, 12);
   await takeBudget(env.DB, key, 'comment', targetKey(comment.targetType, comment.targetId), 3600, 6);
@@ -547,7 +570,7 @@ async function handleComment(request: Request, env: Env) {
     if (commentMatches(persisted, actor, comment)) return { ok: true };
     throw new HttpError(409, 'comment_id_conflict');
   }
-  throw new HttpError(429, 'comment_cooldown');
+  throw new HttpError(429, 'comment_cooldown', COMMUNITY_COMMENT_COOLDOWN_MS / 1000);
 }
 
 async function handleHelpful(request: Request, env: Env) {
@@ -699,7 +722,7 @@ export default {
     try {
       return await route(request, env);
     } catch (error) {
-      if (error instanceof HttpError) return json(error.status, { ok: false, code: error.code }, origin, env);
+      if (error instanceof HttpError) return json(error.status, { ok: false, code: error.code }, origin, env, error.retryAfterSeconds);
       console.error('community-api failure', error instanceof Error ? error.message : String(error));
       return json(500, { ok: false, code: 'internal_error' }, origin, env);
     }

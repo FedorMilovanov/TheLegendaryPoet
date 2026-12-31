@@ -21,6 +21,11 @@ import { buildArticlePageSchema, type SeoBreadcrumb } from '../lib/seoSchema';
 import { titleCase } from '../utils/titleCase';
 
 const missingEssayPromise = Promise.resolve(undefined);
+
+/** One request per visit: the page and the first-document loader share it. */
+export const loadData = ({ slug }: { slug?: string }, visitKey: string) =>
+  slug ? getBrowserEssayBySlug(slug, visitKey) : missingEssayPromise;
+
 const railLinkStyle = `theme-soft-surface mt-4 flex min-h-11 items-center rounded-2xl border p-4 text-sm theme-control-action transition hover:-translate-y-0.5 ${readerFocusRing}`;
 
 function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: string }) {
@@ -60,7 +65,7 @@ function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: st
 export default function EssayPage() {
   const { slug } = useParams<{ slug: string }>();
   const location = useLocation();
-  const essay = use(slug ? getBrowserEssayBySlug(slug, location.key) : missingEssayPromise);
+  const essay = use(loadData({ slug }, location.key));
   const poet = essay?.poetId ? poets.find((candidate) => candidate.id === essay.poetId) : undefined;
   const articleRef = useRef<HTMLElement>(null);
   const tocRailRef = useRef<HTMLDivElement>(null);

@@ -67,6 +67,9 @@ expect(!/from ['"]\.\/pages\//.test(app), 'App.tsx must not eagerly import page 
 expect(app.includes('<Route element={<SiteLayout />}>'), 'all pages must remain below one persistent SiteLayout route');
 expect(app.includes('useOutlet()'), 'the persistent shell must render route content through useOutlet');
 expect(app.includes('<Suspense fallback={<RouteLoadingShell />}'), 'lazy routes need a stable loading presentation');
+expect(app.includes('loadInitialRoute('), 'the first page must mount with its loaded module instead of a throttled Suspense fallback');
+expect(!/\blazy\(/.test(routes), 'React.lazy commits the skeleton for downloaded pages; route pages must read their module directly');
+expect(routes.includes('record.loaded() ?? use('), 'a downloaded route page must render without suspending');
 expect(app.includes('<RouteSettled pathname={location.pathname}'), 'focus and announcements must wait for lazy route content to settle');
 expect(app.includes('document.title ||'), 'settled routes must announce their final document title');
 expect(

@@ -98,11 +98,24 @@ test('WCAG text spacing retains visible text on all published routes at desktop/
       expect(response?.status(), route).toBeLessThan(400);
       await expect(page.locator('main#main-content h1')).toBeAttached();
       await page.evaluate(() => document.fonts.ready);
+      await page.waitForLoadState('networkidle');
       await page.waitForTimeout(170);
-      const before = await page.evaluate(capture);
-      await page.addStyleTag({ content: spacingOverride });
-      await page.waitForTimeout(120);
-      const after = await page.evaluate(capture);
+      // Nodes are matched by position, so both captures must describe the same
+      // document. Take the pair again when a section mounted between them.
+      const countNodes = () => page.evaluate(() => document.body.querySelectorAll('*').length);
+      let before;
+      let after;
+      let sameDocument = false;
+      for (let attempt = 0; attempt < 6 && !sameDocument; attempt += 1) {
+        const nodes = await countNodes();
+        before = await page.evaluate(capture);
+        const override = await page.addStyleTag({ content: spacingOverride });
+        await page.waitForTimeout(120);
+        after = await page.evaluate(capture);
+        sameDocument = await countNodes() === nodes;
+        if (!sameDocument) await override.evaluate((node) => node.remove());
+      }
+      expect(sameDocument, `${route}: the document never settled for a comparable pair of captures`).toBe(true);
       const newlyClipped = Object.entries(after.elements)
         .filter(([key, node]) => node.clipped && !before.elements[key]?.clipped)
         .map(([key, node]) => ({ key, ...node }));

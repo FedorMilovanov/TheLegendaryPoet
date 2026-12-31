@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import communityWorker from '../workers/community-api/src/index';
 
 const failures: string[] = [];
@@ -16,9 +17,14 @@ expect(!workerSource.includes('await request.text()'), 'Worker must not fully bu
 
 let manifestAvailable = false;
 let dbTouches = 0;
+let maxBoundParameters = 0;
+/** Cloudflare D1 rejects any statement with more bound parameters than this. */
+const D1_MAX_BOUND_PARAMETERS = 100;
+const BATCH_TARGETS = Array.from({ length: 100 }, (_, index) => `batch-poet-${index}`);
 
 const statement = {
-  bind(..._values: unknown[]) {
+  bind(...values: unknown[]) {
+    maxBoundParameters = Math.max(maxBoundParameters, values.length);
     return this;
   },
   async first<T>() {
@@ -59,12 +65,15 @@ async function code(response: Response) {
 
 const originalFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL) => {
+  if (String(input) === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+    return Response.json({ success: true, action: 'community_session', hostname: 'thelegendarypoet.ru' });
+  }
   if (String(input) !== MANIFEST_URL) throw new Error(`unexpected external fetch: ${String(input)}`);
   if (!manifestAvailable) return new Response(null, { status: 503 });
   return Response.json({
     version: 1,
     targets: {
-      poet: [KNOWN_TARGET],
+      poet: [KNOWN_TARGET, ...BATCH_TARGETS],
       poem: [],
       track: [],
       article: [],
@@ -110,6 +119,83 @@ try {
   response = await communityWorker.fetch(request(`/v1/summary?targetType=poet&targetId=${KNOWN_TARGET}`), env);
   expect(response.status === 200, 'canonical public summary must proceed to D1');
   expect(dbTouches === 2, 'canonical public summary must execute only its bounded rating/comment aggregate queries');
+
+  maxBoundParameters = 0;
+  response = await communityWorker.fetch(request('/v1/summary/batch', {
+    method: 'POST',
+    body: JSON.stringify({ targetType: 'poet', targetIds: BATCH_TARGETS }),
+  }), env);
+  const batch = await response.json() as { aggregates?: unknown[] };
+  expect(response.status === 200 && batch.aggregates?.length === BATCH_TARGETS.length, 'the largest accepted batch must return every requested target');
+  expect(maxBoundParameters > 0 && maxBoundParameters <= D1_MAX_BOUND_PARAMETERS, `the largest accepted batch must fit D1's ${D1_MAX_BOUND_PARAMETERS} bound parameters, got ${maxBoundParameters}`);
+
+  // From here the Worker runs its real SQL against the shipped schema.
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync('workers/community-api/schema.sql', 'utf8'));
+  const prepare = (query: string) => {
+    let values: SQLInputValue[] = [];
+    const bound = {
+      bind(...next: SQLInputValue[]) { values = next; return bound; },
+      async first<T>() { return (sqlite.prepare(query).get(...values) ?? null) as T | null; },
+      async all<T>() { return { results: sqlite.prepare(query).all(...values) as T[], success: true }; },
+      async run() { sqlite.prepare(query).run(...values); return { success: true }; },
+    };
+    return bound;
+  };
+  const liveEnv = {
+    ...env,
+    DB: { prepare },
+    COMMUNITY_SESSION_SECRET: 's'.repeat(32),
+    COMMUNITY_NETWORK_SECRET: 'n'.repeat(32),
+    TURNSTILE_SECRET: 'turnstile',
+    TURNSTILE_HOSTNAMES: 'thelegendarypoet.ru',
+  };
+  const post = (path: string, ip: string, body: unknown, token = '') => communityWorker.fetch(request(path, {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': ip, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  }), liveEnv);
+  const session = async (ip: string) => {
+    const issued = await (await post('/v1/session', ip, { turnstileToken: 'human' })).json() as { actorToken?: string };
+    return issued.actorToken ?? '';
+  };
+  const comment = (ip: string, token: string, serial: number) => post('/v1/comment', ip, {
+    commentId: `comment-fixture-${String(serial).padStart(8, '0')}`,
+    targetType: 'poet',
+    targetId: KNOWN_TARGET,
+    author: 'Читатель',
+    text: 'Проверочный комментарий к странице поэта.',
+    commentKind: 'literary',
+  }, token);
+  const retryAfter = (value: Response) => Number(value.headers.get('Retry-After') ?? Number.NaN);
+  const budgetRows = () => sqlite.prepare("SELECT hits FROM tlp_rate_buckets WHERE action = 'comment' ORDER BY scope").all().map((row) => Number(row.hits));
+
+  const reader = await session('203.0.113.5');
+  expect((await comment('203.0.113.5', reader, 1)).status === 200, 'first comment must be accepted');
+  const spent = JSON.stringify(budgetRows());
+  response = await comment('203.0.113.5', reader, 2);
+  expect(response.status === 429 && retryAfter(response) >= 1 && retryAfter(response) <= 20, `comment cooldown must state its remaining time, got ${response.headers.get('Retry-After')}`);
+  expect(response.headers.get('Access-Control-Expose-Headers') === 'Retry-After', 'browsers may only read Retry-After when it is CORS-exposed');
+  expect(await code(response) === 'comment_cooldown', 'cooldown must keep its public code');
+  expect(JSON.stringify(budgetRows()) === spent, 'a comment refused by the cooldown must not consume the hourly budget');
+
+  // Seven different readers in one IPv6 /64: the target budget is six an hour.
+  const statuses: number[] = [];
+  for (let host = 1; host <= 7; host += 1) {
+    const ip = host % 2 ? `2001:db8:0:7::${host}` : `2001:0db8:0:0007:aaaa:bbbb:cccc:${host}`;
+    response = await comment(ip, await session(ip), 100 + host);
+    statuses.push(response.status);
+  }
+  expect(statuses.join() === '200,200,200,200,200,200,429', `rotating addresses inside one IPv6 /64 must share a budget, got ${statuses.join()}`);
+  expect(retryAfter(response) >= 1 && retryAfter(response) <= 3600, 'an exhausted hourly budget must state when its window resets');
+  const neighbour = '2001:db8:0:8::1';
+  expect((await comment(neighbour, await session(neighbour), 200)).status === 200, 'a different /64 must keep an independent budget');
+
+  response = await communityWorker.fetch(request('/v1/summary/batch', {
+    method: 'POST', body: JSON.stringify({ targetType: 'poet', targetIds: [BATCH_TARGETS[0], KNOWN_TARGET] }),
+  }), liveEnv);
+  const counted = await response.json() as { aggregates?: { commentCount: number }[] };
+  expect(counted.aggregates?.map((item) => item.commentCount).join() === '0,8', 'the batch query must count rows per requested target on the real schema');
 } finally {
   globalThis.fetch = originalFetch;
 }

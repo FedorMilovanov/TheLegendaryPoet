@@ -144,6 +144,8 @@ A successful run emits only sanitized evidence: timestamps, origins, target ID, 
 - The 20-second per-actor comment cooldown is enforced inside the D1 `INSERT ... WHERE NOT EXISTS` statement, so two concurrent requests cannot both pass a separate read-before-write check.
 - Helpful uniqueness is `(comment_id, actor_id)`.
 - Network abuse budgets are atomic D1 upserts; the client never supplies the network key, actor ID or budget fields.
+- An IPv6 network key covers the whole /64, because one subscriber can rotate addresses inside it. IPv4 keys cover the single address.
+- Every 429 carries `Retry-After` (CORS-exposed): seconds until the hourly window resets or the comment cooldown ends. A cooldown refusal does not consume the hourly budget.
 - Public read and mutation target IDs must exist in the release-generated canonical manifest. Retiring a target removes Worker-level public access even if stale rows remain in D1. The Worker rejects malformed manifests, unexpected target-type keys and duplicate target IDs instead of silently widening or collapsing authority.
 - Reads expose no actor IDs, network keys or secrets.
 

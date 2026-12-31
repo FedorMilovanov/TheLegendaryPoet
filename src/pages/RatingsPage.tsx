@@ -30,6 +30,7 @@ import {
 } from '../utils/communityStore';
 import { useCommunityLeaderboard } from '../hooks/useCommunityLeaderboard';
 import { compareEditorialRankingRows, compareReaderRankingRows } from '../utils/ratingRanking';
+import { normalizeFilterText } from '../utils/searchText';
 import {
   hasQualifiedRatingSample,
   READER_RANKING_MIN_VOTES,
@@ -58,16 +59,6 @@ type RankedPoet = {
 
 function fmt(value: number | null, digits = 2) {
   return value === null ? '—' : value.toFixed(digits);
-}
-
-function normalizeSearch(value: string) {
-  return value
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ё/g, 'е')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .toLocaleLowerCase('ru-RU');
 }
 
 function readerRankSource(row: RankedPoet) {
@@ -144,13 +135,13 @@ export default function RatingsPage() {
   }), [aggregateById]);
 
   const filtered = useMemo(() => {
-    const normalizedQuery = normalizeSearch(query);
+    const normalizedQuery = normalizeFilterText(query);
     return rows
       .filter((row) => !tag || row.poet.tags.includes(tag))
       .filter((row) => !ratedOnly || row.votes > 0)
       .filter((row) => {
         if (!normalizedQuery) return true;
-        const haystack = normalizeSearch(`${row.poet.name} ${row.poet.fullName} ${row.poet.tags.join(' ')}`);
+        const haystack = normalizeFilterText(`${row.poet.name} ${row.poet.fullName} ${row.poet.tags.join(' ')}`);
         return normalizedQuery.split(' ').every((term) => haystack.includes(term));
       })
       .sort((left, right) => {

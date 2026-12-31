@@ -1,4 +1,5 @@
 import type { MusicTrack } from '../types/poet';
+import { normalizeFilterText } from '../utils/searchText';
 
 export type MusicCatalogSort = 'editorial' | 'newest' | 'oldest' | 'title' | 'poet';
 
@@ -20,15 +21,7 @@ const scheduledTime = (track: MusicTrack) => {
   return Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY;
 };
 
-export function normalizeMusicSearchText(value: string) {
-  return value
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ё/g, 'е')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .toLocaleLowerCase('ru-RU');
-}
+export { normalizeFilterText as normalizeMusicSearchText };
 
 export function isPublishedMusicTrack(track: MusicTrack) {
   return track.availability === 'published';
@@ -127,13 +120,13 @@ export function filterMusicTracks(
   tracks: readonly MusicTrack[],
   options: { query?: string; poetId?: string; sort?: MusicCatalogSort } = {},
 ) {
-  const normalizedQuery = normalizeMusicSearchText(options.query ?? '');
+  const normalizedQuery = normalizeFilterText(options.query ?? '');
   const filtered = tracks.filter((track) => {
     if (!isPublishedMusicTrack(track)) return false;
     if (options.poetId && track.poetId !== options.poetId) return false;
     if (!normalizedQuery) return true;
 
-    const haystack = normalizeMusicSearchText([
+    const haystack = normalizeFilterText([
       track.title,
       track.poet,
       track.description ?? '',

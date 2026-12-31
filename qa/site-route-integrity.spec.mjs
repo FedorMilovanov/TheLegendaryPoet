@@ -346,6 +346,31 @@ test('SPA navigation to not-found removes previous canonical, og:url and route s
   expectNonCanonicalMachineState(after, /Страница не найдена/i);
 });
 
+test('critical requests declared by a document are used once', async ({ page }) => {
+  for (const path of ['/', '/articles/', '/music/', '/poets/anna-akhmatova/']) {
+    const requests = new Map();
+    const count = (request) => {
+      const { pathname } = new URL(request.url());
+      requests.set(pathname, (requests.get(pathname) ?? 0) + 1);
+    };
+    page.on('request', count);
+    await page.goto(`${BASE_URL}${path}`, { waitUntil: 'load' });
+    await expect(page.locator('main h1').first()).toBeVisible();
+    const declared = await page.evaluate(() => [...document.querySelectorAll('link[data-route-critical]')].map((link) => ({
+      pathname: new URL(link.href).pathname,
+      image: link.as === 'image',
+    })));
+    expect(declared.length, `${path} must be served from its prerendered document`).toBeGreaterThan(0);
+    for (const { pathname, image } of declared) {
+      // The QA server sends `no-store`, so an image shown twice on a page is
+      // fetched again there. For images only the declared URL is checked.
+      if (!image) expect(requests.get(pathname), `${path} -> ${pathname}`).toBe(1);
+      if (image) await expect(page.locator(`main img[src="${pathname}"]`).first(), `${path} must render the image it preloads`).toBeAttached();
+    }
+    page.off('request', count);
+  }
+});
+
 test('direct canonical entry preserves prerendered indexable head while its module is pending', async ({ page }) => {
   // Loading a canonical sitemap URL must not turn its already-correct static
   // index/follow + canonical into noindex. A different SPA destination still

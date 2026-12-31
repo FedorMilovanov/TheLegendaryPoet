@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { essays } from '../src/data/essays/index';
 import { sectionAnchor } from '../src/components/essay/anchor';
+import { ruTypography } from '../src/utils/typography';
 import type { Essay, EssayBlock, EssayMythVerdict, EssaySourceKind } from '../src/types/essay';
 
 const errors: string[] = [];
@@ -315,6 +316,17 @@ for (const essay of essays) {
   validateBlocks(essay, essay.blocks);
   validateSources(essay);
   validateEditorialRegressions(essay);
+}
+
+// Essay text renders through ruTypography; it may change spacing, never wording.
+const typographyCases: Record<string, string> = {
+  'и в доме, а не за ним': 'и~в~доме, а~не~за~ним',
+  'в 1921 г. и в 1925 году': 'в~1921~г. и~в~1925~году',
+  'пока он на небе': 'пока он на~небе',
+};
+for (const [input, expected] of Object.entries(typographyCases)) {
+  const actual = ruTypography(input).replaceAll('\u00A0', '~');
+  if (actual !== expected) errors.push(`typography: "${input}" rendered as "${actual}", expected "${expected}"`);
 }
 
 for (const message of warnings) console.warn(`WARN  ${message}`);

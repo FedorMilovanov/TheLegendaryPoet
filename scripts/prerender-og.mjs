@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getAllEssays } from '../src/data/essays/index.ts';
 import { allMusicTracks, musicTracks, poets } from '../src/data/poets.ts';
+import { getFeaturedMusicTrack } from '../src/data/musicCatalog.ts';
+import { articlesSectionCover } from '../src/data/sectionCovers.ts';
 import { siteConfig } from '../src/config/site.ts';
+import { injectRouteCritical, stripRouteCritical } from './route-critical-assets.mjs';
 import { canonicalRouteUrl } from '../src/routes/publicUrl.ts';
 import {
   buildArticlePageSchema,
@@ -20,7 +23,8 @@ const PUBLIC = path.resolve('public');
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.jpg`;
 const discoveryPolicy = JSON.parse(fs.readFileSync(path.resolve('src/routes/discovery-policy.json'), 'utf8'));
 const routeContract = JSON.parse(fs.readFileSync(path.resolve('src/routes/route-contract.json'), 'utf8'));
-const template = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
+const template = stripRouteCritical(fs.readFileSync(path.join(DIST, 'index.html'), 'utf8'));
+const manifest = JSON.parse(fs.readFileSync(path.join(DIST, '.vite', 'manifest.json'), 'utf8'));
 
 function policyFor(state) {
   const policy = discoveryPolicy.states[state];
@@ -32,6 +36,13 @@ function stateForStaticPath(routePath) {
   const route = routeContract.routes.find((candidate) => candidate.path === routePath);
   if (!route) throw new Error(`No route-contract entry for prerendered static path: ${routePath}`);
   return route.discoveryState;
+}
+
+// routeId selects the lazy page chunk; heroImage is the exact image that page paints first.
+function withCriticalAssets(html, routeId, heroImage) {
+  const route = routeContract.routes.find((candidate) => candidate.id === routeId);
+  if (!route) throw new Error(`No route-contract entry with id: ${routeId}`);
+  return injectRouteCritical(html, { manifest, routeModule: route.module, heroImage });
 }
 
 function absUrl(pathOrUrl) {
@@ -182,7 +193,7 @@ async function main() {
     const poet = essay.poetId ? poets.find((candidate) => candidate.id === essay.poetId) : undefined;
     const title = `${essay.title} — THE LEGENDARY POET`;
     const breadcrumbs = pageBreadcrumbs('Статьи', '/articles', essay.title, routePath);
-    writeRoute(routePath, renderPage({
+    writeRoute(routePath, withCriticalAssets(renderPage({
       title,
       description: essay.excerpt,
       routePath,
@@ -205,7 +216,7 @@ async function main() {
         breadcrumbs,
         poet: poet ? { id: poet.id, name: poet.fullName || poet.name } : undefined,
       }),
-    }));
+    }), 'essay', essay.cover));
     count++;
   }
 
@@ -213,7 +224,7 @@ async function main() {
     const routePath = `/poets/${poet.id}`;
     const title = `${poet.name} — биография, стихи и анализ — THE LEGENDARY POET`;
     const breadcrumbs = pageBreadcrumbs('Поэты', '/poets', poet.name, routePath);
-    writeRoute(routePath, renderPage({
+    writeRoute(routePath, withCriticalAssets(renderPage({
       title,
       description: poet.shortBio,
       routePath,
@@ -227,7 +238,7 @@ async function main() {
         breadcrumbs,
         poet,
       }),
-    }));
+    }), 'poet-detail', poet.photo));
     count++;
   }
 
@@ -237,7 +248,7 @@ async function main() {
     const title = `${track.title} — ${track.poet} — THE LEGENDARY POET`;
     const description = track.description || 'Музыкальная публикация проекта THE LEGENDARY POET.';
     const breadcrumbs = pageBreadcrumbs('Музыка', '/music', track.title, routePath);
-    writeRoute(routePath, renderPage({
+    writeRoute(routePath, withCriticalAssets(renderPage({
       title,
       description,
       routePath,
@@ -246,7 +257,7 @@ async function main() {
       type: track.availability === 'published' ? 'music.song' : 'website',
       discoveryState: track.availability === 'published' ? 'ready' : 'noindex',
       jsonLd: buildMusicPageSchema({ title, description, path: routePath, image: imagePath, breadcrumbs, track }),
-    }));
+    }), 'track-detail', track.wideCoverUrl));
     count++;
   }
 
@@ -302,9 +313,13 @@ async function main() {
     },
   ];
 
+  const sectionHeroes = {
+    '/articles': articlesSectionCover,
+    '/music': getFeaturedMusicTrack(musicTracks)?.wideCoverUrl,
+  };
   for (const page of staticPages) {
     const breadcrumbs = pageBreadcrumbs('', '', page.title.split(' — ')[0], page.routePath);
-    writeRoute(page.routePath, renderPage({
+    writeRoute(page.routePath, withCriticalAssets(renderPage({
       ...page,
       discoveryState: stateForStaticPath(page.routePath),
       jsonLd: buildWebPageSchema({
@@ -314,11 +329,12 @@ async function main() {
         image: page.image,
         breadcrumbs,
       }),
-    }));
+    }), routeContract.routes.find((route) => route.path === page.routePath).id, sectionHeroes[page.routePath]));
     count++;
   }
 
   writeNotFound();
+  fs.writeFileSync(path.join(DIST, 'index.html'), withCriticalAssets(template, 'home'));
   console.log(`prerender: wrote ${count} canonical route documents plus a dedicated noindex 404`);
 }
 

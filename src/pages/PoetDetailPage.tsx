@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, use, useEffect, useRef, useState, type ComponentType } from 'react';
 import { useParams } from 'react-router';
 import { Link } from '../components/ui/Link';
 import ShareLine from '../components/ui/ShareLine';
@@ -47,10 +47,25 @@ function MemoryPlacesUnavailable({ poetId }: { poetId: string }) {
 }
 
 const MoralPortrait = lazyOptional(() => import('../components/poet-detail/MoralPortrait'));
-const PoemCard = lazy(() => import('../components/poet-detail/PoemCard'));
 const PoetVideos = lazyOptional(() => import('../components/poet-detail/PoetVideos'));
 const PoetSources = lazyOptional(() => import('../components/poet-detail/PoetSources'));
 const MemoryPlaces = lazyOptional(() => import('../components/poet-detail/MemoryPlaces'), MemoryPlacesUnavailable);
+
+// Every poet page needs its poems, so the first document loads this chunk with
+// the route. It stays a separate chunk to keep the route within its budget.
+let poemCardModule: Promise<typeof import('../components/poet-detail/PoemCard')> | undefined;
+export const loadData = () => (poemCardModule ??= import('../components/poet-detail/PoemCard'));
+
+function PoemList({ poems, contentsId }: { poems: Poet['poems']; contentsId: string }) {
+  const { default: PoemCard } = use(loadData());
+  return (
+    <div className="mt-10 space-y-16">
+      {poems.map((poem) => (
+        <PoemCard key={poem.id} poem={poem} contentsId={contentsId} />
+      ))}
+    </div>
+  );
+}
 
 export default function PoetDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -211,11 +226,7 @@ export default function PoetDetailPage() {
 
               <PoemQuickNav key={poet.id} id={contentsId} poems={poet.poems} />
               <Suspense fallback={<p role="status" className="sr-only">Загрузка стихотворений</p>}>
-                <div className="mt-10 space-y-16">
-                  {poet.poems.map((poem) => (
-                    <PoemCard key={poem.id} poem={poem} contentsId={contentsId} />
-                  ))}
-                </div>
+                <PoemList poems={poet.poems} contentsId={contentsId} />
               </Suspense>
             </div>
           </div>

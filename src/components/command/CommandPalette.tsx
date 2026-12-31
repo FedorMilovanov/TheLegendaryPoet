@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { useDialogSurface } from '../../hooks/useDialogSurface';
 import { revealInScrollport } from '../../utils/focusRuntime';
-import { matchesRussianSearch } from '../../utils/searchText';
+import { matchesRussianPhrase, matchesRussianSearch } from '../../utils/searchText';
 import { useAppNavigate } from '../ui/Link';
 import { getCommandItems, type CommandItem } from './commandItems';
 import type { EssaySearchEntry } from '../../data/essaySearchIndex.generated';
@@ -11,9 +11,12 @@ import CommandResult from './CommandResult';
 import './commandPaletteChrome.css';
 
 function rankCommandItems(items: readonly CommandItem[], query: string) {
-  return query.trim()
-    ? items.filter(item => matchesRussianSearch(query, [item.label, item.description, item.group])).slice(0, 10)
-    : items.slice(0, 8);
+  if (!query.trim()) return items.slice(0, 8);
+  const fields = (item: CommandItem) => [item.label, item.description, item.group];
+  const matches = items.filter(item => matchesRussianSearch(query, fields(item)));
+  // Exact phrases first, so looser word matches cannot push them past the limit.
+  const phrases = new Set(matches.filter(item => matchesRussianPhrase(query, fields(item))));
+  return [...phrases, ...matches.filter(item => !phrases.has(item))].slice(0, 10);
 }
 
 export default function CommandPalette() {
