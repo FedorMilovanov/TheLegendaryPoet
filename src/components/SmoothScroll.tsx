@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
 import { anchorScrollOffset, decodeHash, isSmoothScrollPaused, registerBeforeScrollPause } from '../utils/smoothScroll';
-import { createReadingDepartureSampler, resolvePagePosition, type PagePosition } from '../utils/readingBookmark';
+import { paintPassage, resolvePassage } from '../utils/sharedPassage';
+import { createReadingDepartureSampler, readingBlockShift, readingLine, resolvePagePosition, type PagePosition } from '../utils/readingBookmark';
 
 const HASH_OBSERVER_TIMEOUT_MS = 15_000;
 
@@ -198,6 +199,8 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     let hashDeferredByPause = false;
     let topDeferredByPause = false;
     let hashExpired = false;
+    let passage: ReturnType<typeof resolvePassage>;
+    let clearPassage: (() => void) | undefined;
 
     // Native scroll anchoring and layout shifts may change scrollY without
     // any reader action. Only genuine input may claim ownership of a hash jump.
@@ -226,7 +229,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       // Assistive technology and native focus changes can move the reader
       // without a pointer or key event. Do not re-anchor over that focus.
       if (lastAnchorScrollY !== null && event.target !== document.body &&
-          event.target !== document.getElementById(decodeHash(activeHash))) onReaderGesture();
+          event.target !== (passage?.focus ?? document.getElementById(decodeHash(activeHash)))) onReaderGesture();
     };
     const onReaderKey = (event: KeyboardEvent) => {
       if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'].includes(event.key)) {
@@ -275,11 +278,20 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       return true;
     };
 
+    const anchorDelta = (target: HTMLElement) => {
+      if (!passage) return target.getBoundingClientRect().top - anchorScrollOffset(target);
+      const rect = Array.from(passage.range.getClientRects()).find(r => r.width && r.height);
+      return rect ? rect.top + readingBlockShift(passage.block) - readingLine(passage.flow) : null;
+    };
+
     const scrollToHashTarget = (target: HTMLElement) => {
       if (yieldToFocusedDescendant(target)) return;
       window.dispatchEvent(new Event('tlp-anchor-navigation'));
       // Round toward the document start so fractional pixels cannot hide an anchor.
-      const top = Math.floor(target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target));
+      const delta = anchorDelta(target);
+      if (delta === null) return;
+      if (passage) clearPassage = paintPassage(passage.range);
+      const top = Math.floor(window.scrollY + delta);
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;
       cancelHashFocus?.();
@@ -291,7 +303,11 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       if (isSmoothScrollPaused()) { hashDeferredByPause = true; return false; }
       hashDeferredByPause = false;
       const id = decodeHash(activeHash);
-      const target = id ? document.getElementById(id) : null;
+      if (id.startsWith('read1.')) {
+        passage = resolvePassage(id, location.pathname);
+        if (!passage || anchorDelta(passage.focus) === null) return false;
+      }
+      const target = passage?.focus ?? (id ? document.getElementById(id) : null);
       if (!target) return false;
       scrollToHashTarget(target);
       return true;
@@ -305,9 +321,10 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       if (isSmoothScrollPaused()) { hashDeferredByPause = true; return; }
       hashDeferredByPause = false;
       const id = decodeHash(activeHash);
-      const target = document.getElementById(id);
-      if (!target || yieldToFocusedDescendant(target)) return;
-      const delta = target.getBoundingClientRect().top - anchorScrollOffset(target);
+      const target = passage?.focus ?? document.getElementById(id);
+      if (!target || (passage && !target.isConnected) || yieldToFocusedDescendant(target)) return;
+      const delta = anchorDelta(target);
+      if (delta === null) return;
       if (delta >= 0 && delta < 1) return;
       const top = Math.max(0, Math.floor(window.scrollY + delta));
       if (top === window.scrollY) return;
@@ -434,6 +451,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     const frame = requestAnimationFrame(restore);
     return () => {
       cancelled = true;
+      clearPassage?.();
       cancelAnimationFrame(frame);
       stopHashObserver();
       cancelHashFocus?.();

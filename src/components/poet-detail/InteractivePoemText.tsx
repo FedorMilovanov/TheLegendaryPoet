@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { readingEdition } from '../../utils/sharedPassage';
 
 // Reuse fixed motion targets instead of rebuilding identical objects per word.
 const ease = [0.16, 1, 0.3, 1] as [number, number, number, number];
@@ -22,6 +23,7 @@ const neighbor = { scale: 1.035, y: -1, filter: sharp.filter, opacity: 0.9, colo
  * from the accessibility tree.
  */
 export default function InteractivePoemText({ text, poemId }: { text: string; poemId: string }) {
+  const edition = useMemo(() => readingEdition(text), [text]);
   const lines = useMemo(() => text.split('\n').map((line) => line.split(/(\s+)/u)), [text]);
   const [focusedWord, setFocusedWord] = useState<string | null>(null);
   const [hoveredWord, setHoveredWord] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export default function InteractivePoemText({ text, poemId }: { text: string; po
         <span
         data-poem-canonical
         data-reading-flow={`poem-${poemId}`}
+        data-reading-edition={edition}
         className="pointer-events-auto relative z-0 col-start-1 row-start-1 block min-w-0 whitespace-pre-wrap text-transparent selection:bg-luxury-gold/35 selection:text-transparent"
         style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
       >

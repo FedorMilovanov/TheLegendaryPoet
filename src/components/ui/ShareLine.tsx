@@ -1,18 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Check, Link2 } from 'lucide-react';
+import { linkToPassage, privateRegion } from '../../utils/sharedPassage';
 
-/**
- * «Поделиться строкой» — select any passage inside the scoped container and a
- * small gold chip offers to copy a deep link to that exact line, built on the
- * URL text-fragment standard (`#:~:text=`). Whoever opens the link lands on
- * the passage with the browser highlighting it — tinted gold via the
- * `::target-text` rules in index.css.
- *
- * Universal engine piece: mount once per long-read page and pass the ref of
- * the text container (essay body, poem sheet, …). No per-article wiring.
- */
-
-/** Escape a string for a text-fragment directive. `-` and `,` are syntax. */
+/** The Reader owns exact published passages. For other public text use
+ * native text fragments. Never send both instructions for the same range:
+ * a browser can scroll to a different occurrence after hydration. */
+// Escape separators in the native directive.
 function encodeFragmentPart(s: string): string {
   return encodeURIComponent(s).replace(/-/g, '%2D');
 }
@@ -31,9 +24,6 @@ function buildFragmentUrl(text: string): string {
   return `${base}#:~:text=${encodeFragmentPart(start)},${encodeFragmentPart(end)}`;
 }
 
-
-const privateRegion = 'input,textarea,select,[contenteditable],[data-community-target],.section-chip';
-
 function readPublicSelection(scope: HTMLElement | null) {
   const selection = document.getSelection();
   if (!scope || selection?.rangeCount !== 1 || selection.isCollapsed) return null;
@@ -44,6 +34,12 @@ function readPublicSelection(scope: HTMLElement | null) {
   // A range can start and end in public text but cross a local comment.
   if (common instanceof Element && Array.from(common.querySelectorAll(privateRegion)).some(node => range.intersectsNode(node))) return null;
   return selection.toString().trim() ? range : null;
+}
+
+function visibleRect(range: Range) {
+  const rect = range.getBoundingClientRect();
+  return rect.width && rect.height && rect.bottom > 0 && rect.top < window.innerHeight &&
+    rect.right > 0 && rect.left < window.innerWidth ? rect : null;
 }
 
 function sameSelection(a: Range, b: Range | null) {
@@ -78,8 +74,8 @@ export default function ShareLine({ scopeRef }: ShareLineProps) {
         setPos(null);
         return;
       }
-      const rect = range.getBoundingClientRect();
-      if ((rect.width === 0 && rect.height === 0) || rect.bottom <= 0 || rect.top >= window.innerHeight) {
+      const rect = visibleRect(range);
+      if (!rect) {
         visibleRange.current = null;
         setPos(null);
         return;
@@ -97,11 +93,19 @@ export default function ShareLine({ scopeRef }: ShareLineProps) {
       raf = requestAnimationFrame(place);
     };
 
+    // Reflow can move the selection by whole screens without a scroll event.
+    const resize = new ResizeObserver(schedule);
+    if (scopeRef.current) resize.observe(scopeRef.current);
+    window.addEventListener('tlp-poet-corpus-hydrated', schedule);
+    document.fonts.addEventListener('loadingdone', schedule);
     document.addEventListener('selectionchange', schedule);
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     return () => {
       cancelAnimationFrame(raf);
+      resize.disconnect();
+      window.removeEventListener('tlp-poet-corpus-hydrated', schedule);
+      document.fonts.removeEventListener('loadingdone', schedule);
       document.removeEventListener('selectionchange', schedule);
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
@@ -114,7 +118,7 @@ export default function ShareLine({ scopeRef }: ShareLineProps) {
   const copy = async () => {
     const range = readPublicSelection(scopeRef.current);
     const shown = visibleRange.current;
-    if (!range || !shown || !sameSelection(shown, range)) return;
+    if (!range || !shown || !sameSelection(shown, range) || !visibleRect(range)) return;
     const text = document.getSelection()?.toString() ?? '';
     const snapshot = range.cloneRange();
     copiedRange.current = snapshot;
@@ -122,7 +126,8 @@ export default function ShareLine({ scopeRef }: ShareLineProps) {
     setFeedback(null);
     let result: 'copied' | 'failed' = 'copied';
     try {
-      await navigator.clipboard.writeText(buildFragmentUrl(text));
+      const passage = linkToPassage(range);
+      await navigator.clipboard.writeText(passage ? location.origin + location.pathname + passage : buildFragmentUrl(text));
     } catch {
       result = 'failed';
     }

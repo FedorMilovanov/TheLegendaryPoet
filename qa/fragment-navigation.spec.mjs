@@ -375,6 +375,7 @@ test('share selection rejects private or stale ranges and preserves later reader
   await expect(chip).toBeVisible();
   await chip.evaluate(node => node.click());
   expect(await page.evaluate(() => window.__shareWrites.length)).toBe(1);
+  expect(new URL(await page.evaluate(() => window.__shareWrites[0])).hash).toContain('#:~:text=');
   const bio = scope.locator('.poetry-text > p').first();
   await select(bio);
   const selected = await page.evaluate(() => document.getSelection().toString());
@@ -417,7 +418,7 @@ test('share selection reports clipboard rejection and supports retry', async ({ 
   await chip.evaluate(node => node.click());
   await expect(chip).toHaveText('Скопировано');
   const shared = await page.evaluate(() => window.__shareWrites[0]);
-  expect(new URL(shared).hash).toContain('#:~:text=');
+  expect(new URL(shared).hash).toMatch(/^#read1\.poem-/);
   await page.evaluate(() => { window.__rejectShare = true; });
   await chip.evaluate(node => node.click());
   await expect(chip).toHaveText('Не удалось скопировать');
@@ -1215,4 +1216,138 @@ test.describe('Reader release witnesses W223/W226/W262', () => {
     expect(geometry.sourceTop).toBeGreaterThan(Math.max(geometry.chipBottom, geometry.headerBottom) + 8);
   });
 
+});
+
+async function sharePassage(page, target) {
+  // Select visible ink. Cold WebKit may still be laying out the long
+  // biography above this target when the poem first attaches.
+  await page.evaluate(() => document.fonts.ready);
+  await target.scrollIntoViewIfNeeded();
+  await expect(target).toBeInViewport();
+  const expected = await target.evaluate(node => {
+    window.__quoteLink = null;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async url => { window.__quoteLink = url; },
+    } });
+    node.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return range.toString();
+  });
+  const button = page.locator('.share-line-chip');
+  await expect(button).toBeVisible();
+  await button.evaluate(node => node.click());
+  const link = await page.evaluate(() => window.__quoteLink);
+  expect(link).toBeTruthy();
+  return { link, expected };
+}
+
+test('published passage returns to the selected word after a cold navigation', async ({ page }) => {
+  const url = BASE_URL + '/poets/alexander-blok';
+  await page.goto(url + '?private=never-copy', { waitUntil: 'domcontentloaded' });
+  const repeats = page.locator('[data-reading-flow="poem-blok-1"] [data-poem-canonical-word]').filter({ hasText: /^Ночь,$/u });
+  await expect(repeats).toHaveCount(2);
+  const word = repeats.last();
+  const { link, expected } = await sharePassage(page, word);
+  expect(new URL(link).search).toBe('');
+  await page.goto('about:blank');
+  await page.goto(link, { waitUntil: 'domcontentloaded' });
+  await expect(word).toBeAttached();
+  await expect.poll(() => word.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.top >= 90 && rect.bottom < innerHeight;
+  }), { timeout: 5000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const highlight = CSS.highlights.get('tlp-passage');
+    return highlight && [...highlight][0].toString();
+  })).toEqual(expected);
+  await expect(word).toBeFocused();
+  expect(await repeats.first().evaluate(node => [...CSS.highlights.get('tlp-passage')][0].intersectsNode(node))).toBe(false);
+  expect(await word.evaluate(node => [...CSS.highlights.get('tlp-passage')][0].intersectsNode(node))).toBe(true);
+  expect(await page.evaluate(() => document.getSelection().toString())).toBe('');
+});
+
+test('published passage keeps the exact essay range after reflow and yields to the reader', async ({ page }) => {
+  await openEssay(page, 'brik-case');
+  const paragraph = page.locator('.essay-body > div p').nth(12);
+  await expect(paragraph).toBeAttached();
+  const { link, expected } = await sharePassage(page, paragraph);
+  expect(new URL(link).hash).toMatch(/^#read1\.essay\./);
+  await page.goto('about:blank');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(link, { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => page.evaluate(() => {
+    const range = [...(CSS.highlights.get('tlp-passage') || [])][0];
+    const rect = range && Array.from(range.getClientRects()).find(r => r.width && r.height);
+    return rect && { visible: rect.top >= 120 && rect.top < innerHeight - 80, text: range.toString() };
+  })).toEqual({ visible: true, text: expected });
+  await page.keyboard.press('End');
+  await expect.poll(() => paragraph.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('tlp-poet-corpus-hydrated')));
+  await settledDocument(page);
+  expect(await paragraph.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(0);
+});
+
+test('published passage refuses an earlier identical paragraph inserted after copying', async ({ page }) => {
+  await openEssay(page, 'brik-case');
+  const flow = page.locator('.essay-body');
+  await flow.evaluate(root => {
+    // Reproduce the old donor's counterexample inside a real published flow.
+    const original = root.querySelectorAll('p')[12].closest('.essay-body > div');
+    original.dataset.originalQuote = '';
+    const copy = original.cloneNode(true);
+    delete copy.dataset.originalQuote;
+    original.before(copy);
+  });
+  const selected = page.locator('[data-original-quote] p').first();
+  const { link } = await sharePassage(page, selected);
+  const hash = new URL(link).hash;
+  expect(hash).toMatch(/^#read1\.essay\./);
+  const navigate = async hash => page.evaluate(hash => new Promise(resolve => {
+    window.addEventListener('tlp-reveal-chrome', () => {
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+    }, { once: true });
+    location.hash = hash;
+  }), hash);
+  await navigate(hash);
+  await expect.poll(() => selected.evaluate(el => {
+    const mark = CSS.highlights.get('tlp-passage');
+    return Boolean(mark && [...mark][0].intersectsNode(el));
+  })).toBe(true);
+  await navigate('#main-content');
+  await expect.poll(() => page.evaluate(() => CSS.highlights.has('tlp-passage'))).toBe(false);
+  await flow.evaluate(root => {
+    const original = root.querySelector('[data-original-quote]');
+    original.before(original.previousElementSibling.cloneNode(true));
+    document.getSelection().removeAllRanges();
+    window.__wrongPlacements = 0;
+    window.addEventListener('tlp-anchor-navigation', () => window.__wrongPlacements++);
+  });
+  await navigate(hash);
+  await settledDocument(page);
+  expect(await page.evaluate(() => [window.__wrongPlacements, CSS.highlights.has('tlp-passage')])).toEqual([0, false]);
+});
+
+test('share selection cannot copy a passage shifted away by late layout', async ({ page }) => {
+  await openEssay(page, 'brik-case');
+  const paragraph = page.locator('.essay-body > div p').nth(12);
+  await sharePassage(page, paragraph);
+  const chip = page.locator('.share-line-chip');
+  await expect(chip).toBeVisible();
+  const offscreen = await paragraph.evaluate(node => {
+    window.__quoteLink = null;
+    document.documentElement.style.overflowAnchor = 'none';
+    node.closest('.essay-body').style.paddingTop = '200vh';
+    const below = node.getBoundingClientRect().top > innerHeight;
+    document.querySelector('.share-line-chip').click();
+    return below;
+  });
+  expect(offscreen).toBe(true);
+  await expect(chip).toHaveCount(0);
+  expect(await page.evaluate(() => window.__quoteLink)).toBeNull();
+  await paragraph.evaluate(el => { el.closest('.essay-body').style.removeProperty('padding-top'); });
+  await expect(chip).toBeVisible();
 });
