@@ -212,8 +212,17 @@ try {
   expect(discoveryHead.includes("document.getElementById('route-jsonld')?.remove()"), 'non-schema states must remove stale route JSON-LD');
   expect(discoveryHead.includes("removeLink('canonical')"), 'non-canonical states must remove stale canonical');
   expect(discoveryHead.includes("removeMeta('og:url', 'property')"), 'non-canonical states must remove stale og:url');
-  expect(routeModules.includes("applyTransientDiscoveryHead('loading'"), 'lazy route load must own loading machine state');
-  expect(routeModules.includes("applyTransientDiscoveryHead('error'"), 'lazy route failure must own error machine state');
+  expect(discoveryHead.includes("applyTransientDiscoveryHead('loading'") && useSeo.includes('observeRouteAddress(') &&
+    readText('src/components/RouteLoadingShell.tsx').includes('useLayoutEffect(showLoadingHead'),
+    'both a pending browser address and a mounted fallback must own loading metadata');
+  expect(!routeModules.includes('applyTransientDiscoveryHead(') && !routeModules.includes('applyDiscoveryHead(') &&
+    routeModules.includes('throw new RouteChunkFailure(') && errorBoundary.includes('recoverMountedChunk(error)') &&
+    errorBoundary.includes('this.props.resetKey !== window.location.pathname'),
+    'only a mounted failure at the current address may replace metadata or reload');
+  for (const [page, item] of [['Essay', 'essay'], ['PoetDetail', 'poet'], ['TrackDetail', 'track']]) {
+    expect(readText('src/pages/' + page + 'Page.tsx').includes("state: " + item + " ? undefined : 'not-found'"),
+      page + ' must not generate canonical URLs or structured data for missing records');
+  }
   expect(errorBoundary.includes("applyTransientDiscoveryHead('error'"), 'render errors must replace previous-route machine metadata');
   expect(notFound.includes("state: 'not-found'"), 'hydrated not-found page must use explicit not-found state');
   expect(prerender.includes("policyFor('not-found')"), 'static 404 must derive from shared not-found policy');

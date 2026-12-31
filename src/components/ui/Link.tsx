@@ -9,6 +9,7 @@ import {
   type NavigateOptions,
   type To,
 } from 'react-router';
+import { addressChanged } from '../../routes/discoveryHead';
 import { scheduleRoutePreload } from '../../routes/routeModules';
 
 /**
@@ -101,6 +102,7 @@ export function useAppNavigate() {
         return;
       }
       navigate(to, { viewTransition: true, ...options });
+      if (!(window as Window & { navigation?: EventTarget }).navigation) window.dispatchEvent(new Event(addressChanged));
     },
     [navigate],
   );

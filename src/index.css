@@ -1073,6 +1073,14 @@ html.theme-light .track-cover-bar { background-color: rgba(255, 250, 240, 0.82);
    actual geometry with a mismatched fixed 4px corner radius. */
 :focus-visible { outline: 2px solid var(--tlp-focus-ring); outline-offset: 3px; }
 
+/* These headings receive the reading cursor, but are not controls. */
+.recovery-heading:focus-visible {
+  outline: 2px solid transparent;
+  text-decoration: underline 1px var(--tlp-citation-active);
+  text-underline-offset: .21em;
+  text-decoration-skip-ink: auto;
+}
+
 .tabular-nums { font-variant-numeric: tabular-nums; }
 
 .nav-link { position: relative; }

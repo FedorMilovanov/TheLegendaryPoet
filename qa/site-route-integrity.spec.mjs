@@ -485,3 +485,148 @@ test('the custom cursor stays off on both forms of the hall address', async ({ p
     await expect(body).not.toHaveClass(/custom-cursor-ready/);
   }
 });
+
+test.describe('reader route ownership', () => {
+  const songChunk = '**/assets/MusicPage-*.js';
+  const article = '/essays/sergei-yesenin-1921-1925';
+  const marker = 'tlp-route-chunk-recovery:music';
+  test.use({ reducedMotion: 'reduce' });
+
+  for (const [pathname, title, catalog, answer] of [
+    ['/poets/%75nknown-poet', /Поэт не найден/i, '/poets'],
+    ['/music/unknown-release', /Трек не найден/i, '/music'],
+    ['/essays/invalid!name', /Статья не найдена/i, '/articles'],
+    ['/essays/missing-title', /Статья не найдена/i, '/articles', 404],
+    ['/essays/host-fallback', /Статья не найдена/i, '/articles', 200],
+  ]) {
+    test('missing record has no public identity and a usable way back: ' + pathname, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      let requests = 0;
+      if (answer) {
+        await page.route('**/data' + pathname + '.json', route => {
+          requests++;
+          return route.fulfill({ status: answer, contentType: 'text/html', body: '<!doctype html><title>Host</title>' });
+        });
+      }
+      await page.goto(BASE_URL + pathname + '#absent', { waitUntil: 'domcontentloaded' });
+      const heading = page.getByRole('heading', { level: 1, name: title });
+      await expect(heading).toBeFocused();
+      await expect(heading).toBeInViewport({ ratio: 0.99 });
+      expectNonCanonicalMachineState(await machineHeadSnapshot(page), title);
+      await expect(page.locator('meta[name="googlebot"]')).toHaveAttribute('content', 'noindex,follow');
+      await expect(page.locator('meta[property^="article:"]')).toHaveCount(0);
+      if (answer) expect(requests).toBe(1);
+      const back = page.getByRole('link', { name: /Вернуться/ });
+      await expect(back).toBeInViewport({ ratio: 0.99 });
+      await expect(back).toHaveAttribute('href', catalog);
+      await page.keyboard.press('Tab');
+      await expect(back).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(BASE_URL + catalog);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://thelegendarypoet.ru' + catalog + '/');
+    });
+  }
+
+  test('a valid encoded address gets the canonical URL of its decoded route', async ({ page }) => {
+    await page.goto(BASE_URL + '/priv%61cy/', { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveTitle(/Политика конфиденциальности/i);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://thelegendarypoet.ru/privacy/');
+    await expect(page).toHaveURL(BASE_URL + '/priv%61cy/');
+  });
+
+  for (const blocked of [false, true]) {
+    test('an abandoned import cannot reload or relabel the restored article, retry blocked = ' + blocked, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      if (blocked) await page.addInitScript(() => Object.defineProperty(window, 'navigation', { value: undefined }));
+      const release = Promise.withResolvers();
+      let attempts = 0;
+      const documents = [];
+      page.on('request', request => {
+        if (request.resourceType() === 'document') documents.push(new URL(request.url()).pathname);
+      });
+      await page.route(songChunk, async route => {
+        attempts++;
+        await release.promise;
+        await route.fulfill({ status: 503, contentType: 'text/javascript', body: '' });
+      });
+      await page.goto(BASE_URL + article, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main article')).toBeVisible();
+      const original = await machineHeadSnapshot(page);
+      expect(original.canonical).toBe('https://thelegendarypoet.ru' + article + '/');
+      const started = await page.evaluate(() => performance.timeOrigin);
+      if (blocked) await page.evaluate(key => sessionStorage.setItem(key, String(Date.now())), marker);
+      const saved = await page.evaluate(key => sessionStorage.getItem(key), marker);
+      try {
+        await page.locator('header a[href="/music"]').first().click();
+        await expect(page).toHaveURL(BASE_URL + '/music');
+        await expect.poll(() => attempts).toBe(1);
+        await expect(page).toHaveTitle(/Загрузка страницы/i);
+        expectNonCanonicalMachineState(await machineHeadSnapshot(page), /Загрузка страницы/i);
+        await page.goBack();
+        await expect(page).toHaveURL(BASE_URL + article);
+        await expect.poll(() => machineHeadSnapshot(page)).toEqual(original);
+        await page.evaluate(() => {
+          window.__abandonedMusicFailures = 0;
+          window.addEventListener('vite:preloadError', event => {
+            if (String(event.payload).includes('MusicPage-')) window.__abandonedMusicFailures++;
+          });
+        });
+        const failed = page.waitForResponse(songChunk);
+        release.resolve();
+        expect((await failed).status()).toBe(503);
+      } finally {
+        release.resolve();
+      }
+      // A cached rejection can complete the retry without another HTTP
+      // request. Observe both import failures and allow the next paint.
+      await expect.poll(() => page.evaluate(() => window.__abandonedMusicFailures)).toBeGreaterThanOrEqual(2);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      expect(await machineHeadSnapshot(page)).toEqual(original);
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(started);
+      expect(documents).toEqual([article]);
+      expect(await page.evaluate(key => sessionStorage.getItem(key), marker)).toBe(saved);
+      await page.unroute(songChunk);
+      if (blocked) await page.evaluate(key => sessionStorage.removeItem(key), marker);
+      await page.goForward();
+      await expect(page).toHaveURL(BASE_URL + '/music');
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://thelegendarypoet.ru/music/');
+      await expect(page.locator('main h1').first()).toBeVisible();
+      expect(documents.length).toBeLessThanOrEqual(2);
+    });
+  }
+
+  test('failed primary data retries once in the same document without losing playback', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 768 });
+    let requests = 0;
+    await page.route('**/data' + article + '.json', route => {
+      requests++;
+      return requests === 1
+        ? route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+        : route.continue();
+    });
+    await page.goto(BASE_URL + '/music/fet-siyala-noch', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /воспроизвести трек/i }).first().click();
+    const audio = page.locator('audio');
+    await expect.poll(() => audio.evaluate(el => !el.paused && el.currentTime > 0.25)).toBe(true);
+    const started = await page.evaluate(() => performance.timeOrigin);
+    const address = article + '?read=yes#absent';
+    await page.evaluate(path => {
+      window.history.pushState({ key: 'test-visit' }, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, address);
+    const retry = page.getByRole('button', { name: 'Повторить попытку' });
+    await expect(page.locator('main [role="alert"] h1')).toBeFocused();
+    await expect(retry).toBeInViewport({ ratio: 0.99 });
+    expectNonCanonicalMachineState(await machineHeadSnapshot(page), /Ошибка загрузки страницы/i);
+    expect(requests).toBe(1);
+    const count = await page.evaluate(() => history.length);
+    const position = await audio.evaluate(el => el.currentTime);
+    await retry.click();
+    await expect(page.locator('main article')).toBeVisible();
+    await expect(page).toHaveURL(BASE_URL + address);
+    expect(await page.evaluate(() => [performance.timeOrigin, history.length])).toEqual([started, count]);
+    expect(requests).toBe(2);
+    await expect.poll(() => audio.evaluate(el => el.paused ? 0 : el.currentTime)).toBeGreaterThan(position);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://thelegendarypoet.ru' + article + '/');
+  });
+});
