@@ -40,19 +40,43 @@ test.describe('reader interaction ownership', () => {
     await expect(combobox).toBeFocused();
   });
 
-  test('poem quick navigation retains fragment and browser history', async ({ page }) => {
-    await openSettled(page, '/poets/alexander-pushkin');
-    const poem = page.locator('a[href^="#poem-"]').first();
-    const href = await poem.getAttribute('href');
-    expect(href).toMatch(/^#poem-/);
-    await poem.focus();
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(new RegExp(href.replace(/[.*+?^$()|[\]{}]/g, '\\$&') + '$'));
-    await page.goBack({ waitUntil: 'domcontentloaded' });
-    await expect(page).not.toHaveURL(/#poem-/);
-    await page.goForward({ waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveURL(/#poem-/);
-  });
+  for (const surface of ['inline index', 'keyboard picker']) {
+    test('poem quick navigation retains fragment and browser history via ' + surface, async ({ page }) => {
+      await openSettled(page, '/poets/alexander-pushkin');
+      const initial = page.url();
+      const picker = page.locator('[data-poem-picker]');
+      const trigger = picker.locator('summary');
+      const inline = page.getByRole('navigation', { name: 'Навигация по лирике', exact: true });
+      const menu = page.getByRole('navigation', { name: 'Быстрый выбор стихотворения', exact: true });
+      await expect(inline).toBeVisible();
+      await expect(trigger).toBeVisible();
+      await expect(menu).toBeHidden();
+      // Both controls link to the same poem. A closed details element still
+      // contains anchors in the DOM, but those anchors cannot receive focus.
+      const usingPicker = surface === 'keyboard picker';
+      if (usingPicker) {
+        await trigger.press('Enter');
+        await expect(menu).toBeVisible();
+        await page.keyboard.press('Tab');
+      }
+      const poem = (usingPicker ? menu : inline).getByRole('link').first();
+      await expect(poem).toBeVisible();
+      const href = await poem.getAttribute('href');
+      expect(href).toMatch(/^#poem-[a-zA-Z0-9-]+$/);
+      if (!usingPicker) await poem.focus();
+      await expect(poem).toBeFocused();
+      await page.keyboard.press('Enter');
+      const destination = new URL(href, initial).href;
+      await expect(page).toHaveURL(destination);
+      await expect(page.locator(href)).toBeInViewport();
+      await expect(picker).not.toHaveAttribute('open', '');
+      await page.goBack({ waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveURL(initial);
+      await page.goForward({ waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveURL(destination);
+      await expect(page.locator(href)).toBeInViewport();
+    });
+  }
 
   test('mobile chapter chip remains reachable in both reading chrome states', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
