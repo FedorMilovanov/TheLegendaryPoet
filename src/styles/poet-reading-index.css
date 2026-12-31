@@ -519,6 +519,12 @@ html.theme-light .poet-poem-picker-menu a:is(:hover,:focus-visible,[aria-current
     --poet-resized-hero-top: clamp(5.0625rem, 9.2rem, calc(100dvh - var(--tlp-mobile-dock-clearance, 4.75rem) - var(--tlp-mobile-dock-bottom, .8rem) - 9rem));
     top: var(--poet-resized-hero-top);
   }
+  /* Leave room for the scroll-to-top button while keeping the open list
+     aligned with the viewport edge. The hero shortcut sits above both. */
+  .poet-poem-picker[data-hero-visible="false"] > summary {
+    margin-right: max(56px, 3.75rem);
+    min-width: 0;
+  }
   .poet-poem-picker-menu { box-sizing: border-box; }
   .poet-poem-picker[data-hero-visible="true"] .poet-poem-picker-menu {
     max-height: min(60dvh, calc(100dvh - var(--poet-resized-hero-top) - 4rem - .7rem - var(--tlp-mobile-dock-clearance, 4.75rem) - var(--tlp-mobile-dock-bottom, .8rem) - .5rem));

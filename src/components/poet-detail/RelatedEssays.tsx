@@ -1,6 +1,6 @@
 import { use } from 'react';
 import { useLocation } from 'react-router';
-import { ArrowUpRight, Clock, Layers3 } from 'lucide-react';
+import { ArrowRight, Clock, Layers3 } from 'lucide-react';
 import { Link } from '../ui/Link';
 import TiltCard from '../TiltCard';
 import EssayCover from '../essay/EssayCover';
@@ -35,7 +35,7 @@ export default function RelatedEssays({ poetId }: { poetId: string }) {
           to="/articles"
           className="inline-flex min-h-10 items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300/65 transition hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
         >
-          Все статьи <ArrowUpRight size={13} />
+          Все статьи <ArrowRight size={13} aria-hidden="true" />
         </Link>
       </div>
 
@@ -71,7 +71,7 @@ export default function RelatedEssays({ poetId }: { poetId: string }) {
                 <div className="theme-functional-subtle mt-5 flex items-center justify-between gap-3 border-t border-luxury-gold/10 pt-4 text-[10px] uppercase tracking-[0.14em]">
                   <span className="inline-flex items-center gap-1.5"><Clock size={12} /> {essay.readTime}&nbsp;мин</span>
                   <span className="inline-flex items-center gap-1 text-cyan-300/60 transition group-hover:text-cyan-200">
-                    Читать <ArrowUpRight size={12} />
+                    Читать <ArrowRight size={12} aria-hidden="true" />
                   </span>
                 </div>
               </div>

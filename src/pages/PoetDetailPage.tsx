@@ -48,7 +48,7 @@ function MemoryPlacesUnavailable({ poetId }: { poetId: string }) {
 }
 
 const MoralPortrait = lazyOptional(() => import('../components/poet-detail/MoralPortrait'));
-const AkhmatovaReadingGuide = lazy(() => import('../components/poet-detail/AkhmatovaReadingGuide'));
+const AkhmatovaReadingGuide = lazyOptional(() => import('../components/poet-detail/AkhmatovaReadingGuide'));
 const PoemCard = lazy(() => import('../components/poet-detail/PoemCard'));
 const PoetVideos = lazyOptional(() => import('../components/poet-detail/PoetVideos'));
 const PoetSources = lazyOptional(() => import('../components/poet-detail/PoetSources'));

@@ -803,20 +803,20 @@ test.describe('poets result status accessibility', () => {
     await expect(status).toHaveCount(1);
     await expect(status).toHaveAttribute('aria-live', 'polite');
     await expect(status).toHaveAttribute('aria-atomic', 'true');
-    await expect(status).toContainText(/Найдено гениев\s+\d+/);
+    await expect(status).toContainText(/Найдено поэтов\s+\d+/);
 
     await search.focus();
     await search.fill('Есенин');
-    await expect(status).toContainText(/Найдено гениев\s+1\b/);
+    await expect(status).toContainText(/Найдено поэтов\s+1\b/);
     await expect(search).toBeFocused();
 
     await search.fill('нет-такого-поэта-qa');
-    await expect(status).toContainText(/Найдено гениев\s+0\b/);
-    await expect(page.getByText('Архивы молчат...')).toBeVisible();
+    await expect(status).toContainText(/Найдено поэтов\s+0\b/);
+    await expect(page.getByText('Поэты не найдены')).toBeVisible();
     await expect(search).toBeFocused();
 
     await search.fill('');
-    await expect(status).not.toContainText(/Найдено гениев\s+0\b/);
+    await expect(status).not.toContainText(/Найдено поэтов\s+0\b/);
     await expect(search).toBeFocused();
   });
 
@@ -1830,6 +1830,31 @@ test('poet dossier outbound links retain readable CTA contrast in both themes', 
   }
 });
 
+test('mobile catalogue shows a named author before the dock and links the filtered list', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BASE_URL + '/poets', { waitUntil: 'domcontentloaded' });
+  const heading = page.locator('main a[href^="/poets/"] h2').first();
+  const summary = page.locator('summary').filter({ hasText: 'Поэты по алфавиту' });
+  await expect(heading).toBeVisible();
+  await expect(summary).toBeVisible();
+  await expect.poll(() => heading.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    const dock = document.querySelector('.mobile-dock')?.getBoundingClientRect();
+    return rect.top > 0 && rect.bottom <= (dock?.top ?? innerHeight);
+  })).toBe(true);
+  const theme = page.getByRole('combobox', { name: 'Темы и эпохи' });
+  await theme.selectOption({ label: 'Серебряный век' });
+  await page.getByRole('textbox', { name: 'Поиск поэтов' }).fill('Блок');
+  await summary.click();
+  const links = page.getByRole('navigation', { name: 'Поэты по алфавиту' }).getByRole('link');
+  await expect(links).toHaveCount(1);
+  await expect(links).toHaveAttribute('href', '/poets/alexander-blok');
+  await summary.click();
+  await expect(links).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});
+
 test('surname directory uses the filtered catalogue and Back restores the query', async ({ page }) => {
   await page.setViewportSize({ width: 1365, height: 900 });
   await page.goto(BASE_URL + '/poets', { waitUntil: 'domcontentloaded' });
@@ -1839,6 +1864,11 @@ test('surname directory uses the filtered catalogue and Back restores the query'
   const names = await directory.locator('a span:first-child').allTextContents();
   expect(names.length).toBeGreaterThan(10);
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'ru')));
+  const sort = page.getByRole('combobox', { name: 'Порядок карточек' });
+  const firstCard = page.locator('main a[href^="/poets/"]:has(h2)').first();
+  await expect(firstCard).toBeInViewport({ ratio: 0.1 });
+  await sort.selectOption('surname');
+  await expect(firstCard).toHaveAttribute('href', '/poets/anna-akhmatova');
   await search.fill('Федор');
   await expect(directory.getByRole('link', { name: /Тютчев Фёдор/ })).toHaveCount(1);
   await search.fill('  Есенин   Сергей ');
@@ -1851,10 +1881,13 @@ test('surname directory uses the filtered catalogue and Back restores the query'
   await expect(page).toHaveURL(BASE_URL + '/poets');
   await expect(search).toHaveValue('  Есенин   Сергей ');
   await expect(directory.getByRole('link')).toHaveCount(1);
+  await expect(sort).toHaveValue('surname');
   await search.fill('xyz000');
   await expect(directory).toHaveCount(0);
   await expect(search).toBeFocused();
-  await search.fill('');
+  await page.getByRole('button', { name: 'Сбросить фильтры' }).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
   await expect(directory.getByRole('link')).toHaveCount(names.length);
 });
 
@@ -1888,6 +1921,11 @@ for (const width of [390, 1365]) {
     if (mobile) {
       await expect(nav).toBeHidden();
       await expect(chip).toContainText('Биография');
+      await expect.poll(() => page.evaluate(() => {
+        const top = document.querySelector('.scroll-top-btn')?.getBoundingClientRect();
+        const picker = document.querySelector('[data-poem-picker] summary')?.getBoundingClientRect();
+        return top && picker && picker.left >= 0 ? top.left - picker.right : -1;
+      })).toBeGreaterThanOrEqual(8);
       await expect.poll(() => bio.evaluate(heading => heading.getBoundingClientRect().top -
         document.querySelector('[data-poet-chip]').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
       await chip.click();
