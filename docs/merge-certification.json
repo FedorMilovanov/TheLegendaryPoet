@@ -199,9 +199,9 @@
         "package-lock.json",
         "vite.config.ts",
         ".github/actions/**",
-      "scripts/run-webkit-process-isolated.mjs",
-      "scripts/validate-webkit-contour-manifest.mjs",
-      "scripts/wait-for-workflow-certification.mjs",
+        "scripts/run-webkit-process-isolated.mjs",
+        "scripts/validate-webkit-contour-manifest.mjs",
+        "scripts/wait-for-workflow-certification.mjs",
         "scripts/workflow-certification-evidence.mjs",
         "index.html",
         "public/**",
@@ -421,7 +421,22 @@
       "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
     },
     {
+      "path": "scripts/validate-community-human-check.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline fake-clock regression for Turnstile script recovery after load failure or timeout. It exercises deterministic DOM scheduling without contacting Cloudflare or publishing community writes; live proof behavior is separately owned by the application lane."
+    },
+    {
       "path": "scripts/validate-community-refresh-race.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/lib/community-delivery-lifecycle.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/lib/community-worker-harness.ts",
       "workflow": ".github/workflows/ci.yml",
       "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
     },
@@ -429,6 +444,11 @@
       "path": "scripts/validate-community-store.ts",
       "workflow": ".github/workflows/ci.yml",
       "rationale": "Deterministic Cloudflare Worker authority, delivery, store, refresh-race, and policy contract validation. CI invokes the validator without production mutation; runtime browser behavior is separately covered by the appropriate application lane."
+    },
+    {
+      "path": "scripts/validate-community-target-authority.ts",
+      "workflow": ".github/workflows/ci.yml",
+      "rationale": "Offline canonical-catalog parity check for the generated community target manifest. It regenerates and compares local manifest membership without Worker mutation; runtime browser behavior is separately covered by the application lane."
     },
     {
       "path": "scripts/validate-community-target-store.ts",

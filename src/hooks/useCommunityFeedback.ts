@@ -6,6 +6,7 @@ import {
   COMMUNITY_COMMENT_MIN_LENGTH,
   communityTextLength,
   truncateCommunityText,
+  visibleCommunityText,
 } from '../data/communityContract';
 import type { CommentEntry, CommentKind, FeedbackTargetType, RatingEntry } from '../types/community';
 import {
@@ -83,14 +84,14 @@ export function useCommunityFeedback(
 
     const normalizedText = text.replace(/\r\n?/g, '\n').trim();
     const textLength = communityTextLength(normalizedText);
-    if (textLength < COMMUNITY_COMMENT_MIN_LENGTH) return { ok: false as const, message: 'Комментарий слишком короткий' };
+    if (communityTextLength(visibleCommunityText(normalizedText)) < COMMUNITY_COMMENT_MIN_LENGTH) return { ok: false as const, message: 'Комментарий слишком короткий' };
     if (textLength > COMMUNITY_COMMENT_MAX_LENGTH) return { ok: false as const, message: `Комментарий превышает ${COMMUNITY_COMMENT_MAX_LENGTH} символов` };
 
     const entry: CommentEntry = {
       id: makeFeedbackId('comment'),
       targetType,
       targetId,
-      author: truncateCommunityText(author.trim(), COMMUNITY_AUTHOR_MAX_LENGTH) || 'Анонимный читатель',
+      author: visibleCommunityText(author) ? truncateCommunityText(author.trim(), COMMUNITY_AUTHOR_MAX_LENGTH) : 'Анонимный читатель',
       text: normalizedText,
       kind,
       helpful: 0,
@@ -136,6 +137,8 @@ export function useCommunityFeedback(
     markHelpful,
     hasMarkedHelpful,
     loadMoreComments: () => loadMoreFeedbackTargetComments(targetType, targetId),
+    /** A reader action, so it may open the session that background delivery cannot. */
+    sendQueued: () => { void flushCommunityOutbox({ interactive: true }); },
     retry: () => retryFeedbackTarget(targetType, targetId, mode),
   };
 }

@@ -47,23 +47,32 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
   if (typeof document === 'undefined') return Promise.resolve(null);
 
   const pending = new Promise<TurnstileApi | null>((resolve) => {
-    const finish = () => resolve(getTurnstile());
     const existingScript = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
-    if (existingScript) {
-      existingScript.addEventListener('load', finish, { once: true });
-      existingScript.addEventListener('error', () => resolve(null), { once: true });
-      window.setTimeout(finish, 5000);
-      return;
-    }
+    const script = existingScript ?? document.createElement('script');
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      script.removeEventListener('load', finish);
+      script.removeEventListener('error', finish);
+      const api = getTurnstile();
+      if (!api) script.remove();
+      resolve(api);
+    };
 
-    const script = document.createElement('script');
-    script.id = SCRIPT_ID;
-    script.src = SCRIPT_URL;
-    script.defer = true;
-    script.async = true;
-    script.onload = finish;
-    script.onerror = () => resolve(null);
-    document.head.appendChild(script);
+    // Both the first request and a pre-existing script can stall. Share the
+    // deadline and detach the old listeners before a second attempt starts.
+    const timer = window.setTimeout(finish, 5000);
+    script.addEventListener('load', finish, { once: true });
+    script.addEventListener('error', finish, { once: true });
+    if (!existingScript) {
+      script.id = SCRIPT_ID;
+      script.src = SCRIPT_URL;
+      script.defer = true;
+      script.async = true;
+      document.head.appendChild(script);
+    }
   }).then((value) => {
     if (!value) scriptPromise = null;
     return value;

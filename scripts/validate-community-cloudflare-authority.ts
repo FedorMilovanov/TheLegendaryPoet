@@ -131,6 +131,7 @@ expect(!/\b(?:raw_ip|ip_address|client_ip|remote_ip)\b/i.test(schema), 'D1 schem
 expect(schema.includes('CHECK (length(network_key) = 64)'), 'D1 must store only fixed-length HMAC network keys');
 
 expect(generator.includes('getAllEssays') && generator.includes('musicTracks') && generator.includes('poets'), 'community target manifest must derive from canonical Product catalogs');
+expect(generator.includes("from '../src/data/library/index'") && generator.includes('canonicalPoemCount'), 'community poem targets must derive from the full canonical corpus, not the truncated app-shell author stubs');
 expect(generator.includes('Duplicate community ${kind} target id'), 'canonical target generation must fail on duplicate source IDs instead of silently collapsing them');
 expect(generator.includes("writeFileSync('public/community-targets.json'"), 'site build must materialize the target manifest at a stable public path');
 expect(deploy.includes('VITE_COMMUNITY_API_URL') && deploy.includes('VITE_TURNSTILE_SITE_KEY'), 'Pages deploy must inject only the public Worker URL and Turnstile site key');
