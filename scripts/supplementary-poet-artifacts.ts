@@ -81,10 +81,71 @@ const stubBios = stubs.map((poet) => poet.shortBio);
 if (!stubs.every((poet) => poet.fullBio === poet.shortBio)) {
   throw new Error('Supplementary stub biography invariant changed');
 }
+// Pool repeated literal fragments in the generated projection, not in authored data.
+// Select only substitutions that reduce estimated minified UTF-8 bytes.
+// Every occurrence is an ordinary string concatenation; no runtime decoder,
+// extra request, loss of provenance, or assumptions about Unicode delimiters.
+const directStrings = (record: object) => Object.values(record).filter((value): value is string => typeof value === 'string');
+const texts = stubs.flatMap(poet => [
+  ...directStrings({ ...poet, fullBio: undefined }),
+  ...poet.poems.flatMap(directStrings),
+]);
+const bytes = (value: string) => Buffer.byteLength(value, 'utf8');
+const candidateCounts = new Map<string, number>();
+const addCandidate = (value: string) => {
+  if (value.length < 5 || value.length > 100 || bytes(value) < 13) return;
+  candidateCounts.set(value, (candidateCounts.get(value) ?? 0) + 1);
+};
+for (const text of texts) {
+  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  for (let i = 0; i < words.length; i++) {
+    for (let n = 1; n <= 4 && i + n <= words.length; n++) {
+      const last = words[i + n - 1];
+      addCandidate(text.slice(words[i].index, last.index + last[0].length));
+    }
+  }
+  if (/^https?:/.test(text)) {
+    for (let i = 8; i < text.length; i++) {
+      if (text[i] === '/' || text[i] === '?') addCandidate(text.slice(0, i + 1));
+    }
+  }
+}
+const ranked = [...candidateCounts]
+  .filter(([, count]) => count > 1)
+  .map(([value, count]) => ({ value, score: count * (bytes(value) - 8) - bytes(JSON.stringify(value)) - 1 }))
+  .filter(item => item.score > 8)
+  .sort((a, b) => b.score - a.score || (a.value < b.value ? -1 : a.value > b.value ? 1 : 0));
+type TextPart = string | number;
+const phrasePool: string[] = [];
+let textParts: TextPart[][] = texts.map(text => [text]);
+// Cost model: a minified one-letter pool reference, quotes and plus separators.
+const partCost = (parts: TextPart[]) => parts.reduce<number>((sum, part) =>
+  sum + (typeof part === 'number' ? 3 + String(part).length : bytes(JSON.stringify(part))),
+  Math.max(0, parts.length - 1));
+const totalCost = (rows: TextPart[][]) => rows.reduce((sum, parts) => sum + partCost(parts), 0);
+for (const { value } of ranked) {
+  const next = textParts.map(parts => parts.flatMap(part =>
+    typeof part === 'number' || !part.includes(value) ? [part]
+      : part.split(value).flatMap((fragment, i): TextPart[] => [
+        ...(i ? [phrasePool.length] : []), ...(fragment ? [fragment] : []),
+      ])));
+  if (totalCost(textParts) - totalCost(next) - bytes(JSON.stringify(value)) - 1 < 8) continue;
+  textParts = next;
+  phrasePool.push(value);
+  if (phrasePool.length === 64) break;
+}
+const pooledText = new Map(texts.map((text, i) => [text, textParts[i]]));
+const encodeText = (text: string): string => {
+  const parts = pooledText.get(text);
+  if (!parts) return JSON.stringify(text);
+  const restored = parts.map(part => typeof part === 'number' ? phrasePool[part] : part).join('');
+  if (restored !== text) throw new Error('Supplementary literal pool changed canonical text');
+  return parts.map(part => typeof part === 'number' ? 'phrasePool[' + part + ']' : JSON.stringify(part)).join(' + ');
+};
 // Deduplicate record key layouts in this generated delivery projection only.
 // Keep the canonical field order, optional-field presence and all values.
 const recordShapes: string[] = [];
-const encodeRecord = (value: object, encodeField: (key: string, value: unknown) => string | undefined = (_, value) => JSON.stringify(value)): string => {
+const encodeRecord = (value: object, encodeField: (key: string, value: unknown) => string | undefined = (_, value) => typeof value === 'string' ? encodeText(value) : JSON.stringify(value)): string => {
   const fields = Object.entries(value).flatMap(([key, field]) => {
     const encoded = encodeField(key, field);
     return encoded === undefined ? [] : [{ key, encoded }];
@@ -97,7 +158,7 @@ const encodeRecord = (value: object, encodeField: (key: string, value: unknown) 
 const stubSource = '[\n' + stubs.map((poet, index) => '  ' + encodeRecord(poet, (key, value) => {
   if (key === 'shortBio' || key === 'fullBio') return 'stubBios[' + index + ']';
   if (key === 'poems') return '[\n    ' + poet.poems.map(poem => encodeRecord(poem)).join(',\n    ') + '\n  ]';
-  return JSON.stringify(value, null, 2);
+  return typeof value === 'string' ? encodeText(value) : JSON.stringify(value, null, 2);
 })).join(',\n') + '\n]';
 // Group repeated author identity once per author; keep the public search row
 // shape and canonical ordering unchanged when decoding in the app shell.
@@ -138,7 +199,8 @@ const ts = [
   '/** Auto-generated from selected canonical author modules. Do not edit this file manually. */',
   'export const supplementaryCatalogRevision = ' + JSON.stringify(revision) + ';',
   'export const supplementaryPoetIds: readonly string[] = ' + JSON.stringify([...ids]) + ';',
-  'const stubBios: readonly string[] = ' + JSON.stringify(stubBios, null, 2) + ';',
+  'const phrasePool: readonly string[] = ' + JSON.stringify(phrasePool, null, 2) + ';',
+  'const stubBios: readonly string[] = [\n  ' + stubBios.map(encodeText).join(',\n  ') + '\n];',
   'const recordShapes = ' + JSON.stringify(recordShapes) + ';',
   'function decodeRecord<T>(shape: number, values: readonly unknown[]): T {',
   "  return Object.fromEntries(recordShapes[shape].split(' ').map((key, index) => [key, values[index]])) as T;",
