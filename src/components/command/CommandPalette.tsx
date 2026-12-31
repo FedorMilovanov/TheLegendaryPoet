@@ -141,7 +141,16 @@ export default function CommandPalette() {
     const active = list.querySelector<HTMLElement>('[aria-selected="true"]');
     // Scrolling a partially visible pointed row would move it out from
     // under the pointer before the reader clicks or the index arrives.
-    if (active && active.id !== pointedOption.current) revealInScrollport(active, list);
+    if (!active) return;
+    const reveal = () => {
+      if (active.id !== pointedOption.current) revealInScrollport(active, list);
+    };
+    reveal();
+    // Text zoom can change a result's height without changing the list size.
+    const resize = new ResizeObserver(reveal);
+    resize.observe(list);
+    resize.observe(active);
+    return () => resize.disconnect();
   }, [open, results, activeIndex]);
   useEffect(() => {
     setActiveIndex((index) => results.length > 0 ? Math.min(index, results.length - 1) : 0);
@@ -184,7 +193,7 @@ export default function CommandPalette() {
 
   return (
     <div
-      className="theme-modal-backdrop fixed inset-0 z-[120] overflow-y-auto overscroll-contain px-4 pb-[calc(2rem_+_env(safe-area-inset-bottom))] pt-[calc(5rem_+_env(safe-area-inset-top))] backdrop-blur-xl"
+      className="command-backdrop theme-modal-backdrop fixed inset-0 z-[120] flex flex-col items-center overflow-y-auto overscroll-contain backdrop-blur-xl"
       onPointerMove={event => {
         if (event.pointerType === 'touch' || event.buttons) return;
         // A new row can appear under a stationary mouse after keyboard
@@ -211,9 +220,9 @@ export default function CommandPalette() {
         aria-modal="true"
         aria-label="Поиск по сайту"
         tabIndex={-1}
-        className="theme-modal-surface mx-auto flex max-h-[min(78dvh,46rem)] max-w-2xl flex-col overflow-hidden rounded-[2rem] border outline-none"
+        className="command-sheet theme-modal-surface flex min-h-0 w-full max-w-2xl flex-col overflow-hidden border outline-none"
       >
-        <div className="flex flex-none items-center gap-3 border-b border-cyan-400/10 px-5 py-4">
+        <div className="command-input-row flex flex-none items-center border-b border-cyan-400/10">
           <Search size={20} className="theme-control-action" />
           <input
             ref={inputRef}
@@ -237,7 +246,7 @@ export default function CommandPalette() {
             maxLength={120}
             className="theme-text theme-placeholder min-w-0 flex-1 bg-transparent text-base outline-none"
           />
-          <button type="button" onClick={close} aria-label="Закрыть поиск" className="theme-functional-muted inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition hover:bg-cyan-400/[0.06] hover:text-cyan-300 focus-visible:text-cyan-300">
+          <button type="button" onClick={close} aria-label="Закрыть поиск" className="theme-functional-muted inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full transition hover:bg-cyan-400/[0.06] hover:text-cyan-300 focus-visible:text-cyan-300">
             <X size={20} />
           </button>
         </div>

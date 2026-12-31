@@ -433,6 +433,69 @@ test.describe('stationary pointer targets', () => {
     await expect(page).toHaveURL(BASE_URL + '/music');
   });
 
+  test('the last result stays under a held click while the article index finishes', async ({ page }) => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/data/essay-search-index.json*', async route => {
+      await gate;
+      await route.continue();
+    });
+    try {
+      await page.setViewportSize({ width: 1200, height: 550 });
+      await visit(page, '/privacy');
+      await page.keyboard.press('Control+k');
+      const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
+      await input.fill('Пушкин');
+      const options = page.getByRole('listbox').locator('[role="option"][id]');
+      await expect(options).toHaveCount(10);
+      const loading = page.getByText('Загрузка поиска по статьям…');
+      await expect(loading).toBeVisible();
+      for (let i = 1; i < 10; ++i) await input.press('ArrowDown');
+      const last = options.last();
+      await expect(last).toHaveAttribute('aria-selected', 'true');
+      const id = await last.getAttribute('id');
+      const box = await last.boundingBox();
+      const point = { x: box.x + box.width / 2, y: box.y + box.height - 2 };
+      const target = () => page.evaluate(({ x, y }) =>
+        document.elementFromPoint(x, y)?.closest('[role="option"]')?.id, point);
+      expect(await target()).toBe(id);
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      try {
+        release();
+        await expect(loading).toBeHidden();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(await target()).toBe(id);
+        await expect(input).toHaveAttribute('aria-activedescendant', id);
+      } finally {
+        await page.mouse.up();
+      }
+      await expect(page).toHaveURL(BASE_URL + '/poets/alexander-pushkin#poem-pushkin-8');
+      await expect(page.locator('#poem-pushkin-8')).toBeInViewport();
+    } finally { release(); }
+  });
+
+  test('an enlarged search keeps its controls and active descendant visible in landscape', async ({ page }) => {
+    await visit(page, '/articles');
+    await page.keyboard.press('Control+k');
+    const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
+    await input.fill('Есенин');
+    for (let i = 0; i < 6; ++i) await input.press('ArrowDown');
+    const id = await input.getAttribute('aria-activedescendant');
+    const active = page.getByRole('option', { selected: true });
+    const close = page.getByRole('button', { name: 'Закрыть поиск' });
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '32px'; });
+    await expect(active).toHaveAttribute('id', id);
+    for (const control of [input, close, active]) await expect(control).toBeInViewport({ ratio: .99 });
+    await input.press('ArrowUp');
+    await expect(active).not.toHaveAttribute('id', id);
+    await expect(active).toBeInViewport({ ratio: .99 });
+    await expect(input).toBeFocused();
+    await input.press('Tab');
+    await expect(close).toBeFocused();
+  });
+
   test('poem index keeps its lower edge', async ({ page }) => {
     await visit(page, '/poets/alexander-blok');
     await holdEdge(page, page.locator('.poet-reading-index ol > li > a').first());

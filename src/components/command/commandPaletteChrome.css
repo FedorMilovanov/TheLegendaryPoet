@@ -1,3 +1,19 @@
+/* The list owns vertical scrolling. Reserve space for the input even
+   with increased text size and small landscape viewports. */
+.command-backdrop {
+  padding-block: calc(min(5rem, 10dvh) + env(safe-area-inset-top)) calc(min(2rem, 4dvh) + env(safe-area-inset-bottom));
+  padding-inline: max(min(1rem, 4vw), env(safe-area-inset-left)) max(min(1rem, 4vw), env(safe-area-inset-right));
+}
+.command-sheet { max-height: min(78dvh, 46rem, 100%); border-radius: min(2rem, 8dvh); }
+.command-input-row { gap: min(.75rem, 2.5vw); padding: min(1rem, 2.5dvh) min(1.25rem, 4vw); }
+/* Removing the loading row must not re-anchor a pressed option. */
+.command-sheet [role="listbox"] { overflow-anchor: none; }
+@media (max-height: 36em) {
+  .command-sheet { max-height: 100%; border-radius: min(2rem, 5dvh); }
+  .command-sheet [role="listbox"] { padding: min(.75rem, 2dvh); }
+  .command-sheet [role="option"] { padding: min(1rem, 2.5dvh) min(1rem, 3vw); }
+}
+
 /* The scroll-to-top control shares the bottom-right corner with the global
    audio player. Lift it above active playback chrome instead of allowing the
    two controls to overlap. Search itself lives in the header and mobile dock. */
