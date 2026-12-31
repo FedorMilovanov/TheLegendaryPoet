@@ -6,12 +6,25 @@
 }
 .command-sheet { max-height: min(78dvh, 46rem, 100%); border-radius: min(2rem, 8dvh); }
 .command-input-row { gap: min(.75rem, 2.5vw); padding: min(1rem, 2.5dvh) min(1.25rem, 4vw); }
+.command-title { overflow-wrap: anywhere; line-height: 1.3; text-wrap: pretty; }
+.command-input-row input { border-radius: .25em; }
+@media (max-width: 24rem) {
+  .command-arrow { display: none; }
+}
 /* Removing the loading row must not re-anchor a pressed option. */
 .command-sheet [role="listbox"] { overflow-anchor: none; }
 @media (max-height: 36em) {
   .command-sheet { max-height: 100%; border-radius: min(2rem, 5dvh); }
   .command-sheet [role="listbox"] { padding: min(.75rem, 2dvh); }
   .command-sheet [role="option"] { padding: min(1rem, 2.5dvh) min(1rem, 3vw); }
+  .command-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.15;
+  }
+  .command-kind { margin-top: min(.5rem, 1.5dvh); }
 }
 
 /* The scroll-to-top control shares the bottom-right corner with the global

@@ -475,6 +475,22 @@ test.describe('stationary pointer targets', () => {
     } finally { release(); }
   });
 
+  test('a phone shows the complete multi-line poem title in search', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 820 });
+    await visit(page, '/articles');
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox', { name: 'Поисковый запрос' }).fill('Клён ты мой опавший');
+    const title = page.getByRole('option').filter({ hasText: 'клён заледенелый' }).first().locator('.command-title');
+    await expect(title).toBeInViewport({ ratio: .99 });
+    await page.evaluate(() => document.fonts.ready);
+    const size = await title.evaluate(node => ({
+      lines: node.clientHeight / parseFloat(getComputedStyle(node).lineHeight),
+      cropped: node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight,
+    }));
+    expect(size.cropped).toBe(false);
+    expect(size.lines).toBeGreaterThan(1.5);
+  });
+
   test('an enlarged search keeps its controls and active descendant visible in landscape', async ({ page }) => {
     await visit(page, '/articles');
     await page.keyboard.press('Control+k');

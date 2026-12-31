@@ -22,11 +22,11 @@ export default function CommandResult({ item, active, optionId, onSelect }: Comm
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="theme-text truncate font-serif text-lg font-bold">{item.label}</div>
+          <div className="command-title theme-text font-serif text-lg font-bold">{item.label}</div>
           <div className="theme-functional-muted line-clamp-1 text-xs">{item.description}</div>
-          <div className="theme-control-action mt-2 text-[10px] font-bold uppercase tracking-[0.16em]">{item.group}</div>
+          <div className="command-kind theme-control-action mt-2 text-[10px] font-bold uppercase tracking-[0.16em]">{item.group}</div>
         </div>
-        <ArrowRight size={16} className="theme-control-action mt-1 flex-shrink-0" />
+        <ArrowRight size={16} className="command-arrow theme-control-action mt-1 flex-shrink-0" />
       </div>
     </button>
   );
