@@ -847,3 +847,38 @@ test('home essay count uses fallback only after a failed browser catalog respons
   const essayCount = grid.locator(':scope > .luxury-card').nth(3).locator('.font-serif.text-4xl');
   await expect(essayCount).toHaveText('—');
 });
+
+
+for (const [width, height] of [[1366, 768], [844, 390], [568, 320]]) {
+  test.describe(`home opening at ${width} × ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: width < 900, isMobile: width < 900, reducedMotion: 'reduce' });
+    test('six portraits and complete title precede the dock', async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'home-desktop', 'explicit Chromium viewport matrix');
+      await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.evaluate(() => document.fonts.ready);
+      const positions = await page.evaluate(() => {
+        const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+        const dock = rect('nav.mobile-dock');
+        return {
+          lowerEdge: dock?.height ? dock.top - 8 : innerHeight,
+          header: rect('.site-header').bottom,
+          words: Array.from(document.querySelectorAll('.hero-title-lockup .hero-word-text'), el => el.getBoundingClientRect().toJSON()),
+          portraits: Array.from(document.querySelectorAll('[data-hero-poet-window]'), el => el.getBoundingClientRect().toJSON()),
+          links: rect('.hero-links').bottom,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      expect(positions.portraits).toHaveLength(6);
+      expect(positions.words).toHaveLength(3);
+      expect(positions.overflow).toBeLessThanOrEqual(1);
+      for (const rect of [...positions.portraits, ...positions.words]) {
+        expect(rect.top).toBeGreaterThanOrEqual(positions.header - 1);
+        expect(rect.bottom).toBeLessThanOrEqual(positions.lowerEdge);
+        expect(rect.left).toBeGreaterThanOrEqual(0);
+        expect(rect.right).toBeLessThanOrEqual(width);
+      }
+      if (width === 1366) expect(positions.links).toBeLessThanOrEqual(height);
+    });
+  });
+}

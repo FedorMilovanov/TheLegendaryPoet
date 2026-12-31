@@ -4,7 +4,7 @@ import { useSeo } from '../hooks/useSeo';
 export default function HallPage() {
   useSeo({
     title: 'Зал Поэтов — THE LEGENDARY POET',
-    description: 'Иммерсивный браузерный зал русской поэзии: первый H3/R1/L0/UV0 музейный срез с экскурсионной камерой и доступным fallback.',
+    description: 'Первый маршрут по Залу Поэтов ведёт от входа к витринам Пушкина. В браузере доступна прогулка в 3D или описание маршрута.',
     path: '/hall',
   });
 

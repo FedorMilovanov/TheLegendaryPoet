@@ -56,7 +56,8 @@ for (const profile of [
       await expect(hallRoot).toBeVisible();
       await expect.poll(async () => hallRoot.getAttribute('data-hall-production-mode'), { timeout: 20_000 }).not.toBe('loading');
       expect(['webgl', 'fallback']).toContain(await hallRoot.getAttribute('data-hall-production-mode'));
-      await expect(page.getByText('Hall v3 · H3 / R1 / L0 / UV0')).toBeVisible();
+      await expect(hallRoot).toHaveAttribute('data-hall-layout', 'H3/R1/L0/UV0');
+      await expect(hallRoot.getByText('Первый маршрут')).toBeVisible();
       const state = await diagnostics(page);
       fs.writeFileSync(path.join(ARTIFACT_DIR, `${profile.name}-hall.json`), JSON.stringify(state, null, 2));
       await page.screenshot({ path: path.join(ARTIFACT_DIR, `${profile.name}-hall.png`), fullPage: true });
