@@ -851,12 +851,13 @@ test('home essay count uses fallback only after a failed browser catalog respons
 
 for (const [width, height] of [[1366, 768], [844, 390], [568, 320]]) {
   test.describe(`home opening at ${width} × ${height}`, () => {
-    test.use({ viewport: { width, height }, hasTouch: width < 900, isMobile: width < 900, reducedMotion: 'reduce' });
+    test.use({ viewport: { width, height }, hasTouch: width < 900, isMobile: width < 900, contextOptions: { reducedMotion: 'reduce' } });
     test('six portraits and complete title precede the dock', async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'home-desktop', 'explicit Chromium viewport matrix');
       await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
       await settle(page);
       await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
       const positions = await page.evaluate(() => {
         const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect();
         const dock = rect('nav.mobile-dock');
