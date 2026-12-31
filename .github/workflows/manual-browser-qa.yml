@@ -143,6 +143,8 @@ jobs:
           qa/mobile-platforms.spec.mjs
           qa/community-request-topology.spec.mjs
           qa/reader-journeys.spec.mjs
+          qa/reader-interaction-ownership.spec.mjs
+          qa/reader-sticky-viewport.spec.mjs
           qa/fragment-navigation.spec.mjs
           qa/premium-reader-certification.spec.mjs
           qa/yesenin-part-one.spec.mjs

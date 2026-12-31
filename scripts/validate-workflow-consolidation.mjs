@@ -93,6 +93,8 @@ const preservedSuites = [
   'qa/mobile-platforms.spec.mjs',
   'qa/community-request-topology.spec.mjs',
   'qa/reader-journeys.spec.mjs',
+  'qa/reader-interaction-ownership.spec.mjs',
+  'qa/reader-sticky-viewport.spec.mjs',
   'qa/yesenin-part-one.spec.mjs',
   'qa/brand-emblem.spec.mjs',
   'qa/brand-reference-comparison.spec.mjs',
