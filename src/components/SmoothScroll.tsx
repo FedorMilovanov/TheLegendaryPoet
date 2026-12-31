@@ -146,7 +146,11 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     // An overlay restores raw pixels first. When its lifetime includes
     // reflow, only the original history entry may restore the reading line.
     let covered: PagePosition | undefined;
+    let coveredWidth = 0;
+    let stopSettling: (() => void) | undefined;
     const unregisterBeforePause = registerBeforeScrollPause(() => {
+      stopSettling?.();
+      coveredWidth = window.innerWidth;
       if (!ownsEntry() || unrestoredEntryRef.current === entry) return;
       capture();
       covered = position();
@@ -156,9 +160,35 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       covered = undefined;
       if (!saved?.reading || !ownsEntry() || unrestoredEntryRef.current === entry || isSmoothScrollPaused()) return;
       const resolved = resolvePagePosition(saved, location.pathname);
-      if (resolved.passage && Math.abs(resolved.y - window.scrollY) >= 1) {
+      if (!resolved.passage) return;
+      if (Math.abs(resolved.y - window.scrollY) >= 1) {
         window.scrollTo({ left: saved.x, top: resolved.y, behavior: 'instant' });
       }
+      // A width change while the body was fixed can deliver a second, native
+      // scroll to the locked body's origin *after* the first scrollend. Cover
+      // only that one rollback. Ordinary movement and fresh input always win.
+      if (coveredWidth === window.innerWidth || resolved.y < window.innerHeight) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const cancel = () => controller.abort();
+      stopSettling = cancel;
+      const deadline = window.setTimeout(cancel, 1500);
+      signal.addEventListener('abort', () => {
+        window.clearTimeout(deadline);
+        stopSettling = undefined;
+      }, { once: true });
+      for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'focusin', 'popstate', 'hashchange', 'tlp-scroll-top']) {
+        window.addEventListener(type, cancel, { signal, capture: true, passive: true });
+      }
+      window.addEventListener('scroll', () => {
+        if (Math.abs(window.scrollY - resolved.y) < 2) return;
+        cancel();
+        if (window.scrollY > 1 || !ownsEntry() || isSmoothScrollPaused()) return;
+        const target = resolvePagePosition(saved, location.pathname);
+        if (target.passage === resolved.passage) {
+          window.scrollTo({ left: saved.x, top: target.y, behavior: 'instant' });
+        }
+      }, { passive: true, signal });
     };
     window.addEventListener('tlp-scroll-resumed', restoreCoveredReading);
     window.addEventListener('scroll', remember, { passive: true });
@@ -169,6 +199,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     return () => {
       navigation?.removeEventListener('navigate', capture);
       document.removeEventListener('scrollend', onScrollEnd);
+      stopSettling?.();
       unregisterBeforePause();
       window.removeEventListener('tlp-scroll-resumed', restoreCoveredReading);
       window.removeEventListener('scroll', remember);

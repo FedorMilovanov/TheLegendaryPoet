@@ -1829,3 +1829,88 @@ test('poet dossier outbound links retain readable CTA contrast in both themes', 
     }
   }
 });
+
+test('surname directory uses the filtered catalogue and Back restores the query', async ({ page }) => {
+  await page.setViewportSize({ width: 1365, height: 900 });
+  await page.goto(BASE_URL + '/poets', { waitUntil: 'domcontentloaded' });
+  const directory = page.getByRole('navigation', { name: 'Поэты по алфавиту' });
+  const search = page.getByRole('textbox', { name: 'Поиск поэтов' });
+  await expect(directory).toBeVisible();
+  const names = await directory.locator('a span:first-child').allTextContents();
+  expect(names.length).toBeGreaterThan(10);
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'ru')));
+  await search.fill('Федор');
+  await expect(directory.getByRole('link', { name: /Тютчев Фёдор/ })).toHaveCount(1);
+  await search.fill('  Есенин   Сергей ');
+  await expect(directory.getByRole('link')).toHaveCount(1);
+  await expect(search).toBeFocused();
+  await directory.getByRole('link').click();
+  await expect(page).toHaveURL(BASE_URL + '/poets/sergei-yesenin');
+  await expect(page.locator('.poet-hero-surface')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(BASE_URL + '/poets');
+  await expect(search).toHaveValue('  Есенин   Сергей ');
+  await expect(directory.getByRole('link')).toHaveCount(1);
+  await search.fill('xyz000');
+  await expect(directory).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await search.fill('');
+  await expect(directory.getByRole('link')).toHaveCount(names.length);
+});
+
+for (const width of [390, 1365]) {
+  test('poet outline tracks real sections, keeps old verse links and yields to history at ' + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width, height: 844 });
+    const mobile = width === 390;
+    const url = BASE_URL + '/poets/alexander-blok';
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#poem-blok-1')).toBeAttached();
+    const hero = page.locator('.poet-hero-surface');
+    await hero.getByText('Оглавление', { exact: true }).filter({ visible: true }).click();
+    const nav = page.getByRole('navigation', { name: 'Разделы страницы поэта' });
+    await expect(nav).toBeVisible();
+    const rows = nav.locator('a');
+    const order = await rows.evaluateAll(links => links.map(link => {
+      const match = document.querySelectorAll(link.hash);
+      if (match.length !== 1) return -1;
+      return match[0].getBoundingClientRect().top + scrollY;
+    }));
+    expect(order.length).toBeGreaterThan(4);
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const bio = page.locator('#poet-biography');
+    await nav.getByRole('link', { name: /Биография/ }).click();
+    await expect(page).toHaveURL(url + '#poet-biography');
+    await expect(bio).toBeInViewport({ ratio: 0.99 });
+    await expect(bio).toBeFocused();
+    const chip = page.locator('[data-poet-chip] > button');
+    if (mobile) {
+      await expect(nav).toBeHidden();
+      await expect(chip).toContainText('Биография');
+      await expect.poll(() => bio.evaluate(heading => heading.getBoundingClientRect().top -
+        document.querySelector('[data-poet-chip]').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+      await chip.click();
+      await page.keyboard.press('Escape');
+      await expect(nav).toBeHidden();
+      await chip.click();
+    }
+    await expect(nav.locator('a[aria-current="location"]')).toHaveAttribute('href', '#poet-biography');
+    await nav.getByRole('link', { name: /Стихотворения/ }).click();
+    await expect(page).toHaveURL(url + '#poet-lyrics');
+    await expect(page.locator('#poet-lyrics')).toBeInViewport();
+    await expect(page.locator('#blok-contents a[href="#poem-blok-1"]')).toHaveCount(1);
+    await page.goBack();
+    await expect(page).toHaveURL(url + '#poet-biography');
+    await expect(bio).toBeInViewport();
+    if (mobile) {
+      await chip.click();
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await expect(page.locator('#poet-toc-popover')).toBeHidden();
+    }
+    await expect(nav).toHaveCount(1);
+    await expect(nav.locator('a[aria-current="location"]')).toHaveAttribute('href', '#poet-biography');
+    await expect(page.locator('main')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  });
+}

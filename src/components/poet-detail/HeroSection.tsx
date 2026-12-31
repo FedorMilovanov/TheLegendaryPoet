@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from '../ui/Link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, List } from 'lucide-react';
 import { Poet } from '../../types/poet';
 import { asset } from '../../utils/asset';
 import { vtShared } from '../../lib/viewTransition';
@@ -71,12 +71,20 @@ export default function HeroSection({ poet }: HeroSectionProps) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
         >
-          <Link
-            to="/poets"
-            className="theme-dark-island-accent mb-6 inline-flex items-center gap-2 rounded-full border border-cyan-400/30 px-5 py-2.5 text-[10px] font-bold uppercase tracking-[0.2em] backdrop-blur-md transition-colors hover:border-cyan-400 hover:shadow-[0_0_20px_rgba(0,212,255,0.3)]"
-          >
-            <ArrowLeft size={14} /> Все поэты
-          </Link>
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <Link
+              to="/poets"
+              className="theme-dark-island-accent inline-flex min-h-11 items-center gap-2 rounded-full border border-cyan-400/30 px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.2em] backdrop-blur-md transition-colors hover:border-cyan-400 hover:shadow-[0_0_20px_rgba(0,212,255,0.3)]"
+            >
+              <ArrowLeft size={14} /> Все поэты
+            </Link>
+            <a href="#poet-overview" className="hidden min-h-11 items-center gap-2 px-2 font-medium text-amber-200 hover:underline lg:inline-flex">
+              <List size={17} aria-hidden="true" /> Оглавление
+            </a>
+            <button type="button" popoverTarget="poet-toc-popover" className="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-medium text-amber-200 lg:hidden">
+              <List size={17} aria-hidden="true" /> Оглавление
+            </button>
+          </div>
           
           {primaryTag && (
             <div className="mb-4">

@@ -61,9 +61,20 @@ export default function ShareLine({ scopeRef }: ShareLineProps) {
 
   useEffect(() => {
     let raf = 0;
+    let tracked: Element | null = null;
+    // The selected paragraph can move without resizing the article. Keep
+    // observing it after it leaves the viewport, so it can also come back.
+    const intersection = new IntersectionObserver(() => schedule());
 
     const place = () => {
       const range = readPublicSelection(scopeRef.current);
+      const common = range?.commonAncestorContainer;
+      const target = common instanceof Element ? common : common?.parentElement ?? null;
+      if (tracked !== target) {
+        intersection.disconnect();
+        tracked = target;
+        if (target) intersection.observe(target);
+      }
       visibleRange.current = range?.cloneRange() ?? null;
       if (copiedRange.current && !sameSelection(copiedRange.current, range)) {
         copiedRange.current = null;
@@ -104,6 +115,7 @@ export default function ShareLine({ scopeRef }: ShareLineProps) {
     return () => {
       cancelAnimationFrame(raf);
       resize.disconnect();
+      intersection.disconnect();
       window.removeEventListener('tlp-poet-corpus-hydrated', schedule);
       document.fonts.removeEventListener('loadingdone', schedule);
       document.removeEventListener('selectionchange', schedule);
@@ -118,7 +130,12 @@ export default function ShareLine({ scopeRef }: ShareLineProps) {
   const copy = async () => {
     const range = readPublicSelection(scopeRef.current);
     const shown = visibleRange.current;
-    if (!range || !shown || !sameSelection(shown, range) || !visibleRect(range)) return;
+    if (!range || !shown || !sameSelection(shown, range)) return;
+    if (!visibleRect(range)) {
+      visibleRange.current = null;
+      setPos(null);
+      return;
+    }
     const text = document.getSelection()?.toString() ?? '';
     const snapshot = range.cloneRange();
     copiedRange.current = snapshot;

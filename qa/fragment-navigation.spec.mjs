@@ -1339,8 +1339,10 @@ test('share selection cannot copy a passage shifted away by late layout', async 
   await expect(chip).toBeVisible();
   const offscreen = await paragraph.evaluate(node => {
     window.__quoteLink = null;
-    document.documentElement.style.overflowAnchor = 'none';
-    node.closest('.essay-body').style.paddingTop = '200vh';
+    // A block can move without changing the size of its parent. WebKit
+    // anchors a padding insertion by scrolling the same amount, even when
+    // overflow-anchor is disabled. A translation keeps the ink offscreen.
+    node.style.translate = '0 200vh';
     const below = node.getBoundingClientRect().top > innerHeight;
     document.querySelector('.share-line-chip').click();
     return below;
@@ -1348,8 +1350,34 @@ test('share selection cannot copy a passage shifted away by late layout', async 
   expect(offscreen).toBe(true);
   await expect(chip).toHaveCount(0);
   expect(await page.evaluate(() => window.__quoteLink)).toBeNull();
-  await paragraph.evaluate(el => { el.closest('.essay-body').style.removeProperty('padding-top'); });
+  await expect(paragraph).not.toBeInViewport();
+  await paragraph.evaluate(el => { el.style.removeProperty('translate'); });
   await expect(chip).toBeVisible();
+});
+
+test('a late layout insertion cannot copy invisible ink, even if the browser re-anchors', async ({ page }) => {
+  await openEssay(page, 'brik-case');
+  const block = page.locator('.essay-body > div p').nth(12);
+  await sharePassage(page, block);
+  const displaced = await block.evaluate(node => {
+    window.__quoteLink = null;
+    document.documentElement.style.overflowAnchor = 'none';
+    node.closest('.essay-body').style.paddingTop = '200vh';
+    const below = node.getBoundingClientRect().top > innerHeight;
+    document.querySelector('.share-line-chip').click();
+    return below;
+  });
+  expect(displaced).toBe(true);
+  await settledDocument(page);
+  expect(await page.evaluate(() => window.__quoteLink)).toBeNull();
+  await expect.poll(() => block.evaluate(node => {
+    const rect = window.getSelection().getRangeAt(0).getBoundingClientRect();
+    const button = document.querySelector('.share-line-chip');
+    if (rect.top >= innerHeight || rect.bottom <= 0) return !button;
+    return !!button && button.getBoundingClientRect().bottom > 0 && button.getBoundingClientRect().top < innerHeight;
+  })).toBe(true);
+  await block.evaluate(el => { el.closest('.essay-body').style.removeProperty('padding-top'); el.scrollIntoView({ block: 'center' }); });
+  await expect(page.locator('.share-line-chip')).toBeVisible();
 });
 
 test.describe('reading position across search', () => {
@@ -1400,6 +1428,7 @@ test.describe('reading position across search', () => {
       await page.setViewportSize({ width: verse ? 1200 : 390, height: 650 });
       await page.keyboard.press('Escape');
       await expect(input(page)).toBeHidden();
+      await settledDocument(page);
       await expect.poll(() => block.evaluate((node, part) => {
         const r = node.getBoundingClientRect();
         return Math.abs(r.top + r.height * part - innerHeight * 0.34);

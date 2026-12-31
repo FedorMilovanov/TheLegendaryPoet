@@ -46,6 +46,16 @@ export function isSmoothScrollPaused() {
  * disclosure occupies its own sticky strip, so its targets need enough room
  * under both the revealed header and chapter control, even on first hash load. */
 export function anchorScrollOffset(target: HTMLElement) {
+  // Retain the existing alignment of poem cards. Their own heading inset
+  // clears the compact control. The destinations in the outline need more.
+  const overview = target.closest('#poet-overview');
+  if (overview && target !== overview) {
+    const chip = overview.querySelector<HTMLElement>('[data-poet-chip]');
+    if (chip?.offsetHeight && (target.id === 'poem-contents' || target.id === 'blok-contents' ||
+        Array.from(chip.querySelectorAll('a')).some(link => link.hash === '#' + target.id))) {
+      return FIXED_HEADER_OFFSET + chip.offsetHeight;
+    }
+  }
   if (!target.closest('[data-essay-toc-grid]')?.querySelector<HTMLElement>('.section-chip')?.offsetHeight) return FIXED_HEADER_OFFSET;
   return Number.parseFloat(getComputedStyle(target).scrollMarginTop) || FIXED_HEADER_OFFSET;
 }

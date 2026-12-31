@@ -48,7 +48,9 @@ export function TocLinks({ toc, current, desktop }: TocProps & { desktop?: boole
  * containing block. It follows the existing header's chrome state without
  * becoming inaccessible when the reader scrolls upward. Desktop shares
  * its current section and retains the native sidebar. */
-export default function SectionChip({ toc, current }: TocProps) {
+export default function SectionChip({ toc, current, poet = false }: TocProps & { poet?: boolean }) {
+  const panelId = poet ? 'poet-toc-popover' : 'essay-toc-popover';
+  const subject = poet ? 'страницы поэта' : 'статьи';
   const popRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -72,26 +74,26 @@ export default function SectionChip({ toc, current }: TocProps) {
   const number = current && String(current.number).padStart(2, '0');
   const label = 'Оглавление · ' + toc.length;
   return (
-    <div className="section-chip lg:hidden">
+    <div className="section-chip lg:hidden" data-poet-chip={poet || undefined}>
       <button
         type="button"
-        popoverTarget="essay-toc-popover"
-        aria-controls="essay-toc-popover"
+        popoverTarget={panelId}
+        aria-controls={panelId}
         className="section-chip-btn flex min-h-11 w-full items-center"
-        aria-label={current ? `${number} ${current.heading} — Оглавление статьи` : 'Оглавление статьи'}
+        aria-label={(current ? `${number} ${current.heading} — ` : '') + 'Оглавление ' + subject}
       >
         {number && <span className="section-chip-num shrink-0">{number}</span>}
         <span className="flex-1 truncate text-left">{current?.heading ?? 'Оглавление'}</span>
         <ChevronDown size={13} className="shrink-0 opacity-60" />
       </button>
 
-      <div ref={popRef} id="essay-toc-popover" popover="auto" className="section-chip-pop flex-col">
-        <button type="button" popoverTarget="essay-toc-popover" popoverTargetAction="hide"
+      <div ref={popRef} id={panelId} popover="auto" className="section-chip-pop flex-col">
+        <button type="button" popoverTarget={panelId} popoverTargetAction="hide"
           aria-label={label + ' — Закрыть'}
           className={`mb-2 flex min-h-11 shrink-0 items-center justify-between text-[10px] font-bold uppercase tracking-[0.22em] theme-control-action ${readerFocusRing}`}>
           {label}<span aria-hidden="true" className="text-xl leading-none">×</span>
         </button>
-        <nav aria-label="Разделы статьи" className="overflow-y-auto overscroll-contain">
+        <nav aria-label={`Разделы ${subject}`} className="overflow-y-auto overscroll-contain">
           <TocLinks toc={toc} current={current} />
         </nav>
       </div>

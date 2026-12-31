@@ -76,6 +76,44 @@ test('poem text has an exact selectable canonical layer separate from animated v
   })).toBeLessThanOrEqual(1);
 });
 
+test('word dwell leaves every line readable and aligned with selection', async ({ page }, testInfo) => {
+  useChromiumCore(testInfo);
+  await page.goto(BASE_URL + '/poets/alexander-blok', { waitUntil: 'domcontentloaded' });
+  const poem = page.locator('[data-poem-text]').filter({ has: page.locator('[data-reading-flow="poem-blok-1"]') });
+  const words = poem.locator('[data-poem-canonical-word]');
+  const ink = poem.locator('[data-poem-visual] > div > span');
+  await expect(words.first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(ink).toHaveCount(await words.count());
+  await words.first().scrollIntoViewIfNeeded();
+  const geometry = () => poem.evaluate(node => {
+    const targets = [...node.querySelectorAll('[data-poem-canonical-word]')];
+    return [...node.querySelectorAll('[data-poem-visual] > div > span')].every((word, i) => {
+      const style = getComputedStyle(word);
+      const a = word.getBoundingClientRect(), b = targets[i].getBoundingClientRect();
+      return style.willChange === 'auto' && style.filter === 'none' && style.opacity === '1' &&
+        Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.width - b.width) <= 1;
+    });
+  });
+  const colour = word => word.evaluate(n => getComputedStyle(n).color);
+  await expect.poll(geometry).toBe(true);
+  const rest = await colour(ink.nth(1));
+  await words.nth(1).dispatchEvent('pointerover', { pointerType: 'touch' });
+  await words.nth(1).dispatchEvent('pointerover', { pointerType: 'mouse', buttons: 1 });
+  await words.first().hover();
+  await expect(ink.first()).toHaveCSS('color', 'rgb(245, 230, 163)');
+  expect(await geometry()).toBe(true);
+  expect(await colour(ink.nth(1))).toBe(rest);
+  await page.mouse.down();
+  try {
+    await expect(ink.first()).toHaveCSS('text-decoration-line', 'none');
+    await expect(ink.first()).toHaveCSS('color', 'rgb(212, 175, 55)');
+  } finally {
+    await page.mouse.up();
+  }
+  expect(await geometry()).toBe(true);
+});
+
 test('kinetic headings expose one readable text layer without naming generic spans', async ({ page }, testInfo) => {
   useChromiumCore(testInfo);
   await page.goto(BASE_URL, { waitUntil: 'networkidle' });
