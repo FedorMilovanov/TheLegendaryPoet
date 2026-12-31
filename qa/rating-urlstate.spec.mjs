@@ -71,8 +71,14 @@ test.describe('ratings canonical URL state', () => {
     await expect(search).toHaveValue('анна ахматова ');
     await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('анна ахматова');
 
-    await page.getByRole('button', { name: /сбросить/i }).click();
+    const reset = page.getByRole('button', { name: /сбросить/i });
+    await expect(reset).toHaveCount(0);
+    await page.getByRole('button', { name: 'Число голосов' }).click();
+    await expect(page).toHaveURL(/sort=votes/);
+    await reset.click();
     await expect(search).toHaveValue('');
+    await expectReaderDefaults(page);
+    await expect(page).toHaveURL(`${BASE_URL}/ratings`);
   });
 
   test('clear keeps focus and history restores a canonical query', async ({ page }) => {

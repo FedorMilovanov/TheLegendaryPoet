@@ -61,7 +61,7 @@ function requestRecord(request, url) {
   };
 }
 
-async function installCommunityBackend(page) {
+async function installCommunityBackend(page, { singleVote = false } = {}) {
   await page.addInitScript(() => {
     globalThis.__TLP_COMMUNITY_TEST_CONFIG__ = {
       url: 'https://community.test.invalid',
@@ -109,7 +109,11 @@ async function installCommunityBackend(page) {
         status: 200,
         headers: corsHeaders(),
         body: JSON.stringify({
-          aggregates: ids.map((id, index) => ({
+          aggregates: singleVote ? [{
+            targetType: 'poet', targetId: ids[0], ratingCount: 1, commentCount: 1,
+            overall: 5, dimensions: { language: 5, depth: 5, legacy: 5, truth: 5 },
+            distribution: { 5: 1 }, deviation: 0,
+          }] : ids.map((id, index) => ({
             targetType: 'poet',
             targetId: id,
             ratingCount: index + 2,
@@ -441,6 +445,31 @@ export function registerCommunityRequestTopologyTests({
       expect(reads[0].body.targetIds.length).toBeGreaterThan(1);
       expect(reads[0].body.targetIds.length).toBeLessThanOrEqual(100);
       expect(readUrls(reads).some((url) => url.includes('/v1/comments'))).toBe(false);
+    });
+
+    test('ratings distinguish a failed batch from zero, then retry with a single vote', async ({ page }, testInfo) => {
+      useAllowedProject(test, testInfo, projects);
+      await installCommunityBackend(page, { singleVote: true });
+      const endpoint = `${COMMUNITY_ORIGIN}/v1/summary/batch`;
+      const unavailable = async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fallback();
+        await route.fulfill({ status: 503, headers: corsHeaders(), body: '{}' });
+      };
+      await page.route(endpoint, unavailable);
+      await page.goto(`${BASE_URL}/ratings`, { waitUntil: 'domcontentloaded' });
+      const summary = page.getByRole('group', { name: 'Сводка рейтинга' });
+      const retry = page.getByRole('button', { name: 'Обновить рейтинг' });
+      await expect(retry).toBeVisible();
+      await expect(summary.getByText('—', { exact: true })).toHaveCount(3);
+      await expect(page.getByText('нет читательских голосов')).toHaveCount(0);
+      await page.unroute(endpoint, unavailable);
+      await retry.click();
+      await expect(retry).toHaveCount(0);
+      await expect(summary).toContainText(/1\s*голос читателя/);
+      await expect(summary).toContainText(/1\s*комментарий/);
+      await expect(summary).toContainText(/1\s*поэт с оценкой/);
+      await expect(page.getByText('Выбор читателей', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('Пока нет данных')).toHaveCount(0);
     });
 
     test('failed community reads never masquerade as genuine zero or empty state', async ({ page }, testInfo) => {

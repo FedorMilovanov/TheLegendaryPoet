@@ -182,7 +182,7 @@ export default function RatingsPage() {
     return { ...dimension, leader };
   });
 
-  const filtersActive = Boolean(query.trim() || tag || ratedOnly || sortBy !== 'reader');
+  const filtersActive = Boolean(tag || ratedOnly || sortBy !== 'reader');
   const syncBadge = (() => {
     if (leaderboard.error) return { Icon: CloudOff, spin: false, className: 'border-amber-400/20 bg-amber-400/8 text-amber-100', text: leaderboard.error };
     if (sync.phase === 'local') return { Icon: ShieldCheck, spin: false, className: 'border-amber-400/20 bg-amber-400/8 text-amber-100/70', text: 'Оценки и комментарии сохранены в этом браузере' };
@@ -194,14 +194,14 @@ export default function RatingsPage() {
   return (
     <div className="min-h-screen bg-[#050505] pb-24 pt-24 lg:pt-28 text-white">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <section className="relative mb-6 grid items-center gap-6 overflow-hidden rounded-[2rem] border border-luxury-gold/15 bg-[image:radial-gradient(circle_at_15%_20%,rgba(212,175,55,0.12),transparent_48%),radial-gradient(circle_at_85%_10%,rgba(0,212,255,0.1),transparent_46%)] p-5 sm:p-8 lg:grid-cols-[1.4fr_1fr] lg:gap-10 lg:p-10">
+        <section className="relative mb-4 grid items-center gap-4 overflow-hidden sm:mb-6 sm:gap-6 rounded-[2rem] border border-luxury-gold/15 bg-[image:radial-gradient(circle_at_15%_20%,rgba(212,175,55,0.12),transparent_48%),radial-gradient(circle_at_85%_10%,rgba(0,212,255,0.1),transparent_46%)] p-4 sm:p-8 lg:grid-cols-[1.4fr_1fr] lg:gap-10 lg:p-10">
           <div className="min-w-0">
-            <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-luxury-gold">
+            <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-luxury-gold sm:mb-3">
               <Trophy aria-hidden size={16} /> Читательский рейтинг
             </div>
-            <h1 className="editorial-title mb-3 text-balance font-serif text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">Поэты <span className="gold-gradient italic">в оценке читателей</span></h1>
+            <h1 className="editorial-title mb-3 text-balance font-serif text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">Поэты <span className="gold-gradient italic">в&nbsp;оценке читателей</span></h1>
             <p className="max-w-xl text-sm leading-relaxed text-cyan-100/80 sm:text-base">
-              Читатели оценивают язык, глубину, наследие и правду. Чтобы занять место в рейтинге, поэту нужно не меньше {READER_RANKING_MIN_VOTES} голосов.
+              Читатели оценивают язык, глубину, наследие и правду. Для места в рейтинге нужны хотя бы {pluralRu(READER_RANKING_MIN_VOTES, 'голос', 'голоса', 'голосов')}.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <div className={`inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs leading-relaxed ${syncBadge.className}`} aria-live="polite">
@@ -211,7 +211,7 @@ export default function RatingsPage() {
               {leaderboard.error && <button type="button" className="min-h-11 text-sm font-bold text-cyan-300 underline underline-offset-4" onClick={() => void leaderboard.retry()}>Обновить рейтинг</button>}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-5 border-t border-cyan-400/15 pt-5 sm:grid-cols-4 lg:grid-cols-2 lg:gap-y-7 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0" role="group" aria-label="Сводка рейтинга">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-cyan-400/15 pt-3 sm:grid-cols-4 sm:gap-x-4 sm:gap-y-5 sm:pt-5 lg:grid-cols-2 lg:gap-y-7 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0" role="group" aria-label="Сводка рейтинга">
             {[
               { icon: Users, value: poets.length, always: true, label: countFormRu(poets.length, 'поэт', 'поэта', 'поэтов') + ' в таблице' },
               { icon: Star, value: totalVotes, label: countFormRu(totalVotes, 'голос читателя', 'голоса читателей', 'голосов читателей') },
@@ -219,23 +219,23 @@ export default function RatingsPage() {
               { icon: BarChart3, value: ratedRows.length, label: countFormRu(ratedRows.length, 'поэт', 'поэта', 'поэтов') + ' с оценкой' },
             ].map(({ icon: Icon, label, value, always }) => (
               <div key={label}>
-                <span className="flex items-center gap-2 font-serif text-3xl font-bold tabular-nums sm:text-4xl">
+                <span className="flex items-center gap-2 font-serif text-2xl font-bold tabular-nums sm:text-4xl">
                   <Icon aria-hidden size={18} className="text-cyan-300" />
                   {leaderboard.resolved || always ? value : '—'}
                 </span>
-                <span className="text-sm leading-snug text-cyan-100/80">{label}</span>
+                <span className="block text-xs leading-snug text-cyan-100/80 sm:text-sm">{label}</span>
               </div>
             ))}
           </div>
         </section>
 
         <section className="mb-6 rounded-[1.75rem] border border-cyan-400/10 bg-[#071018]/60 p-4 sm:p-5">
-          <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2 text-xs font-bold uppercase tracking-[0.1em] text-cyan-200/80"><span className="inline-flex items-center gap-2"><Filter size={15} /> Настройка таблицы</span>{filtersActive && <button type="button" onClick={resetFilters} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 px-3 text-xs text-white/80 transition hover:text-white"><X size={13} /> Сбросить</button>}</div>
+          <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2 text-xs font-bold uppercase tracking-[0.1em] text-cyan-200/80"><span className="inline-flex items-center gap-2"><Filter size={15} /> Фильтры</span>{filtersActive && <button type="button" onClick={resetFilters} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 px-3 text-xs text-white/80 transition hover:text-white"><X size={13} /> Сбросить</button>}</div>
           <div className="mb-4 grid gap-3 lg:grid-cols-[minmax(240px,1fr)_auto]">
             <div className="group relative min-w-0">
               <label className="sr-only" htmlFor="ratings-search">Найти поэта в рейтинге</label>
               <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-100/55 transition group-focus-within:text-cyan-300" />
-              <input ref={searchInput} id="ratings-search" type="search" maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Имя поэта, направление или эпоха" autoComplete="off" spellCheck="false" className="min-h-11 w-full rounded-full border border-cyan-400/15 bg-[#050b12] pl-11 pr-12 text-base text-cyan-100 [&::-webkit-search-cancel-button]:appearance-none outline-none transition placeholder:text-cyan-100/55 focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/10" />
+              <input ref={searchInput} id="ratings-search" type="search" maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поэт или эпоха" autoComplete="off" spellCheck="false" className="min-h-11 w-full rounded-full border border-cyan-400/15 bg-[#050b12] pl-11 pr-12 text-base text-cyan-100 [&::-webkit-search-cancel-button]:appearance-none outline-none transition placeholder:text-cyan-100/55 focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/10" />
               {query && <button type="button" onClick={() => { setQuery(''); searchInput.current?.focus(); }} aria-label="Очистить поиск" className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-cyan-100/80 transition hover:bg-white/[0.06] hover:text-white"><X size={17} /></button>}
             </div>
             <div className="text-xs text-cyan-100/60 lg:self-center" aria-live="polite">Найдено: <strong className="text-white/65">{filtered.length}</strong> из {rows.length}</div>
@@ -270,7 +270,7 @@ export default function RatingsPage() {
                 return <tr key={row.poet.id} data-reader-status={row.votes === 0 ? 'unrated' : row.readerScore === null ? 'sample-pending' : 'qualified'} className="border-b border-cyan-400/7 transition hover:bg-cyan-400/[0.035]">
                 <td className="px-5 py-4"><span className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${readerPlace !== null && readerPlace <= 3 ? 'bg-luxury-gold text-black' : 'bg-luxury-dark-200 text-cyan-100/60'}`}>{readerPlace ?? '—'}</span></td>
                 <td className="px-5 py-4"><Link to={`/poets/${row.poet.id}`} className="group flex items-center gap-3"><img src={asset(row.poet.photo)} alt="" className="h-12 w-12 rounded-full object-cover object-[center_18%] ring-1 ring-luxury-gold/20" /><div><div data-text-spacing-owner="rating-desktop-name" className="font-serif text-lg font-bold text-white transition group-hover:text-luxury-gold">{row.poet.name}</div><div data-text-spacing-owner="rating-desktop-tags" className="max-w-[260px] break-words whitespace-normal text-xs text-cyan-100/60">{row.poet.tags.slice(0, 2).join(' · ')}</div></div></Link></td>
-                <td className="px-5 py-4"><div className="font-bold text-luxury-gold">{row.readerScore === null ? '—' : `${fmt(row.readerScore)} / 5`}</div><div className="text-xs text-cyan-100/75">{row.readerScore === null ? (row.votes === 0 ? 'нет читательских голосов' : `нужно ${READER_RANKING_MIN_VOTES}+ голоса для места`) : 'консервативный индекс выборки'}</div></td>
+                <td className="px-5 py-4"><div className="font-bold text-luxury-gold">{row.readerScore === null ? '—' : `${fmt(row.readerScore)} / 5`}</div><div className="text-xs text-cyan-100/75">{row.readerScore === null ? (row.votes === 0 ? 'нет читательских голосов' : `до места в рейтинге — ${pluralRu(READER_RANKING_MIN_VOTES - row.votes, 'голос', 'голоса', 'голосов')}`) : 'консервативный индекс выборки'}</div></td>
                 <td className="px-5 py-4 text-cyan-100/70">{row.rawScore === null ? '—' : `${fmt(row.rawScore)} / 5`}</td>
                 <td className="px-5 py-4 text-cyan-100/60">{row.votes}</td>
                 <td className="px-5 py-4 text-cyan-100/60">{row.comments}</td>
