@@ -24,9 +24,11 @@ const recordContour = (record) => {
 };
 
 const animatedLifetime = 'animated modal exit lifetime';
+const newReaderFocus = 'new reader focus survives dialog cleanup';
 const suites = [
   { id: 'animated-modal-exit-lifetime', file: 'qa/reader-journeys.spec.mjs', grep: animatedLifetime },
-  { id: 'reader-journeys', file: 'qa/reader-journeys.spec.mjs', grep: `^(?!.*${animatedLifetime})` },
+  { id: 'new-reader-focus-cleanup', file: 'qa/reader-journeys.spec.mjs', grep: newReaderFocus },
+  { id: 'reader-journeys', file: 'qa/reader-journeys.spec.mjs', grep: `^(?!.*(?:${animatedLifetime}|${newReaderFocus}))` },
   { id: 'memory-places', file: 'qa/memory-places.spec.mjs' },
   { id: 'mobile-platforms', file: 'qa/mobile-platforms.spec.mjs' },
   { id: 'poets-status', file: 'qa/poets-status.spec.mjs' },
