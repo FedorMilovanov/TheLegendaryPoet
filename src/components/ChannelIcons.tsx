@@ -84,57 +84,23 @@ export function VKIcon({ className = 'h-5 w-5' }: IconProps) {
   );
 }
 
-/**
- * BookMonogram — premium catalog/book sign.
- */
+// Internal destinations inherit the theme's functional ink in both palettes.
 export function BookMonogramIcon({ className = 'h-5 w-5' }: IconProps) {
   return (
-    <motion.svg
-      viewBox="0 0 72 72"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-      whileHover="hover"
-      initial="rest"
-    >
-      <defs>
-        <linearGradient id="bookGrad" x1="12" y1="10" x2="60" y2="62">
-          <stop offset="0" stopColor="#c9fbff" />
-          <stop offset="0.48" stopColor="#2ed8ff" />
-          <stop offset="1" stopColor="#1f88ff" />
-        </linearGradient>
-      </defs>
-      <motion.path
-        variants={{ rest: { opacity: 0.48 }, hover: { opacity: 0.8, x: -2, y: -2 } }}
-        d="M16 14h9.5c2.2 0 4 1.8 4 4v40H20c-2.2 0-4-1.8-4-4V14Z"
-        fill="url(#bookGrad)"
-      />
-      <motion.path
-        variants={{ rest: { opacity: 0.34 }, hover: { opacity: 0.6, x: 2, y: 2 } }}
-        d="M42.5 14H56v40c0 2.2-1.8 4-4 4h-9.5V14Z"
-        fill="url(#bookGrad)"
-      />
-      <motion.path
-        variants={{ rest: { scale: 1 }, hover: { scale: 1.05 } }}
-        style={{ transformOrigin: 'center' }}
-        d="M31 13.5h10v45H31v-45Z"
-        fill="url(#bookGrad)"
-      />
-      <motion.path
-        variants={{ rest: { opacity: 0.72 }, hover: { opacity: 1 } }}
-        d="M20.5 23H25M20.5 31H25M47 23h4.5M47 31h4.5"
-        stroke="#e8feff"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      <motion.path
-        variants={{ rest: { scale: 1 }, hover: { scale: 1.1 } }}
-        style={{ transformOrigin: 'center' }}
-        d="M31 18c1.7-1.4 3.4-2.1 5-2.1s3.3.7 5 2.1"
-        stroke="white"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </motion.svg>
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M32 17Q21 10 8 13v34q13-3 24 4 11-7 24-4V13q-13-3-24 4Zm0 0v34" fill="currentColor" fillOpacity=".1" />
+      <path d="M4 19v33q16-2 28 3 12-5 28-3V19M15 22q6 0 11 2m-11 5q6 0 11 2m-11 5q6 0 9 1M38 24q5-2 11-2m-11 9q5-2 11-2" />
+      <path d="M41 12v8l3-2 3 2v-9" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function HallIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M6 22 32 8l26 14H6Zm5 4h42M9 49h46M5 54h54" fill="currentColor" fillOpacity=".12" />
+      <path d="M14 30v15m5-15v15m26-15v15m5-15v15M26 45v-9a6 6 0 0 1 12 0v9" />
+      <circle cx="32" cy="16.5" r="1.5" />
+    </svg>
   );
 }

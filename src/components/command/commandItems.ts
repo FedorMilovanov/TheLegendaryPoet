@@ -52,7 +52,7 @@ export interface CommandSectionPresentation {
 
 export const commandSectionPresentations = {
   home: { label: 'Главная', description: 'Обложка проекта' },
-  hall: { label: 'Зал поэтов', description: 'Иммерсивный музейный раздел в разработке' },
+  hall: { label: 'Зал поэтов', description: 'Пройти от входа до витрин Пушкина' },
   poets: { label: 'Поэты', description: 'Каталог поэтов' },
   ratings: { label: 'Рейтинг поэтов', description: 'Сводная таблица оценок и комментариев читателей' },
   articles: { label: 'Статьи', description: 'Материалы и анализы' },

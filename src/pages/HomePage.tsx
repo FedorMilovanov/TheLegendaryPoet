@@ -6,9 +6,9 @@ import { canonicalPoemCount, poets, musicTracks } from '../data/poets';
 import { getBrowserEssayCatalog } from '../data/essays/browserEssayData';
 import PoetCard from '../components/PoetCard';
 import MagneticButton from '../components/MagneticButton';
-import { BookMonogramIcon, RutubeIcon, YouTubeIcon, VKIcon } from '../components/ChannelIcons';
+import { BookMonogramIcon, HallIcon, RutubeIcon, YouTubeIcon, VKIcon } from '../components/ChannelIcons';
 import HeroPoetWindow from '../components/home/HeroPoetWindow';
-import { ArrowRight, Quote, BookOpen, FileText, AudioWaveform, Star, Sparkles } from '../components/PremiumIcons';
+import { ArrowRight, Quote, BookOpen, FileText, AudioWaveform, Star } from '../components/PremiumIcons';
 import KineticText from '../components/KineticText';
 import Reveal from '../components/Reveal';
 import PoemOfDay from '../components/PoemOfDay';
@@ -44,7 +44,8 @@ function HeroTitle() {
 
   return (
     <h1
-      className="hero-title-lockup hero-title-crisp editorial-title mb-8 flex w-full flex-col items-center overflow-visible px-6 font-serif text-[clamp(2.8rem,12vw,9.25rem)] font-bold leading-[0.95] sm:px-10"
+      aria-label="THE LEGENDARY POET"
+      className="hero-title-lockup hero-title-crisp editorial-title flex w-full items-center justify-center overflow-visible font-serif font-bold leading-[0.95]"
       onPointerLeave={() => setHoveredWord(null)}
     >
       {words.map((w) => {
@@ -98,6 +99,13 @@ function HeroTitle() {
   );
 }
 
+const heroCard = 'group relative flex h-full min-h-[132px] flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border bg-gradient-to-br via-transparent to-transparent px-2 py-4 text-center backdrop-blur-md transition-all duration-300 lg:min-h-[152px]';
+const heroCardMotion = {
+  whileHover: { scale: 1.055, y: -6 },
+  whileTap: { scale: 0.965 },
+  transition: { type: 'spring' as const, stiffness: 420, damping: 22 },
+};
+
 function HeroSection() {
   return (
     <section className="home-hero-section relative min-h-[100svh] overflow-hidden bg-[#020811] pt-24">
@@ -106,9 +114,9 @@ function HeroSection() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#050505]/20 via-transparent to-[#050505]" />
         <div className="absolute inset-x-0 top-24 mx-auto h-[460px] max-w-6xl rounded-full bg-cyan-500/10 blur-[90px]" />
       </div>
-      <div className="home-hero-content relative z-10 mx-auto flex min-h-[calc(100svh-6rem)] max-w-7xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6 lg:px-8">
+      <div className="home-hero-content relative z-10 mx-auto flex min-h-[calc(100svh-6rem)] max-w-7xl flex-col items-center justify-center px-4 py-8 text-center sm:px-6 lg:px-8">
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }} className="w-full">
-          <div className="hero-poet-gallery mx-auto mb-16 max-w-5xl">
+          <div className="hero-poet-gallery mx-auto mb-8 max-w-5xl">
             <div className="hero-poet-grid grid items-end gap-4 sm:gap-5 lg:gap-7">
               {heroPoets.map((poet, index) => (
                 <HeroPoetWindow key={poet.id} poet={poet} index={index} />
@@ -116,43 +124,43 @@ function HeroSection() {
             </div>
           </div>
           <HeroTitle />
-          <p className="mx-auto mb-10 max-w-3xl font-serif text-xl italic tracking-wide text-cyan-100/70 md:text-2xl">
-            <span className="neon-blue-gradient neon-glow-text">"Я памятник себе воздвиг нерукотворный..."</span> — исследуем судьбы, тексты и духовные поиски великих поэтов сквозь призму истории и веры.
+          <p className="mx-auto mb-6 max-w-3xl text-balance font-serif text-lg italic leading-snug text-cyan-100/80 md:text-2xl">
+            <span className="neon-blue-gradient neon-glow-text">«Я памятник себе воздвиг нерукотворный…»</span><br />Исследуем судьбы, тексты и духовные поиски великих поэтов сквозь призму истории и веры.
           </p>
-          <div className="mx-auto mt-2 grid w-full max-w-5xl grid-cols-2 gap-4 sm:grid-cols-5 lg:gap-5">
-            <motion.div whileHover={{ scale: 1.055, y: -6 }} whileTap={{ scale: 0.965 }} transition={{ type: 'spring', stiffness: 420, damping: 22 }}>
-              <Link to="/poets" className="group relative flex min-h-[132px] flex-col items-center justify-center gap-2.5 overflow-hidden rounded-2xl border border-cyan-400/12 bg-gradient-to-br from-cyan-500/8 via-transparent to-transparent px-4 py-5 text-center backdrop-blur-md transition-all duration-300 hover:border-cyan-400/30 hover:shadow-[0_0_40px_rgba(0,212,255,0.15)] sm:min-h-[160px] sm:gap-3 sm:px-5 sm:py-7">
+          <div className="hero-links mx-auto grid w-full max-w-5xl grid-cols-2 gap-3 sm:grid-cols-5 lg:gap-5">
+            <motion.div {...heroCardMotion}>
+              <Link to="/poets" className={`${heroCard} border-cyan-400/12 from-cyan-500/8 hover:border-cyan-400/30 hover:shadow-[0_0_40px_rgba(0,212,255,0.15)]`}>
                 <BookMonogramIcon className="h-14 w-14 text-cyan-300 drop-shadow-[0_0_20px_rgba(0,212,255,0.42)] transition-transform duration-500 group-hover:scale-[1.1] group-hover:-rotate-2" />
                 <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-cyan-100 transition-colors group-hover:text-white">Каталог</span>
-                <span className="text-[9px] font-medium text-cyan-100/52 transition-colors group-hover:text-cyan-100/58">Исследовать поэтов</span>
+                <span className="text-xs font-medium text-cyan-100/75 transition-colors group-hover:text-cyan-100">Исследовать поэтов</span>
               </Link>
             </motion.div>
-            <motion.div whileHover={{ scale: 1.055, y: -6 }} whileTap={{ scale: 0.965 }} transition={{ type: 'spring', stiffness: 420, damping: 22 }}>
-              <Link to="/hall" className="group relative flex min-h-[132px] flex-col items-center justify-center gap-2.5 overflow-hidden rounded-2xl border border-luxury-gold/12 bg-gradient-to-br from-luxury-gold/8 via-transparent to-transparent px-4 py-5 text-center backdrop-blur-md transition-all duration-300 hover:border-luxury-gold/30 hover:shadow-[0_0_40px_rgba(212,175,55,0.15)] sm:min-h-[160px] sm:gap-3 sm:px-5 sm:py-7">
-                <Sparkles className="h-14 w-14 text-luxury-gold drop-shadow-[0_0_20px_rgba(212,175,55,0.42)] transition-transform duration-500 group-hover:scale-[1.1] group-hover:rotate-12" size={56} />
+            <motion.div {...heroCardMotion}>
+              <Link to="/hall" className={`${heroCard} border-luxury-gold/12 from-luxury-gold/8 hover:border-luxury-gold/30 hover:shadow-[0_0_40px_rgba(212,175,55,0.15)]`}>
+                <HallIcon className="h-14 w-14 text-luxury-gold drop-shadow-[0_0_20px_rgba(212,175,55,0.42)] transition-transform duration-500 group-hover:scale-[1.1] group-hover:rotate-2" />
                 <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-luxury-gold-light/90 transition-colors group-hover:text-luxury-gold-light">Зал Поэтов</span>
-                <span className="text-[9px] font-medium text-cyan-100/52 transition-colors group-hover:text-cyan-100/58">В разработке</span>
+                <span className="text-xs font-medium text-cyan-100/75 transition-colors group-hover:text-cyan-100">Пройти маршрут</span>
               </Link>
             </motion.div>
-            <motion.div whileHover={{ scale: 1.055, y: -6 }} whileTap={{ scale: 0.965 }} transition={{ type: 'spring', stiffness: 420, damping: 22 }}>
-              <a href="https://youtube.com/@TheLegendaryPoet" target="_blank" rel="noopener noreferrer" className="group relative flex min-h-[132px] flex-col items-center justify-center gap-2.5 overflow-hidden rounded-2xl border border-red-500/12 bg-gradient-to-br from-red-500/8 via-transparent to-transparent px-4 py-5 text-center backdrop-blur-md transition-all duration-300 hover:border-red-400/30 hover:shadow-[0_0_40px_rgba(255,0,51,0.15)] sm:min-h-[160px] sm:gap-3 sm:px-5 sm:py-7">
+            <motion.div {...heroCardMotion}>
+              <a href="https://youtube.com/@TheLegendaryPoet" target="_blank" rel="noopener noreferrer" className={`${heroCard} border-red-500/12 from-red-500/8 hover:border-red-400/30 hover:shadow-[0_0_40px_rgba(255,0,51,0.15)]`}>
                 <YouTubeIcon className="h-14 w-14 drop-shadow-[0_0_20px_rgba(255,0,51,0.42)] transition-transform duration-500 group-hover:scale-[1.1]" />
                 <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-red-200/90 transition-colors group-hover:text-red-100">YouTube</span>
-                <span className="text-[9px] font-medium text-cyan-100/52 transition-colors group-hover:text-cyan-100/58">Смотреть видео</span>
+                <span className="text-xs font-medium text-cyan-100/75 transition-colors group-hover:text-cyan-100">Смотреть видео</span>
               </a>
             </motion.div>
-            <motion.div whileHover={{ scale: 1.055, y: -6 }} whileTap={{ scale: 0.965 }} transition={{ type: 'spring', stiffness: 420, damping: 22 }}>
-              <a href="https://rutube.ru/channel/74579453" target="_blank" rel="noopener noreferrer" className="group relative flex min-h-[132px] flex-col items-center justify-center gap-2.5 overflow-hidden rounded-2xl border border-sky-400/12 bg-gradient-to-br from-sky-500/8 via-transparent to-transparent px-4 py-5 text-center backdrop-blur-md transition-all duration-300 hover:border-sky-300/30 hover:shadow-[0_0_40px_rgba(18,204,237,0.15)] sm:min-h-[160px] sm:gap-3 sm:px-5 sm:py-7">
+            <motion.div {...heroCardMotion}>
+              <a href="https://rutube.ru/channel/74579453" target="_blank" rel="noopener noreferrer" className={`${heroCard} border-sky-400/12 from-sky-500/8 hover:border-sky-300/30 hover:shadow-[0_0_40px_rgba(18,204,237,0.15)]`}>
                 <RutubeIcon className="h-14 w-14 drop-shadow-[0_0_20px_rgba(18,204,237,0.42)] transition-transform duration-500 group-hover:scale-[1.08]" />
                 <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-sky-200/90 transition-colors group-hover:text-sky-100">Rutube</span>
-                <span className="text-[9px] font-medium text-cyan-100/52 transition-colors group-hover:text-cyan-100/58">Канал проекта</span>
+                <span className="text-xs font-medium text-cyan-100/75 transition-colors group-hover:text-cyan-100">Канал проекта</span>
               </a>
             </motion.div>
-            <motion.div whileHover={{ scale: 1.055, y: -6 }} whileTap={{ scale: 0.965 }} transition={{ type: 'spring', stiffness: 420, damping: 22 }}>
-              <a href="https://vk.com/thelegendarypoet" target="_blank" rel="noopener noreferrer" className="group relative flex min-h-[132px] flex-col items-center justify-center gap-2.5 overflow-hidden rounded-2xl border border-blue-500/12 bg-gradient-to-br from-blue-500/8 via-transparent to-transparent px-4 py-5 text-center backdrop-blur-md transition-all duration-300 hover:border-blue-400/30 hover:shadow-[0_0_40px_rgba(7,119,255,0.15)] sm:min-h-[160px] sm:gap-3 sm:px-5 sm:py-7">
+            <motion.div {...heroCardMotion}>
+              <a href="https://vk.com/thelegendarypoet" target="_blank" rel="noopener noreferrer" className={`${heroCard} border-blue-500/12 from-blue-500/8 hover:border-blue-400/30 hover:shadow-[0_0_40px_rgba(7,119,255,0.15)]`}>
                 <VKIcon className="h-14 w-14 drop-shadow-[0_0_20px_rgba(7,119,255,0.42)] transition-transform duration-500 group-hover:scale-[1.1]" />
                 <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-blue-200/90 transition-colors group-hover:text-blue-100">ВКонтакте</span>
-                <span className="text-[9px] font-medium text-cyan-100/52 transition-colors group-hover:text-cyan-100/58">Сообщество</span>
+                <span className="text-xs font-medium text-cyan-100/75 transition-colors group-hover:text-cyan-100">Сообщество</span>
               </a>
             </motion.div>
           </div>

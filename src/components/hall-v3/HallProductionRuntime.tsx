@@ -21,6 +21,14 @@ type LayoutAuthority = {
 };
 
 const CAMERA_STOPS = ['entryReveal', 'orientation', 'firstTransition', 'pushkinApproach', 'pushkinViewing', 'reverseExit'] as const;
+const STOP_LABELS: Record<(typeof CAMERA_STOPS)[number], string> = {
+  entryReveal: 'Вход в зал',
+  orientation: 'Общий вид',
+  firstTransition: 'Поворот к витринам',
+  pushkinApproach: 'У витрин Пушкина',
+  pushkinViewing: 'Осмотр витрин',
+  reverseExit: 'Обратный путь',
+};
 
 function asVec2(value: readonly number[], label: string): Vec2 {
   if (value.length !== 2 || value.some((entry) => !Number.isFinite(entry))) throw new Error(`${label} must contain two finite numbers`);
@@ -99,14 +107,15 @@ export function HallProductionRuntime() {
     const host = hostRef.current;
     if (!host) return;
     let disposed = false;
-    let animationFrame = 0;
+    let animationFrame: number | null = null;
     let cleanupRuntime = () => {};
 
     const fallback = (fallbackReason: string) => {
       if (disposed) return;
       cleanupRuntime();
       cleanupRuntime = () => {};
-      if (animationFrame) cancelAnimationFrame(animationFrame);
+      if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+      applyStopRef.current = () => {};
       host.replaceChildren();
       setReason(fallbackReason);
       setMode('fallback');
@@ -129,6 +138,8 @@ export function HallProductionRuntime() {
         return;
       }
 
+      cleanupRuntime = () => renderer.dispose();
+      renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.shadowMap.enabled = false;
@@ -210,6 +221,12 @@ export function HallProductionRuntime() {
         toTarget: InstanceType<typeof THREE.Vector3>;
       } = null;
 
+      // Schedule only a camera move, a geometry change or the first paint.
+      // Coalesce resize and navigation events into the same animation frame.
+      const invalidate = () => {
+        if (!disposed && animationFrame === null) animationFrame = requestAnimationFrame(frame);
+      };
+
       const applyStop = (index: number) => {
         const normalized = (index + CAMERA_STOPS.length) % CAMERA_STOPS.length;
         stopIndexRef.current = normalized;
@@ -219,6 +236,7 @@ export function HallProductionRuntime() {
         const toPosition = mapPosition(witness.position);
         const toTarget = mapPosition(witness.target);
         setCurrentStop(name);
+        invalidate();
         if (reducedMotion) {
           transition = null;
           camera.position.copy(toPosition);
@@ -247,21 +265,15 @@ export function HallProductionRuntime() {
         renderer.setSize(width, height, false);
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
+        invalidate();
       };
       const onContextLost = (event: Event) => {
         event.preventDefault();
         fallback('webgl-context-lost');
       };
-      window.addEventListener('resize', onResize, { passive: true });
-      renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-      cleanupRuntime = () => {
-        window.removeEventListener('resize', onResize);
-        renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
-      };
-      onResize();
-
       let firstFrame = true;
       const frame = (now: number) => {
+        animationFrame = null;
         if (disposed) return;
         if (transition) {
           const elapsed = Math.min(1, (now - transition.start) / transition.duration);
@@ -277,27 +289,29 @@ export function HallProductionRuntime() {
           setReason(null);
           setMode('webgl');
         }
-        animationFrame = requestAnimationFrame(frame);
+        if (transition) invalidate();
       };
-      animationFrame = requestAnimationFrame(frame);
 
-      cleanupRuntime = (() => {
-        const previous = cleanupRuntime;
-        return () => {
-          previous();
-          if (animationFrame) cancelAnimationFrame(animationFrame);
-          scene.traverse((object) => {
-            if (object instanceof THREE.Mesh || object instanceof THREE.Line) object.geometry?.dispose();
-          });
-          architectureMaterial.dispose();
-          floorMaterial.dispose();
-          exhibitMaterial.dispose();
-          caseMaterial.dispose();
-          routeMaterial.dispose();
-          renderer.dispose();
-          renderer.domElement.remove();
-        };
-      })();
+      const observer = new ResizeObserver(onResize);
+      observer.observe(host);
+      renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+      cleanupRuntime = () => {
+        observer.disconnect();
+        renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+        if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+        scene.traverse((object) => {
+          if (object instanceof THREE.Mesh || object instanceof THREE.Line) object.geometry?.dispose();
+        });
+        architectureMaterial.dispose();
+        floorMaterial.dispose();
+        exhibitMaterial.dispose();
+        caseMaterial.dispose();
+        routeMaterial.dispose();
+        renderer.dispose();
+        renderer.domElement.remove();
+      };
+      onResize();
     };
 
     void start().catch(() => fallback('runtime-initialization-failed'));
@@ -311,36 +325,38 @@ export function HallProductionRuntime() {
   const move = (delta: number) => applyStopRef.current(stopIndexRef.current + delta);
 
   return (
-    <section className="hall-stage relative overflow-hidden bg-[#090909]" data-hall-production-mode={mode}>
+    <section className="hall-stage relative overflow-hidden bg-[#090909]" data-hall-production-mode={mode}
+      data-hall-layout="H3/R1/L0/UV0" data-hall-stop={currentStop} data-hall-fallback={reason ?? undefined}>
       <div ref={hostRef} className="absolute inset-0" aria-hidden={mode !== 'webgl'} />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_24%,rgba(212,175,55,0.11),transparent_34%),linear-gradient(to_bottom,rgba(0,0,0,0.05),rgba(0,0,0,0.72))]" aria-hidden="true" />
 
       <div className="relative z-10 flex min-h-[inherit] flex-col justify-between gap-6 p-5 md:p-8">
         <div className="max-w-xl rounded-2xl border border-white/10 bg-black/55 p-5 backdrop-blur-md md:p-6">
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.32em] text-luxury-gold">Hall v3 · H3 / R1 / L0 / UV0</p>
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.32em] text-luxury-gold">Первый маршрут</p>
           <h1 className="font-serif text-3xl font-bold text-white md:text-5xl">Зал Поэтов</h1>
           <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/70 md:text-base">
-            Пространство первого музейного среза работает прямо в браузере. Исторические изображения пока не подменяются: на их местах стоят нейтральные экспозиционные объекты до окончательного решения по источникам и атрибуции.
+            От входа к витринам Пушкина. Пока мы проверяем источники, места будущих экспонатов обозначены макетами.
           </p>
         </div>
 
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="max-w-md rounded-2xl border border-white/10 bg-black/60 p-4 text-sm text-white/75 backdrop-blur-md">
-            {mode === 'fallback' ? (
-              <>
-                <p className="font-semibold text-white">Доступная версия зала</p>
-                <p className="mt-1">3D недоступен ({reason ?? 'unknown'}). Маршрут сохранён текстово: вход → ориентация → переход → подход к Пушкину → просмотр → выход.</p>
-              </>
-            ) : (
-              <>
-                <p className="font-semibold text-white">Точка маршрута: {currentStop}</p>
-                <p className="mt-1">Управление намеренно экскурсионное — без свободного FPS-перемещения.</p>
-              </>
-            )}
-            <p className="sr-only" aria-live="polite">{mode === 'fallback' ? `3D недоступен: ${reason ?? 'unknown'}` : `Текущая точка маршрута: ${currentStop}`}</p>
+            <div role="status" aria-atomic="true">
+              {mode === 'fallback' ? (
+                <>
+                  <p className="font-semibold text-white">Доступная версия зала</p>
+                  <p className="mt-1">{reason === 'webgl-context-lost' ? 'Показ 3D прервался.' : 'Сцена 3D недоступна.'} От входа открывается общий вид зала. Пройдите по отмеченной линии к витринам Пушкина. После осмотра поверните к выходу.</p>
+                </>
+              ) : mode === 'loading' ? 'Открываем зал…' : (
+                <>
+                  <p className="font-semibold text-white">{STOP_LABELS[currentStop]}</p>
+                  <p className="mt-1">Остановка {CAMERA_STOPS.indexOf(currentStop) + 1} из {CAMERA_STOPS.length}. Выберите «Дальше» или «Назад».</p>
+                </>
+              )}
+            </div>
           </div>
 
-          {mode !== 'fallback' && (
+          {mode === 'webgl' && (
             <div className="flex gap-2" aria-label="Навигация по залу">
               <button type="button" onClick={() => move(-1)} className="rounded-full border border-white/20 bg-black/60 px-5 py-3 text-sm font-semibold text-white transition hover:border-luxury-gold/60 hover:text-luxury-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-luxury-gold">
                 Назад
