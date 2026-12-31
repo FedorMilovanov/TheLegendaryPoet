@@ -1477,7 +1477,7 @@ for (const theme of ['dark', 'light']) for (const mobile of [false, true]) {
         { label: 'пояснение сортировки и фильтра', locator: panel.getByText(/^Все доступные комментарии загружены;/).first() },
         { label: 'кнопка догрузки', locator: panel.locator('button', { hasText: /^Показать ещё \d+$/ }).first() },
         { label: 'неактивный фильтр по типу', locator: panel.locator('[aria-label="Фильтр загруженных комментариев по типу"] button[aria-pressed="false"]').first() },
-        { label: 'сводка оценок', locator: panel.getByText(/^\d+ оценок · /).first() },
+        { label: 'сводка оценок', locator: panel.getByText(/^\d+ (?:оценка|оценки|оценок) · /).first() },
         { label: 'строка синхронизации: локальный режим', locator: panel.locator('p[role="status"] span').first() },
       ];
       const measurements = [];

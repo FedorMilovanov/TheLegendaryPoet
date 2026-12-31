@@ -3,6 +3,7 @@ import { Home, RotateCw, WifiOff } from 'lucide-react';
 import { Link } from './ui/Link';
 import { titleCase } from '../utils/titleCase';
 import { applyTransientDiscoveryHead } from '../routes/discoveryHead';
+import { isChunkLoadFailure, rearmFailedRoutes } from '../routes/routeModules';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -15,15 +16,11 @@ interface ErrorBoundaryState {
   chunkFailure: boolean;
 }
 
-function looksLikeChunkFailure(error: Error) {
-  return /ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i.test(`${error.name}: ${error.message}`);
-}
-
 export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false, chunkFailure: false };
 
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, chunkFailure: looksLikeChunkFailure(error) };
+    return { hasError: true, chunkFailure: isChunkLoadFailure(error) };
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo) {
@@ -34,6 +31,7 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
 
   componentDidUpdate(prevProps: ErrorBoundaryProps) {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      rearmFailedRoutes();
       this.setState({ hasError: false, chunkFailure: false });
     }
   }

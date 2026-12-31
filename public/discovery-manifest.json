@@ -122,7 +122,7 @@
       "routeId": "home",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "6e97049f522414b2bebba5649468ac6803cb90b949de95ab04d4cd06babc04b3"
+      "fingerprint": "a1ca510cbfff01b03c3b1769b5e741711633a69b58ece24b75c75b62d5d8316f"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/",
@@ -130,7 +130,7 @@
       "routeId": "poets",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "8912c0dc68bfff95bacb538dfd36f3ae1807cabec44e0d3e4df4fc7ca1aa13c7"
+      "fingerprint": "4582f1ecc6a2d6aef98d26c9648490c01b0d1aefaeb378864fd49a501017c020"
     },
     {
       "url": "https://thelegendarypoet.ru/ratings/",
@@ -138,7 +138,7 @@
       "routeId": "ratings",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "975f7032842aeabd7dd7189f04c58287f805a94e68113ae5da829424b970f491"
+      "fingerprint": "e7e3f487c3409945922f5f351ba18becef7b7f9ef119b24d1656097b4a3723af"
     },
     {
       "url": "https://thelegendarypoet.ru/articles/",
@@ -146,7 +146,7 @@
       "routeId": "articles",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "ec54ccef0dc7be8c8b225ac099f89ea1650ffe634a8299b5f1d546966f15d72a"
+      "fingerprint": "c373430550ade9ee36fb4e940a46cb863623ac20385d5fca4fdc42f4b7b4570b"
     },
     {
       "url": "https://thelegendarypoet.ru/music/",
@@ -154,7 +154,7 @@
       "routeId": "music",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c0d4ac2deb4c4553c38a19b4aca150190f0001c8eca1aeb471e2ccc8cc26833c"
+      "fingerprint": "0e9104aeaf56d74623574dd4b4350c6585509ac0cdeaa326e5c1afd30bd468aa"
     },
     {
       "url": "https://thelegendarypoet.ru/about/",
@@ -162,7 +162,7 @@
       "routeId": "about",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "0b6e75162a47027816826e120fa7aef0b0ee7f02d2f272ae67ed968ab8925d2c"
+      "fingerprint": "a7f21873e9e22f9266bf6aab128e181dd1506cf09b9f44596db971ab5112ecd0"
     },
     {
       "url": "https://thelegendarypoet.ru/editorial-policy/",
@@ -170,7 +170,7 @@
       "routeId": "editorial-policy",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "2d70ec583761b35bca88b3230bc385f77010875c211a123b983911717d0c8e58"
+      "fingerprint": "ca321216e25e93c7458da6cfd357fe5bb2a9be8b0e279d1aba4bb45983e7379e"
     },
     {
       "url": "https://thelegendarypoet.ru/privacy/",
@@ -178,7 +178,7 @@
       "routeId": "privacy",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "87144851f885e408204ecf762be419f6fbbd38385372fb27f698927c3f0103e7"
+      "fingerprint": "2e69e5ee9942cbba25c82f8e314a091f3003bf1e97274fce89bf2b61b37b4f51"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/fet-perepletis-novyi-god/",
@@ -186,7 +186,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-11-27",
-      "fingerprint": "2d3e18bd992f27fbc237ec95dbdbbcf547461df4a1155a6ee7d1f0946a54c26b"
+      "fingerprint": "3551969859cdda757d2050ebbf480dfb1a3ad2a78965c7ba9aee497233a68fdd"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/fet-siyala-noch/",
@@ -194,7 +194,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-12-01",
-      "fingerprint": "c05a9377a604ed476d76667b36f186e1e9a6ba878554880805639774e59f861a"
+      "fingerprint": "a3051cbee28bf10efca930da09c8367a5b49d3526b9e645801c6f6121716eda6"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/simonov-syn-artillerista-realnaya-istoriya/",
@@ -202,7 +202,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-10-15",
-      "fingerprint": "ffe6706598737f5824ac88d74d8c311c951da52531ba2f73b43616fb92c71813"
+      "fingerprint": "a30be566c535ffc19b4282ca4aeb60c52db8edd3ea9fda408a1c3e3d8eae7ac3"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/galina-benislavskaya-yesenin-manuscripts-publishing-archive/",
@@ -210,7 +210,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-09-06",
-      "fingerprint": "599ca0e5841ec407723174feafb81150d4dd5fe4b592eb881473b0b87aa820a5"
+      "fingerprint": "7d5816fa657ffa2365051c751c9deb8d1a6b5b5195246621f1437c419c314687"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/vykhozhu-odin-ya-na-dorogu-lermontov/",
@@ -218,7 +218,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-04",
-      "fingerprint": "3d0b5b486b7a8e7d93c3a7789738adad2b0c0738140d176f72d92e529f01266f"
+      "fingerprint": "988f07100ff939d6ce532ebc90dcf688b1e859075601d9deb63514bcefc1c907"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/pushkin-lermontov-dva-proroka/",
@@ -226,7 +226,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-11-05",
-      "fingerprint": "bbd4534d2ff84e54b19b2cc8c796dcb14d2babf64213dcec76c82c12bbc4f954"
+      "fingerprint": "e65b2edcb1f29cd86181d49418013b6dda5baeb0cf029fbef2e270073dff78fe"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/yesenin-kutezhi/",
@@ -234,7 +234,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-07-12",
-      "fingerprint": "b3cbcd18bb013a2bd94bd64e380c5d447ac808d3b906b9339c8123397e310055"
+      "fingerprint": "90b87212b08f2affcb6691df6c4b49f7d4d56a009429f2e6eb58244905b40e90"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/sergei-yesenin-1895-1921/",
@@ -242,7 +242,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-10-15",
-      "fingerprint": "3c1d8cf6ffd90feb170640bbe2dcf950848c3cd14ab07d2bac3831e180606d09"
+      "fingerprint": "95b1612f2013e2317cd5ff61f12fdcc82037d48bd8fde1ba476541bdbc041b4d"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/sergei-yesenin-1921-1925/",
@@ -250,7 +250,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-10-24",
-      "fingerprint": "a023ecafb598079feebce24e6aa85ec25883403dea3e248a812596c9667f0134"
+      "fingerprint": "5c5c82d9c5d511f587f5318b045068698db7953eb39da29879be1468540c6f93"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/yesenin-duncan-first-meeting-documents/",
@@ -258,7 +258,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-05",
-      "fingerprint": "d6c17096413523f0fe2e7f891efdb15de14b289632d007b5db4f9994d06e07a8"
+      "fingerprint": "bed4c6120ecef7c182ac8feafe6b21cc18373e79f0808cf8a2c9d79e89b04158"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/mayakovsky-before-revolution/",
@@ -266,7 +266,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-04",
-      "fingerprint": "4f75f55d1d7da0fc785f68aa1489b6bbe095e954693af0f0e2ada45020a2392c"
+      "fingerprint": "2bd87e675ea524eeec23b9b7ee17b812b6f2f8fc919837988fb8a74553b2af66"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/mayakovsky-gromovoy/",
@@ -274,7 +274,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-04",
-      "fingerprint": "be2a4d0417f505bc75f30c55f42891f30201b99a0f9875d7d4b8421b450842e1"
+      "fingerprint": "aa3915eb1f3367cb5956dd737617140326813de096f5c316becefbad6bb3026b"
     },
     {
       "url": "https://thelegendarypoet.ru/essays/brik-case/",
@@ -282,7 +282,7 @@
       "routeId": "essay",
       "state": "ready",
       "lastmod": "2026-08-04",
-      "fingerprint": "6c85fdc11a93015f4b515bc64797be0bd95dae44b58300b23b83c58ec2ff3319"
+      "fingerprint": "6f92f9dae5b5a77e47096228433f865914666e0e5cc7bf330293d3ed16a93420"
     },
     {
       "url": "https://thelegendarypoet.ru/music/yesenin-ya-ustalym-takim-eshche-ne-byl/",
@@ -290,7 +290,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "19fc128312c865510593a5c79a0946160a73ef435e1f890b2c8b77375a0a9811"
+      "fingerprint": "5aab6d4ee01f244fe94486555b31b3c11f6f2d78025243f9a2137c1411279f4d"
     },
     {
       "url": "https://thelegendarypoet.ru/music/pushkin-tucha/",
@@ -298,7 +298,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "fda7c0cb169164dd51bd4296ab152332e6f477d4d7afb4c6bea75dacc21ea309"
+      "fingerprint": "76fa1f2d9e83b36074330d1b96c39d921eddf2c399a0f7c764255c4d2cb9bdc5"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-rossiya/",
@@ -306,7 +306,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c35ec9c128235b668579108d5d4ff9fc263d7c7345277e0f9401c39a1a1548cd"
+      "fingerprint": "32c4e363608996b77977f1eccfb27b3ef531b0f494bf5003c36c53ede60720b3"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-night-pharmacy-version-1/",
@@ -314,7 +314,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "fcf98fc2d28a09b31a99889222c68aafeb8eba2cf886168c0365f29f70f00315"
+      "fingerprint": "c57a845d69a9adf38135a754b152d3a526135b2ebbe38f7012295f66e24d91b3"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-night-pharmacy-night-loop/",
@@ -322,7 +322,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "765dd4f521fa2fea2a6b53bf95ca864ce5cc59331eaa77402815cd41deaa779c"
+      "fingerprint": "2e1f77eb6f9e9248b234ca1d6f9d2f60d0240ff311d449891d88aa2ddc08118e"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-kulikovo-part-1/",
@@ -330,7 +330,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "377aa3cd20eb6910836f9283d0d7a3468654ba670e06b47e37f7d1c3b7af9fb6"
+      "fingerprint": "710cfe742b538f0d8a054212de156f95fbfabadc1378b78b5bf69b9a89823567"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-kulikovo-part-2/",
@@ -338,7 +338,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "6931cc566009e336fd2f9074544b8289cc2c36998f2abdacdb1e624d72532427"
+      "fingerprint": "0802fb662cb6deee92be36252e9251baa1dc6a840b476e0089177faf1b9cf735"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-scythians-version-1/",
@@ -346,7 +346,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "4fb317e599277b11f3869caf92ccd59d62c4aa8bfda4bbf3a74a8d38be3859de"
+      "fingerprint": "b5d57ebfdd19cf08742c870fe0c8b44c689eb61e3d03c71f89b7deca2a7a95d2"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-scythians-version-2/",
@@ -354,7 +354,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "e9569af003a85aa398c96c0256cf81a3a6dc92d05eb4f36732546ec4bec2b22b"
+      "fingerprint": "29856debe413e41a6e04f68f1fe1bddb62172153715969660a04d72e6c517c9f"
     },
     {
       "url": "https://thelegendarypoet.ru/music/blok-oh-i-want-to-live/",
@@ -362,7 +362,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "a1745d68d29386439c05ce8db514ebb8889d81a3e239a11d7553c1703c34fa0d"
+      "fingerprint": "c304259fcbbcad6c2361b99567846135496a449d83a9a5f49df7e8748e09ea0f"
     },
     {
       "url": "https://thelegendarypoet.ru/music/lermontov-kogda-volnuetsya-zhelteyushchaya-niva/",
@@ -370,7 +370,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "65243e8659f39ff13e69173938cb17d54528c31d518a71f6566529654322e7a7"
+      "fingerprint": "f2610dc985f31bdb5d74c96488e2fccf4c4d9f60630dc162537f137205ae40b5"
     },
     {
       "url": "https://thelegendarypoet.ru/music/fet-siyala-noch/",
@@ -378,7 +378,7 @@
       "routeId": "track-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "609382d8c2b89f15d9edbae745b54f19cf4d6080709a2604cf87f2783a4bba71"
+      "fingerprint": "2b6424eed764d5b25e463ccf85cc63985f31e64b7d022f4d8e3e7e45f38af050"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/fyodor-tyutchev/",
@@ -386,7 +386,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "51f86692cf53a15c69967a7ede2869227917bae52bb5084f20cb79c8f49e83e2"
+      "fingerprint": "2ac7b43dd336c74f96821c2f7247f957ad7c7548db1ddae7806846f09cdfc88b"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/vladimir-mayakovsky/",
@@ -394,7 +394,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "f48a71b09ad6b29be3b4ef4569dd82947ce952a1222142b6792f5051aa842aee"
+      "fingerprint": "581cd63f2685ef695820ac9448b77e01576d0d2a8c017716dbfde52788f07801"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/alexander-pushkin/",
@@ -402,7 +402,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c90625d83f1f9cc1e5d7fe9f524d1c7f3465618271bb1bdafea75ae0ab571866"
+      "fingerprint": "36c956448d9611d848eb69ba262c51d2e9f938e4e1636406650e15453701cb40"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/mikhail-lermontov/",
@@ -410,7 +410,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "7a76797998c3233bcae5d3633d3d661b21a40b18b6625b356d31caeab85ba5b0"
+      "fingerprint": "54a6b8bd19fa24fbed3b59459f191d39a0201d351bdf0dc9c385610ad467f1e6"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/boris-pasternak/",
@@ -418,7 +418,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "05b45013afbdc86f2eeda9f2bade81e0e15b60647739a381853ad4a5dbafeb59"
+      "fingerprint": "6865f14ba2b9dfc8b79cab8b33728b0f8bc51cef12865c79f0593bcc17163861"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/afanasy-fet/",
@@ -426,7 +426,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "f2908e30c28f2d3f6254a83aef3e8508328dcdaf2f690455025072e44ea60931"
+      "fingerprint": "45f2760a8e2c62a9a84fcfb17f3959e94467bdeb0c3455571274001503153708"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/nikolay-gumilev/",
@@ -434,7 +434,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "51d5892c2f968387cc3da2ee37d4745e1104f1c8d3e88e85d87531735a964a1f"
+      "fingerprint": "3bfc4f57928dbcb1e835cd79b4c49f9b44b48d3449a914b3d89745080e560275"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/sergei-yesenin/",
@@ -442,7 +442,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "cc6294f4a070f593804a46198e3301377198a67ee2ff1b94bfc630c62250055d"
+      "fingerprint": "8a2c4e4fb734e57192dcb8ef606317609fbf05e3caf1c0297e73b51bd528bbfc"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/anna-akhmatova/",
@@ -450,7 +450,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "12fbcf8c12e9983614bac945ab69aa56f7d47104a456b816b7a709429279c5a7"
+      "fingerprint": "e1dd0ee82b40a104820a113b941c4689a03a8e13c475166b7d6c0d19792922b2"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/alexander-blok/",
@@ -458,7 +458,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "e925da08e33925363f47d0e82931e6f07a7799d503cc203a8e05789fa36f193c"
+      "fingerprint": "7f62929b9367a711a76c1cd1c5f34152530cc8ae6c1b6954126e550701681fa0"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/marina-tsvetaeva/",
@@ -466,7 +466,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "e829b36dd8e0f8686f6b28ba45dfb5f94e089a9824de79ccbdec405ef21c5eeb"
+      "fingerprint": "8886587d7c726d2a0cf8b3efc97eef2f87d3050d152c4f5dfb7280d3dc681c57"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/osip-mandelstam/",
@@ -474,7 +474,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "329247e2e2cf2d665067751fec1cd551f7f810ddd68e5860382772fabc0f724c"
+      "fingerprint": "43e879b9029f9a4ac930a6109a6b21408bd5ab6de6f2b5de978586781771083f"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/valery-bryusov/",
@@ -482,7 +482,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "c303870f2517030bb1ea07fc37a743cf20a01e160b9bcd8d0954c2be3a617392"
+      "fingerprint": "9af08de82e7ab2f2463e57227edd54bd37aebf93f39fc929111c3dd6a024e786"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/nikolay-nekrasov/",
@@ -490,7 +490,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "fbd342f558de95bfa4f1704ed359215c02b6f58fc997d80269fc2a91c95b1859"
+      "fingerprint": "66619f3b8cef0cfd82bd1c32d1502504c63c64eb06b821017a844afefc41c440"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/konstantin-simonov/",
@@ -498,7 +498,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "2f3aab14a783bcddca5096f1bd784d512a96110b310d1e809a428697b0ccb37f"
+      "fingerprint": "9f8d11be5836fea7f1864cc91a382a52b6eed1ead1ee74eb02091558730ace93"
     },
     {
       "url": "https://thelegendarypoet.ru/poets/aleksey-konstantinovich-tolstoy/",
@@ -506,7 +506,7 @@
       "routeId": "poet-detail",
       "state": "ready",
       "lastmod": null,
-      "fingerprint": "92bb8383c100b7d2c42e61faf8efa9894bdafca28221aee08405c9a3fb20ae54"
+      "fingerprint": "0d7ce2a27a4874b74168f64e70f7057b9cdde1e7946c90a12843c4bd6a245125"
     }
   ]
 }

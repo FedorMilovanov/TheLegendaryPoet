@@ -24,6 +24,8 @@ export interface CommentEntry {
   kind: CommentKind;
   helpful: number;
   createdAt: string;
+  /** Set only while the comment is not public: waiting in the queue, or kept on this device. */
+  delivery?: 'queued' | 'device';
 }
 
 /** Device-owned optimistic data only. Remote public corpora never enter this envelope. */
@@ -37,6 +39,8 @@ export type CommunitySyncPhase = 'local' | 'idle' | 'syncing' | 'online' | 'offl
 export interface CommunitySyncState {
   phase: CommunitySyncPhase;
   pendingCount: number;
+  /** At least one queued action already failed to reach the server. */
+  stalled: boolean;
   lastSyncedAt: string | null;
   message: string | null;
 }
