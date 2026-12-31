@@ -22,6 +22,18 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
+      # Keep rendering peer constraints and bundle growth out of routine updates.
+      npm-rendering:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+          - "three"
+          - "@types/three"
+        update-types:
+          - "minor"
+          - "patch"
       npm-non-major:
         patterns:
           - "*"
