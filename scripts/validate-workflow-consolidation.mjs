@@ -115,8 +115,15 @@ expect(webkitRunner.includes("const animatedLifetime = 'animated modal exit life
   webkitRunner.includes("id: 'animated-modal-exit-lifetime', file: 'qa/reader-journeys.spec.mjs', grep: animatedLifetime") &&
   webkitRunner.includes("const newReaderFocus = 'new reader focus survives dialog cleanup'") &&
   webkitRunner.includes("id: 'new-reader-focus-cleanup', file: 'qa/reader-journeys.spec.mjs', grep: newReaderFocus") &&
-  webkitRunner.includes("id: 'reader-journeys', file: 'qa/reader-journeys.spec.mjs', grep: `^(?!.*(?:${animatedLifetime}|${newReaderFocus}))`"),
-  'natural animated lifetime, reader focus cleanup and remaining journeys must run as complementary fresh-process Safari groups');
+  webkitRunner.includes("id: 'interrupted-touch-exit', file: 'qa/reader-journeys.spec.mjs', grep: touchExit") &&
+  webkitRunner.includes("id: 'mini-player-invoker', file: 'qa/reader-journeys.spec.mjs', grep: miniInvoker") &&
+  webkitRunner.includes("id: 'reader-journeys', file: 'qa/reader-journeys.spec.mjs', grep: `^(?!.*(?:${animatedLifetime}|${newReaderFocus}|${touchExit}|${miniInvoker}))`"),
+  'natural animated lifetime, focus cleanup, interrupted touch, mini invoker and remaining journeys must run as complementary fresh-process Safari groups');
+expect(webkitRunner.includes("id: 'route-chrome', file: 'qa/mobile-platforms.spec.mjs', grep: routeChrome") &&
+  webkitRunner.includes("id: 'mobile-platforms', file: 'qa/mobile-platforms.spec.mjs', grep: `^(?!.*${routeChrome})`"),
+  'route chrome and remaining mobile tests must run in complementary Safari processes');
+expect(packageJson.scripts?.['validate:browser-runtime']?.includes('scripts/tests/webkit-base-contours.test.mjs'),
+  'Safari group partition and manifest tests must run in CI');
 expect(readerJourneys.includes("expect(frames.length, 'exit must have connected frames with a live lease').toBeGreaterThan(2)") &&
   readerJourneys.includes("'no frame may expose focus or unlock a still-painted modal'"),
   'natural exit frame count and ownership assertions must not be weakened');

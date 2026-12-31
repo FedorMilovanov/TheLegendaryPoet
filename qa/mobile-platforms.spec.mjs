@@ -903,9 +903,10 @@ test('route changes cannot inherit hidden reading chrome', async ({ page }, test
   // change classes, retry the stimulus or extend the original gate.
   await page.addInitScript(() => {
     const rows = [];
-    const record = (kind) => {
+    const record = (kind, event) => {
       const root = document.documentElement;
       rows.push({ kind, at: performance.now(), y: window.scrollY,
+        trusted: event?.isTrusted ?? null, documentTarget: event?.target === document,
         hidden: root?.classList.contains('chrome-hidden') ?? false,
         overlay: root?.classList.contains('overlay-open') ?? false,
         hash: location.hash, active: document.activeElement?.tagName ?? null });
@@ -914,7 +915,7 @@ test('route changes cannot inherit hidden reading chrome', async ({ page }, test
     window.__tlpChromeQaWitness = rows;
     for (const kind of ['scroll', 'wheel', 'pointerdown', 'keydown',
       'tlp-anchor-navigation', 'tlp-reveal-chrome', 'tlp-scroll-resumed']) {
-      window.addEventListener(kind, () => record(kind), { passive: true });
+      window.addEventListener(kind, event => record(kind, event), { passive: true });
     }
     const observe = () => {
       record('document-ready');
@@ -949,7 +950,8 @@ test('route changes cannot inherit hidden reading chrome', async ({ page }, test
   ).toBeGreaterThan(300);
   try {
     await expect.poll(
-      () => page.evaluate(() => window.scrollY > 300 && document.documentElement.classList.contains('chrome-hidden')),
+    () => page.evaluate(() => window.scrollY > 300 && document.documentElement.classList.contains('chrome-hidden') &&
+      window.__tlpChromeQaWitness.some(row => row.kind === 'scroll' && row.trusted && row.documentTarget && row.y > 300)),
       { timeout: 5_000, message: 'actual downward scroll should hide reading chrome before route transition' },
     ).toBe(true);
   } catch (error) {

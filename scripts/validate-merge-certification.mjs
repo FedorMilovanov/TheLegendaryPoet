@@ -180,6 +180,7 @@ const laneSpecs = [
       'scripts/tests/qa-github-failure-reporter.test.mjs',
       'scripts/tests/process-group-runner.test.mjs',
       'scripts/tests/webkit-native-window-analysis.test.mjs',
+      'scripts/tests/webkit-base-contours.test.mjs',
     ],
   },
   {
@@ -195,6 +196,7 @@ const laneSpecs = [
       'scripts/tests/qa-github-failure-reporter.test.mjs',
       'scripts/tests/process-group-runner.test.mjs',
       'scripts/tests/webkit-native-window-analysis.test.mjs',
+      'scripts/tests/webkit-base-contours.test.mjs',
     ],
   },
   {

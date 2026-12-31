@@ -1085,16 +1085,32 @@ for (const interruption of ['cancel', 'hidden']) {
   });
 }
 
+// Keep Playwright actionability checks. Record actual browser input separately
+// from focus: element.focus() alone must never satisfy either touch assertion.
+async function observeDialogTouch(target, side) {
+  await target.evaluate((node, side) => {
+    const events = (window.__qaDialogTouch ??= {});
+    events[side] = [];
+    for (const type of ['touchstart', 'touchend', 'click']) {
+      node.addEventListener(type, event => {
+        events[side].push({ type, trusted: event.isTrusted, at: performance.now() });
+      }, { capture: true, passive: true });
+    }
+  }, side);
+}
+
 for (const interruption of ['cancel', 'hidden']) {
-  test(`touch activation interrupted native exit releases the actual dialog and overlay lease: ${interruption}`, async ({ page, hasTouch }) => {
+  test(`touch activation interrupted native exit releases the actual dialog and overlay lease: ${interruption}`, async ({ page, hasTouch }, testInfo) => {
     test.skip(!hasTouch, 'Touch activation requires a touch-enabled project');
     const runtime = attachRuntimeDiagnostics(page);
     await page.goto(`${BASE_URL}/music`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
     const opener = page.getByRole('button', { name: 'Погружение' }).first();
-    await opener.scrollIntoViewIfNeeded();
+    // Put the control in the viewport without starting a smooth scroll. The
+    // trusted taps below still require visible, stable, unobstructed buttons.
+    await opener.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await opener.focus();
-    // Observe the browser focus state before the modal opens.
+    await observeDialogTouch(opener, 'open');
     await expect(opener).toBeFocused();
     await opener.evaluate(node => {
       window.__qaTouchFocus = [];
@@ -1111,6 +1127,7 @@ for (const interruption of ['cancel', 'hidden']) {
 
     await armInterruptedNativeExit(dialog, interruption);
     const close = dialog.getByRole('button', { name: 'Выйти' });
+    await observeDialogTouch(close, 'close');
     await close.tap();
     await expectInterruptedNativeExit(page, interruption);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
@@ -1132,6 +1149,14 @@ for (const interruption of ['cancel', 'hidden']) {
     await expect.poll(() => page.evaluate(() => document.getElementById('root').inert)).toBe(false);
     await expect(opener).toBeFocused();
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[inert], [aria-hidden="true"]')))).toBe(false);
+    const events = await page.evaluate(() => window.__qaDialogTouch);
+    await testInfo.attach('native-dialog-touch.json', {
+      body: JSON.stringify(events), contentType: 'application/json',
+    });
+    for (const side of ['open', 'close']) {
+      expect(events[side].map(event => event.type)).toEqual(['touchstart', 'touchend', 'click']);
+      expect(events[side].every(event => event.trusted)).toBe(true);
+    }
     console.log('TOUCH_FOCUS', JSON.stringify(await page.evaluate(() => ({ events: window.__qaTouchFocus, final: document.activeElement?.tagName }))));
     expect(runtime.pageErrors).toEqual([]);
   });
