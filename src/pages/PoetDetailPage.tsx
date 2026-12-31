@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useParams } from 'react-router';
 import { Link } from '../components/ui/Link';
 import ShareLine from '../components/ui/ShareLine';
+import { readingEdition } from '../utils/sharedPassage';
 import Breadcrumbs from '../components/seo/Breadcrumbs';
 import { poets } from '../data/poets';
 import { memoryPlaceRevisions } from '../data/runtime/memoryPlaces.generated';
@@ -71,6 +72,7 @@ export default function PoetDetailPage() {
     return () => controller.abort();
   }, [id]);
   const poet = loadedPoet && loadedPoet.id === id ? loadedPoet.value : basePoet;
+  const biographyEdition = useMemo(() => readingEdition(poet?.fullBio ?? ''), [poet?.fullBio]);
   useEffect(() => {
     if (!id || loadedPoet?.id !== id) return;
     // Wait until React has committed the full poet content before asking the
@@ -166,7 +168,11 @@ export default function PoetDetailPage() {
               <h2 className="poet-detail-kicker">
                 Полная Биография
               </h2>
-              <div className="poetry-text space-y-6 text-xl font-light leading-[1.8] theme-text">
+              <div
+                data-reading-flow="biography"
+                data-reading-edition={biographyEdition}
+                className="poetry-text space-y-6 text-xl font-light leading-[1.8] theme-text"
+              >
                 {poet.fullBio.split('\n\n').map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
                 ))}

@@ -1434,3 +1434,37 @@ test.describe('reading position across search', () => {
     await expect(heading).toBeFocused();
   });
 });
+
+test('biography keeps its paragraph through text zoom and links to the same published passage', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 650 });
+  await page.goto(BASE_URL + '/poets/alexander-blok', { waitUntil: 'domcontentloaded' });
+  const paragraph = page.locator('[data-reading-flow="biography"] > p').first();
+  await expect(paragraph).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await paragraph.evaluate(node => {
+    const r = node.getBoundingClientRect();
+    scrollBy({ top: r.top + r.height * .42 - innerHeight * .34, behavior: 'instant' });
+  });
+  await settledDocument(page);
+  const fraction = await paragraph.evaluate(node => {
+    const r = node.getBoundingClientRect();
+    return (innerHeight * .34 - r.top) / r.height;
+  });
+  expect(fraction).toBeCloseTo(.42, 2);
+  await page.keyboard.press('Control+k');
+  const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
+  await expect(input).toBeFocused();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+  await page.keyboard.press('Escape');
+  await expect(input).toBeHidden();
+  await expect.poll(() => paragraph.evaluate((node, part) => {
+    const r = node.getBoundingClientRect();
+    return Math.abs(r.top + r.height * part - innerHeight * .34);
+  }, fraction)).toBeLessThan(2);
+  const { link } = await sharePassage(page, paragraph);
+  expect(new URL(link).hash).toMatch(/^#read1\.biography\./);
+  await page.goto('about:blank');
+  await page.goto(link, { waitUntil: 'domcontentloaded' });
+  await expect(paragraph).toBeFocused();
+  await expect(paragraph).toBeInViewport();
+});

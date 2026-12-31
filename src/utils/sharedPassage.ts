@@ -1,9 +1,9 @@
 /** A link identifies UTF-16 offsets in one published reading flow. Never
  * search for "the closest" identical quotation after an editorial change. */
 export const privateRegion = 'input,textarea,select,button,[contenteditable],[data-community-target],.section-chip,[data-poem-visual],[role="status"]';
-const format = /^read1\.(essay|poem-[a-zA-Z0-9_-]+)\.(\d+-[a-z0-9]+-\d+-[a-z0-9]+)\.(\d{1,7})\.(\d{1,7})$/;
+const format = /^read1\.(essay|biography|poem-[a-zA-Z0-9_-]+)\.(\d+-[a-z0-9]+-\d+-[a-z0-9]+)\.(\d{1,7})\.(\d{1,7})$/;
 
-// Derived directly from the authored poem or the published essay blocks.
+// Derived directly from the published poem, biography or essay blocks.
 export function readingEdition(source: string) {
   let tag = 2166136261;
   for (let i = 0; i < source.length; i++) tag = Math.imul(tag ^ source.charCodeAt(i), 16777619);
