@@ -1,3 +1,4 @@
+import { decodeHash } from './utils/smoothScroll';
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BrowserRouter as Router, Navigate, Routes, Route, useLocation, useOutlet } from 'react-router';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
@@ -84,7 +85,11 @@ function RouteContent() {
     // has settled.
     if (shouldFocusOnSettleRef.current) {
       shouldFocusOnSettleRef.current = false;
-      document.getElementById('main-content')?.focus({ preventScroll: true });
+      // A settled route must not steal focus from its own fragment.
+      const id = decodeHash(window.location.hash);
+      const main = document.getElementById('main-content');
+      if (id && (id.startsWith('read1.') || main?.contains(document.getElementById(id)))) return;
+      main?.focus({ preventScroll: true });
     }
   }, [location.pathname]);
 

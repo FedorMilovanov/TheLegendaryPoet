@@ -1351,3 +1351,86 @@ test('share selection cannot copy a passage shifted away by late layout', async 
   await paragraph.evaluate(el => { el.closest('.essay-body').style.removeProperty('padding-top'); });
   await expect(chip).toBeVisible();
 });
+
+test.describe('reading position across search', () => {
+  const input = page => page.getByRole('combobox', { name: 'Поисковый запрос' });
+
+  for (const verse of [true, false]) {
+    test(verse ? 'restore the same verse after widening' : 'restore the paragraph beside a float after narrowing', async ({ page }) => {
+      await page.setViewportSize({ width: verse ? 390 : 1200, height: 650 });
+      await page.goto(BASE_URL + (verse ? '/poets/alexander-blok' : '/essays/brik-case'), { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main h1').first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      let block;
+      if (verse) {
+        block = page.locator('[data-reading-flow="poem-blok-1"] > span').nth(5);
+      } else {
+        const paragraphs = page.locator('.essay-body > :has(figure) + :has(p)');
+        await expect(paragraphs.first()).toBeAttached();
+        const index = await paragraphs.evaluateAll(nodes => nodes.findIndex(node => {
+          const prev = node.previousElementSibling;
+          return getComputedStyle(prev).float !== 'none' && prev.getBoundingClientRect().bottom > node.getBoundingClientRect().top + 55;
+        }));
+        expect(index).toBeGreaterThanOrEqual(0);
+        block = paragraphs.nth(index);
+      }
+      await block.scrollIntoViewIfNeeded();
+      // The entrance effect moves the ink, not the reading line. Establish
+      // the reference from the visible paragraph once it is in place.
+      if (!verse) {
+        await expect.poll(() => block.evaluate(node => {
+          const parent = node.offsetParent;
+          return Math.abs(node.getBoundingClientRect().top - parent.getBoundingClientRect().top - parent.clientTop - node.offsetTop);
+        })).toBeLessThan(0.6);
+      }
+      await page.evaluate(() => document.fonts.ready);
+      await block.evaluate((node, verse) => {
+        const rect = node.getBoundingClientRect();
+        scrollBy({ top: rect.top + (verse ? rect.height / 2 : 44) - innerHeight * 0.34, behavior: 'instant' });
+      }, verse);
+      await settledDocument(page);
+      const part = await block.evaluate(node => {
+        const r = node.getBoundingClientRect();
+        return (innerHeight * 0.34 - r.top) / r.height;
+      });
+      expect(part).toBeGreaterThan(0);
+      expect(part).toBeLessThan(1);
+      await page.keyboard.press('Control+k');
+      await expect(input(page)).toBeFocused();
+      await page.setViewportSize({ width: verse ? 1200 : 390, height: 650 });
+      await page.keyboard.press('Escape');
+      await expect(input(page)).toBeHidden();
+      await expect.poll(() => block.evaluate((node, part) => {
+        const r = node.getBoundingClientRect();
+        return Math.abs(r.top + r.height * part - innerHeight * 0.34);
+      }, part)).toBeLessThan(2);
+    });
+  }
+
+  test('search opened by pointer returns to the visible shell button across a breakpoint', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 390, height: 650 });
+    await page.goto(BASE_URL + '/articles', { waitUntil: 'domcontentloaded' });
+    const opener = page.getByRole('button', { name: 'Открыть поиск и все разделы' });
+    await page.locator('header a[href="/"]').first().focus();
+    await opener.evaluate(el => el.addEventListener('mousedown', e => e.preventDefault(), { once: true }));
+    if (hasTouch) await opener.tap();
+    else await opener.click();
+    await expect(input(page)).toBeFocused();
+    await page.setViewportSize({ width: 1200, height: 560 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Открыть поиск — Ctrl K' })).toBeFocused();
+  });
+
+  test('a chapter opened from the search palette keeps focus after route settlement', async ({ page }) => {
+    await page.goto(BASE_URL + '/privacy', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('main h1').first()).toBeVisible();
+    await page.keyboard.press('Control+k');
+    await input(page).fill('Берлин: книги');
+    await expect(page.getByRole('option', { selected: true })).toHaveAccessibleName(/Берлин: книги/i);
+    await input(page).press('Enter');
+    const heading = page.locator('[id="sec-берлин-книги-деньги-и-литературная-работа"]');
+    await expect(heading).toBeVisible();
+    await settledDocument(page);
+    await expect(heading).toBeFocused();
+  });
+});

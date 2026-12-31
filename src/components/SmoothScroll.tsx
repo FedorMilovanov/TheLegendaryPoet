@@ -143,7 +143,24 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
     const onScrollEnd = (event: Event) => { if (event.target === document) capture(); };
     navigation?.addEventListener('navigate', capture);
     document.addEventListener('scrollend', onScrollEnd);
-    const unregisterBeforePause = registerBeforeScrollPause(capture);
+    // An overlay restores raw pixels first. When its lifetime includes
+    // reflow, only the original history entry may restore the reading line.
+    let covered: PagePosition | undefined;
+    const unregisterBeforePause = registerBeforeScrollPause(() => {
+      if (!ownsEntry() || unrestoredEntryRef.current === entry) return;
+      capture();
+      covered = position();
+    });
+    const restoreCoveredReading = () => {
+      const saved = covered;
+      covered = undefined;
+      if (!saved?.reading || !ownsEntry() || unrestoredEntryRef.current === entry || isSmoothScrollPaused()) return;
+      const resolved = resolvePagePosition(saved, location.pathname);
+      if (resolved.passage && Math.abs(resolved.y - window.scrollY) >= 1) {
+        window.scrollTo({ left: saved.x, top: resolved.y, behavior: 'instant' });
+      }
+    };
+    window.addEventListener('tlp-scroll-resumed', restoreCoveredReading);
     window.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('click', rememberClick, { capture: true });
     window.addEventListener('keydown', remember, { capture: true });
@@ -153,6 +170,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       navigation?.removeEventListener('navigate', capture);
       document.removeEventListener('scrollend', onScrollEnd);
       unregisterBeforePause();
+      window.removeEventListener('tlp-scroll-resumed', restoreCoveredReading);
       window.removeEventListener('scroll', remember);
       window.removeEventListener('click', rememberClick, { capture: true });
       window.removeEventListener('keydown', remember, { capture: true });
@@ -278,20 +296,20 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       return true;
     };
 
-    const anchorDelta = (target: HTMLElement) => {
-      if (!passage) return target.getBoundingClientRect().top - anchorScrollOffset(target);
+    const anchorPosition = (target: HTMLElement) => {
+      if (!passage) return target.getBoundingClientRect().top + window.scrollY - anchorScrollOffset(target);
       const rect = Array.from(passage.range.getClientRects()).find(r => r.width && r.height);
-      return rect ? rect.top + readingBlockShift(passage.block) - readingLine(passage.flow) : null;
+      return rect ? rect.top + window.scrollY + readingBlockShift(passage.block) - readingLine(passage.flow) : null;
     };
 
     const scrollToHashTarget = (target: HTMLElement) => {
       if (yieldToFocusedDescendant(target)) return;
       window.dispatchEvent(new Event('tlp-anchor-navigation'));
       // Round toward the document start so fractional pixels cannot hide an anchor.
-      const delta = anchorDelta(target);
-      if (delta === null) return;
+      const y = anchorPosition(target);
+      if (y === null) return;
       if (passage) clearPassage = paintPassage(passage.range);
-      const top = Math.floor(window.scrollY + delta);
+      const top = Math.floor(y);
       window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;
       cancelHashFocus?.();
@@ -305,7 +323,7 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       const id = decodeHash(activeHash);
       if (id.startsWith('read1.')) {
         passage = resolvePassage(id, location.pathname);
-        if (!passage || anchorDelta(passage.focus) === null) return false;
+        if (!passage || anchorPosition(passage.focus) === null) return false;
       }
       const target = passage?.focus ?? (id ? document.getElementById(id) : null);
       if (!target) return false;
@@ -323,10 +341,11 @@ const SmoothScroll = ({ children }: { children: React.ReactNode }) => {
       const id = decodeHash(activeHash);
       const target = passage?.focus ?? document.getElementById(id);
       if (!target || (passage && !target.isConnected) || yieldToFocusedDescendant(target)) return;
-      const delta = anchorDelta(target);
-      if (delta === null) return;
+      const y = anchorPosition(target);
+      if (y === null) return;
+      const delta = y - window.scrollY;
       if (delta >= 0 && delta < 1) return;
-      const top = Math.max(0, Math.floor(window.scrollY + delta));
+      const top = Math.max(0, Math.floor(y));
       if (top === window.scrollY) return;
       window.scrollTo({ top, behavior: 'auto' });
       lastAnchorScrollY = window.scrollY;

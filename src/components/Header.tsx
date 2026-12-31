@@ -81,6 +81,7 @@ const Header = () => {
             <ThemeToggle />
             <button
               type="button"
+              data-command-opener
               onClick={() => window.dispatchEvent(new Event('tlp-open-command-palette'))}
               className="theme-control-idle inline-flex min-h-11 items-center gap-1.5 rounded-full border border-cyan-400/20 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] transition hover:border-cyan-400/35"
               aria-label="Открыть поиск — Ctrl K"
