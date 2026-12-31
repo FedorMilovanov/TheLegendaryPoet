@@ -866,7 +866,7 @@ html.theme-light .essay-cover-frame {
   animation: neon-flow 22s linear infinite;
 }
 
-.kinetic-word, .kinetic-letter { background: inherit; background-size: inherit; -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+.kinetic-word, .kinetic-letter, .kinetic-ink { background: inherit; background-size: inherit; -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
 
 /* Mobile header wordmark. Its own cyan-to-periwinkle flow, with a light-theme
    palette: the original stops measured 1.65 painted on the cream header. */

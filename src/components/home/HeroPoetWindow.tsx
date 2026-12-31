@@ -39,7 +39,7 @@ export default function HeroPoetWindow({ poet, index }: HeroPoetWindowProps) {
   const [mediaReleased, setMediaReleased] = useState(() => (
     isHighPriority || (typeof document !== 'undefined' && document.readyState === 'complete')
   ));
-  const cardRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLAnchorElement>(null);
   const boundsRef = useRef<DOMRect | null>(null);
   const pointerFrameRef = useRef<number | null>(null);
   const latestPointerRef = useRef({ x: 0, y: 0 });
@@ -91,7 +91,7 @@ export default function HeroPoetWindow({ poet, index }: HeroPoetWindowProps) {
     pointerY.set(normalizedY);
   };
 
-  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const handlePointerMove = (event: ReactPointerEvent<HTMLAnchorElement>) => {
     if (prefersReducedMotion || event.pointerType === 'touch') return;
     latestPointerRef.current = { x: event.clientX, y: event.clientY };
     if (pointerFrameRef.current === null) pointerFrameRef.current = requestAnimationFrame(flushPointer);
@@ -125,8 +125,10 @@ export default function HeroPoetWindow({ poet, index }: HeroPoetWindowProps) {
   return (
     <motion.div
       data-hero-poet-window-shell
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.975 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      whileHover={prefersReducedMotion ? undefined : 'lift'}
+      whileTap={prefersReducedMotion ? undefined : 'press'}
       transition={prefersReducedMotion
         ? { duration: 0 }
         : { delay: 0.075 * index, duration: 0.62, ease: [0.16, 1, 0.3, 1] }}
@@ -136,20 +138,19 @@ export default function HeroPoetWindow({ poet, index }: HeroPoetWindowProps) {
         to={`/poets/${poet.id}`}
         data-hero-poet-window={poet.id}
         aria-label={`${poet.name} ${poet.birthYear}—${poet.deathYear ?? 'н. в.'} — открыть страницу поэта`}
+        ref={cardRef}
+        onPointerEnter={cacheBounds}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={resetPointer}
         onBlur={resetPointer}
         className="group block rounded-t-[999px] outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/80 focus-visible:ring-offset-4 focus-visible:ring-offset-[#020811]"
       >
         <motion.div
-          ref={cardRef}
           data-hero-poet-window-surface
-          onPointerEnter={cacheBounds}
-          onPointerMove={handlePointerMove}
-          onPointerLeave={resetPointer}
-          whileHover={prefersReducedMotion ? undefined : { y: -7, scale: 1.028 }}
-          whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+          variants={{ lift: { y: -7, scale: 1.028 }, press: { scale: 0.98 } }}
           style={prefersReducedMotion ? undefined : { rotateX, rotateY, transformPerspective: 900 }}
           transition={{ type: 'spring', stiffness: 285, damping: 27, mass: 0.7 }}
-          className="hero-poet-window-surface relative aspect-[4/5] overflow-visible rounded-t-[999px] [transform-style:preserve-3d]"
+          className="hero-poet-window-surface pointer-events-none relative aspect-[4/5] overflow-visible rounded-t-[999px] [transform-style:preserve-3d]"
         >
           <div data-hero-poet-window-glow className="hero-poet-window-glow pointer-events-none absolute -inset-[7px] rounded-t-[999px]" />
           <div aria-hidden="true" className="hero-poet-window-frame pointer-events-none absolute -inset-px rounded-t-[999px]" />

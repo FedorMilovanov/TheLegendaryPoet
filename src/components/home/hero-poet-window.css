@@ -297,3 +297,12 @@
   .hero-links > :last-child a { flex-direction: row; min-height: 4.5rem; }
   .hero-links > :last-child a svg { width: 2rem; height: 2rem; }
 }
+
+
+/* Keep the link under the pointer even at its bottom edge. Only the
+   artwork and text move. The whole rectangle remains a keyboard target. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hero-links a > span { transition: color .25s, translate .25s ease-out; }
+  .hero-links a:is(:hover, :focus-visible) > span { translate: 0 -2px; }
+  .hero-links a:active > span { translate: 0 0; }
+}

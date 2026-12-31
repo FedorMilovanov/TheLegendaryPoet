@@ -340,3 +340,113 @@ test.describe('visible-label accessibility authority', () => {
     }
   });
 });
+
+test.describe('stationary pointer targets', () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('tlp:analytics-consent:v1', 'denied'));
+  });
+
+  async function visit(page, route) {
+    await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('main h1').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+  }
+
+  // Check the unhovered target first. A trial hover would move the pointer
+  // and measuring only the final frame would miss a lost and regained hit.
+  async function holdEdge(page, target, duration = 650) {
+    await page.mouse.move(0, 0);
+    await target.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect.poll(() => target.evaluate(node => {
+      const reveal = node.closest('[data-reveal-state]');
+      if (reveal && (reveal.dataset.revealState !== 'visible' || getComputedStyle(reveal).opacity !== '1')) return false;
+      const r = node.getBoundingClientRect();
+      return !node.matches(':hover') && node.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 1));
+    })).toBe(true);
+    const point = await target.evaluate(node => {
+      const r = node.getBoundingClientRect();
+      node.dataset.pointerLeaves = '0';
+      node.addEventListener('pointerleave', () => { node.dataset.pointerLeaves = '1'; }, { once: true });
+      return { x: Math.floor(r.left + r.width / 2), y: Math.floor(r.bottom - 1) };
+    });
+    await page.mouse.move(point.x, point.y);
+    const held = await target.evaluate(async (node, { x, y, duration }) => {
+      const end = performance.now() + duration;
+      do {
+        await new Promise(requestAnimationFrame);
+        if (!node.contains(document.elementFromPoint(x, y))) return false;
+      } while (performance.now() < end);
+      return node.matches(':hover') && node.dataset.pointerLeaves === '0';
+    }, { ...point, duration });
+    expect(held, 'the original target must own every frame at its bottom edge').toBe(true);
+  }
+
+  test('home links keep the last pixel above stats and navigate on the original press', async ({ page }) => {
+    await visit(page, '/');
+    const links = page.locator('.hero-links a');
+    await expect(links).toHaveCount(5);
+    await holdEdge(page, page.locator('[data-hero-poet-window]').first(), 1050);
+    for (let i = 4; i >= 0; i--) await holdEdge(page, links.nth(i));
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page).toHaveURL(BASE_URL + '/poets');
+  });
+
+  test('letter dwell preserves both pointer ownership and the surrounding word', async ({ page }) => {
+    await visit(page, '/');
+    const letter = page.locator('.kinetic-letter').first();
+    await holdEdge(page, letter, 1150);
+    const glyphs = letter.locator('..').locator('.kinetic-ink');
+    await expect.poll(() => glyphs.first().evaluate(node =>
+      new DOMMatrix(getComputedStyle(node).transform).a)).toBeGreaterThan(1.05);
+    const siblings = await glyphs.evaluateAll(nodes => nodes.slice(1).map(node => {
+      const style = getComputedStyle(node);
+      return style.filter === 'none' && Number(style.opacity) >= 0.85;
+    }));
+    expect(siblings.length).toBeGreaterThan(0);
+    expect(siblings.every(Boolean)).toBe(true);
+  });
+
+  test('a moving pointer may explore search without stealing the next keyboard choice', async ({ page }) => {
+    await visit(page, '/privacy');
+    await page.keyboard.press('Control+k');
+    const input = page.getByRole('combobox', { name: 'Поисковый запрос' });
+    await input.fill('Музыка');
+    const options = page.getByRole('listbox').locator('[role="option"][id]');
+    await expect(options.nth(1)).toBeVisible();
+    await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+    await input.hover();
+    await options.nth(1).evaluate(node => node.addEventListener('pointermove', event => {
+      node.dataset.hoverPoint = JSON.stringify({ clientX: event.clientX, clientY: event.clientY });
+    }, { once: true }));
+    await options.nth(1).hover();
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(input).toHaveAttribute('aria-activedescendant', await options.nth(1).getAttribute('id'));
+    const point = JSON.parse(await options.nth(1).getAttribute('data-hover-point'));
+    await input.press('ArrowUp');
+    await options.nth(1).dispatchEvent('pointermove', { ...point, pointerType: 'mouse', movementX: 0, movementY: 0 });
+    await options.nth(1).dispatchEvent('pointermove', { pointerType: 'touch', movementY: 24 });
+    await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(input).toBeFocused();
+    await input.press('Enter');
+    await expect(page).toHaveURL(BASE_URL + '/music');
+  });
+
+  test('poem index keeps its lower edge', async ({ page }) => {
+    await visit(page, '/poets/alexander-blok');
+    await holdEdge(page, page.locator('.poet-reading-index ol > li > a').first());
+  });
+
+  test('playback and publication links keep their lower edge', async ({ page }) => {
+    await visit(page, '/music');
+    await holdEdge(page, page.getByRole('button', { name: 'Слушать', exact: true }).first());
+    await holdEdge(page, page.locator('article a[aria-label^="Открыть публикацию"]').first());
+  });
+
+  test('source and series links keep their lower edge', async ({ page }) => {
+    await visit(page, '/essays/sergei-yesenin-1921-1925');
+    await holdEdge(page, page.locator('#sources li a').first());
+    await holdEdge(page, page.getByRole('navigation', { name: 'Навигация по серии' }).getByRole('link').first());
+  });
+});

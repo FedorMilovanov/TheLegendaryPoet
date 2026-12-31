@@ -374,7 +374,7 @@ export default function FeaturedTrackPlayer({ track, compact = false, initialTim
               onClick={toggle}
               disabled={unavailable}
               style={{ backgroundColor: unavailable ? undefined : recoverableError ? '#fbbf24' : 'var(--track-accent)' }}
-              className="inline-flex min-h-12 items-center gap-2 rounded-full px-6 text-sm font-bold text-black shadow-[0_10px_32px_rgba(0,0,0,0.22)] transition duration-300 hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:translate-y-0 disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/40"
+              className="inline-flex min-h-12 items-center gap-2 rounded-full px-6 text-sm font-bold text-black shadow-[0_10px_32px_rgba(0,0,0,0.22)] transition duration-300 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:brightness-95 disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/40"
             >
               {busy && !trackPlaying ? <LoaderCircle size={18} className="animate-spin" /> : recoverableError ? <RotateCw size={18} /> : trackPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
               {mainButtonLabel}

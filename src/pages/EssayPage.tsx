@@ -21,7 +21,7 @@ import { buildArticlePageSchema, type SeoBreadcrumb } from '../lib/seoSchema';
 import { titleCase } from '../utils/titleCase';
 
 const missingEssayPromise = Promise.resolve(undefined);
-const railLinkStyle = `theme-soft-surface mt-4 flex min-h-11 items-center rounded-2xl border p-4 text-sm theme-control-action transition hover:-translate-y-0.5 ${readerFocusRing}`;
+const railLinkStyle = `theme-soft-surface mt-4 flex min-h-11 items-center rounded-2xl border p-4 text-sm theme-control-action transition-colors hover:border-luxury-gold/30 ${readerFocusRing}`;
 
 function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: string }) {
   const essayCatalog = use(getOptionalBrowserEssayCatalog(visitKey));
@@ -42,7 +42,7 @@ function EssaySeriesNavigation({ essay, visitKey }: { essay: Essay; visitKey: st
           if (!entry) return index ? null : <span key={index} />;
           const Icon = index ? ArrowRight : ArrowLeft;
           return (
-            <Link key={entry.slug} to={`/essays/${entry.slug}`} className={`group flex min-h-24 items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.02] p-4 transition-[transform,border-color,background-color] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/25 hover:bg-luxury-gold/[0.03] ${index ? 'flex-row-reverse justify-between text-right' : 'text-left'}`}>
+            <Link key={entry.slug} to={`/essays/${entry.slug}`} className={`group flex min-h-24 items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.02] p-4 transition-colors duration-300 hover:border-luxury-gold/25 hover:bg-luxury-gold/[0.03] ${index ? 'flex-row-reverse justify-between text-right' : 'text-left'}`}>
               <Icon size={16} className={`shrink-0 theme-control-action transition ${index ? 'group-hover:translate-x-1' : 'group-hover:-translate-x-1'}`} />
               <span>
                 <span className="block text-[9px] uppercase tracking-[0.16em] theme-functional-muted">{index ? 'Следующая часть' : 'Предыдущая часть'}</span>

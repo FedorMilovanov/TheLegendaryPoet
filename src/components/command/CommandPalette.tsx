@@ -26,6 +26,8 @@ export default function CommandPalette() {
   const navigate = useAppNavigate();
   const location = useLocation();
   const previousPathRef = useRef(location.pathname);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  const pointedOption = useRef<string | null>(null);
   // The URL/history entry may advance before React commits the lazy route.
   // A new activation belongs to the actual browser entry, not stale context.
   const openEntryRef = useRef<string | null>(null);
@@ -78,6 +80,8 @@ export default function CommandPalette() {
   }, [items, query, earlyResults]);
 
   const close = useCallback(() => {
+    lastPointer.current = null;
+    pointedOption.current = null;
     openEntryRef.current = null;
     setOpen(false);
     setQuery('');
@@ -135,7 +139,9 @@ export default function CommandPalette() {
     const list = listRef.current;
     if (!open || !list) return;
     const active = list.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (active) revealInScrollport(active, list);
+    // Scrolling a partially visible pointed row would move it out from
+    // under the pointer before the reader clicks or the index arrives.
+    if (active && active.id !== pointedOption.current) revealInScrollport(active, list);
   }, [open, results, activeIndex]);
   useEffect(() => {
     setActiveIndex((index) => results.length > 0 ? Math.min(index, results.length - 1) : 0);
@@ -154,6 +160,7 @@ export default function CommandPalette() {
   }, [close, location.key, location.pathname]);
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    pointedOption.current = null;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (results.length > 0) setActiveIndex((value) => Math.min(value + 1, results.length - 1));
@@ -178,6 +185,22 @@ export default function CommandPalette() {
   return (
     <div
       className="theme-modal-backdrop fixed inset-0 z-[120] overflow-y-auto overscroll-contain px-4 pb-[calc(2rem_+_env(safe-area-inset-bottom))] pt-[calc(5rem_+_env(safe-area-inset-top))] backdrop-blur-xl"
+      onPointerMove={event => {
+        if (event.pointerType === 'touch' || event.buttons) return;
+        // A new row can appear under a stationary mouse after keyboard
+        // navigation or layout. Only actual movement may change the choice.
+        const { clientX: x, clientY: y } = event;
+        const previous = lastPointer.current;
+        lastPointer.current = { x, y };
+        if (previous ? previous.x === x && previous.y === y : !event.movementX && !event.movementY) return;
+        const row = event.target instanceof Element && event.target.closest('[role="option"][id]');
+        if (!row || !listRef.current?.contains(row)) return;
+        const index = results.findIndex(item => optionId(item.id) === row.id);
+        if (index >= 0 && index !== activeIndex) {
+          pointedOption.current = row.id;
+          setActiveIndex(index);
+        }
+      }}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) close();
       }}
@@ -197,6 +220,7 @@ export default function CommandPalette() {
             value={query}
             onChange={(event) => {
               const next = event.target.value;
+              pointedOption.current = null;
               setQuery(next);
               setEarlyResults(essayIndex ? [] : rankCommandItems(items, next));
               setActiveIndex(0);
