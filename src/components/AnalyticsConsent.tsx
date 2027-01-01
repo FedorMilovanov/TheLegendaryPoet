@@ -1,3 +1,4 @@
+import './AnalyticsConsent.css';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from './ui/Link';
 import {
@@ -73,30 +74,30 @@ export default function AnalyticsConsentBanner() {
   return (
     <aside
       aria-label="Настройки аналитики"
-      className="analytics-consent-banner theme-dark-island fixed inset-x-3 z-[105] mx-auto max-w-3xl rounded-3xl border border-cyan-300/18 bg-[#071018]/96 p-5 tlp-consent-shadow backdrop-blur-2xl md:p-6"
+      className="analytics-consent-banner theme-dark-island fixed inset-x-3 z-[105] mx-auto max-w-3xl tlp-consent-shadow"
     >
       <div className="grid gap-5 md:grid-cols-[1fr_auto] md:items-center">
         <div>
-          <h2 className="font-serif text-xl font-semibold text-white">Помочь улучшать проект?</h2>
-          <p className="mt-2 text-sm leading-relaxed text-cyan-100/55">
+          <h2 className="font-serif font-semibold theme-dark-island-text">Помочь улучшать проект?</h2>
+          <p className="text-sm theme-dark-island-muted">
             Необязательная аналитика Google и Яндекса загружается только после согласия. Отказ не ограничивает статьи, музыку и другие функции. Подробнее — в{' '}
-            <Link to="/privacy" className="text-cyan-300 underline decoration-cyan-300/35 underline-offset-4 hover:text-cyan-200">
+            <Link to="/privacy" className="theme-dark-island-accent underline decoration-cyan-300/35 underline-offset-4">
               политике конфиденциальности
             </Link>.
           </p>
         </div>
-        <div className="flex flex-wrap gap-3 md:justify-end">
+        <div className="tlp-consent-options">
           <button
             type="button"
             onClick={() => choose('denied')}
-            className="min-h-11 rounded-full border border-white/12 px-5 text-sm font-bold text-white/60 transition hover:border-white/25 hover:text-white"
+            className="tlp-consent-action"
           >
             Без аналитики
           </button>
           <button
             type="button"
             onClick={() => choose('granted')}
-            className="min-h-11 rounded-full bg-cyan-300 px-5 text-sm font-bold text-[#031017] transition hover:bg-cyan-200"
+            className="tlp-consent-action"
           >
             Разрешить
           </button>
