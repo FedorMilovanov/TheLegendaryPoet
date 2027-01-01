@@ -51,7 +51,10 @@ test('current research register contains at least 50 unique source URLs', () => 
 function fixture(run) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'suno-kit-'));
   try {
-    for (const file of [...documents, ...referenceAssets, 'package.json', 'AGENTS.md', 'docs/MUSIC_RELEASE_WORKFLOW.md', 'docs/BRAND_EMBLEM.md']) {
+    for (const file of [
+      ...documents, ...referenceAssets, 'package.json', 'AGENTS.md',
+      'docs/MUSIC_RELEASE_WORKFLOW.md', 'docs/BRAND_EMBLEM.md', 'scripts/audit_short.py',
+    ]) {
       const target = path.join(directory, file);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.copyFileSync(file, target);
@@ -218,6 +221,11 @@ test('missing clip reference is a failure', () => fixture(directory => {
   fs.unlinkSync(path.join(directory, 'suno/clips/references/yesenin-epic/identity-master.jpg'));
   assert.throws(() => validateKit(directory),
     /missing reference: suno\/clips\/references\/yesenin-epic\/identity-master\.jpg/);
+}));
+test('the promo guide must link to the video audit script in the kit', () => fixture(directory => {
+  fs.unlinkSync(path.join(directory, 'scripts/audit_short.py'));
+  assert.throws(() => validateKit(directory),
+    /broken local link: suno\/clips\/PROMO\.md -> \.\.\/\.\.\/scripts\/audit_short\.py/);
 }));
 test('broken local link is a failure', () => fixture(directory => {
   fs.appendFileSync(path.join(directory, 'suno/README.md'), '\n[broken](./absent.md)');
