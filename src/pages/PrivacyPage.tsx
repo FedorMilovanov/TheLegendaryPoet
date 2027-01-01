@@ -73,23 +73,23 @@ export default function PrivacyPage() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 id="analytics-privacy-title" className="font-serif text-2xl font-semibold">Аналитика — только после согласия</h2>
-                <p className="mt-3 max-w-2xl leading-relaxed text-cyan-100/55">
+                <p className="mt-3 max-w-2xl leading-relaxed theme-functional-muted">
                   Google Analytics 4 и Яндекс.Метрика работают только после явного согласия посетителя и только если соответствующие счётчики включены владельцем проекта. Выбор можно изменить здесь в любой момент; изменение применяется в этой вкладке сразу и синхронизируется между открытыми вкладками сайта.
                 </p>
               </div>
-              <div data-analytics-consent-status className="rounded-full border border-cyan-300/15 bg-cyan-300/[0.05] px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] text-cyan-100/65" role="status" aria-live="polite" aria-atomic="true">
-                Аналитика: <span className="text-cyan-200">{analyticsConfigured ? analyticsStatus : 'Не настроена'}</span>
+              <div data-analytics-consent-status className="tlp-consent-status" role="status" aria-live="polite" aria-atomic="true">
+                Аналитика: <span>{analyticsConfigured ? analyticsStatus : 'Не настроена'}</span>
               </div>
             </div>
 
             {analyticsConfigured ? (
-              <div className="mt-5 flex flex-wrap gap-3" role="group" aria-label="Управление аналитикой">
+              <div className="tlp-consent-options mt-4" role="group" aria-label="Управление аналитикой">
                 <button
                   type="button"
                   onClick={() => chooseAnalytics('denied')}
                   data-analytics-consent-action="denied"
                   aria-pressed={analyticsConsent === 'denied'}
-                  className="min-h-11 rounded-full border border-white/14 px-5 text-sm font-bold text-white/65 transition hover:border-white/30 hover:text-white aria-pressed:border-cyan-300/35 aria-pressed:bg-cyan-300/[0.08] aria-pressed:text-cyan-100"
+                  className="tlp-consent-action"
                 >
                   Отключить аналитику
                 </button>
@@ -98,7 +98,7 @@ export default function PrivacyPage() {
                   onClick={() => chooseAnalytics('granted')}
                   data-analytics-consent-action="granted"
                   aria-pressed={analyticsConsent === 'granted'}
-                  className="min-h-11 rounded-full bg-cyan-300 px-5 text-sm font-bold text-[#031017] transition hover:bg-cyan-200 aria-pressed:ring-2 aria-pressed:ring-cyan-100/70"
+                  className="tlp-consent-action"
                 >
                   Разрешить аналитику
                 </button>

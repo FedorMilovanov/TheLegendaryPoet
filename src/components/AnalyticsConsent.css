@@ -1,0 +1,96 @@
+/* Placement and audio-player clearance belong to audio-player.css. */
+.analytics-consent-banner {
+  --tlp-focus-ring: var(--tlp-island-accent);
+  --tlp-control-active: var(--tlp-island-accent);
+  --tlp-control-border: #527888;
+  --tlp-text: var(--tlp-island-text);
+  background: linear-gradient(120deg, #10232e, #08131d 75%);
+  border: 1px solid #335060;
+  border-radius: 1.125rem;
+  padding: clamp(1rem, 3vw, 1.375rem);
+  overflow-wrap: anywhere;
+}
+
+.analytics-consent-banner h2 {
+  font-size: 1.5rem;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.analytics-consent-banner p {
+  margin-top: .5rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.tlp-consent-options {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  max-width: 34rem;
+}
+
+.analytics-consent-banner .tlp-consent-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: none;
+}
+
+.tlp-consent-action {
+  position: relative;
+  min-height: 2.875rem;
+  padding: .625rem .5rem;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  border-radius: .75rem;
+  border: 1px solid var(--tlp-control-border);
+  color: var(--tlp-text);
+  background: color-mix(in srgb, var(--tlp-control-active) 5%, transparent);
+  overflow-wrap: anywhere;
+  transition: background-color .16s, border-color .16s;
+}
+
+@media (hover: hover) {
+  .tlp-consent-action:hover {
+    background: color-mix(in srgb, var(--tlp-control-active) 12%, transparent);
+    border-color: var(--tlp-control-active);
+  }
+}
+
+/* Only the saved preference has a check, never the first-visit buttons. */
+.tlp-consent-action[aria-pressed] { padding-inline: 1.875rem; }
+.tlp-consent-action[aria-pressed="true"] {
+  color: var(--tlp-control-active);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  border-color: currentColor;
+}
+
+.tlp-consent-action[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  width: .8em;
+  height: .45em;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-70%) rotate(-45deg);
+}
+
+.tlp-consent-status {
+  color: var(--tlp-text-muted);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.tlp-consent-status span {
+  color: var(--tlp-control-active);
+  font-weight: 600;
+}
+
+@media (min-width: 48rem) {
+  .analytics-consent-banner .tlp-consent-options {
+    min-width: 10.5rem;
+    grid-template-columns: 1fr;
+  }
+}
