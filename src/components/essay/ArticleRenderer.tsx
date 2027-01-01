@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import { readingEdition } from '../../utils/sharedPassage';
 import type { EssayBlock, EssaySource } from '../../types/essay';
 import { EssayBlockView } from './blocks';
 import { sectionAnchor } from './anchor';
@@ -58,9 +60,10 @@ export default function ArticleRenderer({
 }) {
   let sectionCount = 0;
   const references = buildSourceReferences(sources);
+  const edition = useMemo(() => readingEdition(JSON.stringify(blocks)), [blocks]);
 
   return (
-    <div data-reading-flow="essay" className="essay-body relative flow-root" lang="ru">
+    <div data-reading-flow="essay" data-reading-edition={edition} className="essay-body relative flow-root" lang="ru">
       {blocks.map((block, i) => {
         const sectionNumber = block.type === 'section' ? ++sectionCount : undefined;
         const sourceIds = 'sourceIds' in block ? block.sourceIds : undefined;

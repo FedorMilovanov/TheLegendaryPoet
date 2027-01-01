@@ -1,18 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { readingEdition } from '../../utils/sharedPassage';
 
-// Reuse fixed motion targets instead of rebuilding identical objects per word.
-const ease = [0.16, 1, 0.3, 1] as [number, number, number, number];
-const sharp = { filter: 'blur(0px)', opacity: 1 };
-const still = { ...sharp, scale: 1, x: 0, y: 0 };
-const reading = { ...still, transition: { duration: 0.55, ease } };
-const resting = { ...reading, color: 'rgba(255,255,255,0.90)', textShadow: 'none' };
-const read = { ...reading, color: '#d4af37', textShadow: '0 0 8px rgba(212,175,55,0.22)' };
-const returning = { ...still, scale: 1.06, y: -1, color: '#d4af37', textShadow: '0 0 10px rgba(212,175,55,0.34)', transition: { duration: 0.7, ease } };
-const focused = { ...sharp, scale: 1.42, y: -7, color: '#f5e6a3', textShadow: '0 0 16px rgba(245,230,163,0.62), 0 0 42px rgba(212,175,55,0.22)', transition: { duration: 0.82, ease } };
-const blurred = { scale: 0.98, y: 0, filter: 'blur(3.2px)', opacity: 0.42, color: 'rgba(255,255,255,0.68)', textShadow: 'none', transition: { duration: 0.62, ease } };
-const hovered = { ...sharp, scale: 1.1, y: -3, color: '#d4af37', textShadow: '0 0 12px rgba(212,175,55,0.45), 0 0 24px rgba(212,175,55,0.12)', transition: { type: 'spring' as const, stiffness: 420, damping: 16 } };
-const neighbor = { scale: 1.035, y: -1, filter: sharp.filter, opacity: 0.9, color: 'rgba(255,255,255,0.86)', textShadow: 'none', transition: { type: 'spring' as const, stiffness: 360, damping: 12, mass: 0.55 } };
+// The poem can contain thousands of words. Keep idle ink as ordinary
+// inline boxes. Colour and underline never move the selectable word.
+const read = { color: '#d4af37' };
+const hovered = { ...read, textDecoration: 'underline', textUnderlineOffset: '0.22em', textDecorationThickness: '1px' };
+const focused = { ...hovered, color: '#f5e6a3', textShadow: '0 0 12px rgba(212,175,55,0.42)' };
 
 /**
  * Word-by-word reading effect with a separate semantic/canonical text layer.
@@ -22,13 +15,12 @@ const neighbor = { scale: 1.035, y: -1, filter: sharp.filter, opacity: 0.9, colo
  * from the accessibility tree.
  */
 export default function InteractivePoemText({ text, poemId }: { text: string; poemId: string }) {
+  const edition = useMemo(() => readingEdition(text), [text]);
   const lines = useMemo(() => text.split('\n').map((line) => line.split(/(\s+)/u)), [text]);
   const [focusedWord, setFocusedWord] = useState<string | null>(null);
   const [hoveredWord, setHoveredWord] = useState<string | null>(null);
-  const [returningWord, setReturningWord] = useState<string | null>(null);
   const [readWords, setReadWords] = useState<Set<string>>(() => new Set());
   const dwellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const returnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveredWordRef = useRef<string | null>(null);
 
   const startDwell = useCallback((key: string) => {
@@ -36,6 +28,7 @@ export default function InteractivePoemText({ text, poemId }: { text: string; po
     hoveredWordRef.current = key;
     setHoveredWord(key);
     setReadWords((prev) => {
+      if (prev.has(key)) return prev;
       const next = new Set(prev);
       next.add(key);
       return next;
@@ -48,10 +41,7 @@ export default function InteractivePoemText({ text, poemId }: { text: string; po
   const stopDwell = useCallback(() => {
     if (dwellTimer.current) clearTimeout(dwellTimer.current);
     dwellTimer.current = null;
-    setReturningWord((current) => hoveredWordRef.current || current);
     hoveredWordRef.current = null;
-    if (returnTimer.current) clearTimeout(returnTimer.current);
-    returnTimer.current = setTimeout(() => setReturningWord(null), 720);
     setHoveredWord(null);
     setFocusedWord(null);
   }, []);
@@ -59,12 +49,8 @@ export default function InteractivePoemText({ text, poemId }: { text: string; po
   useEffect(() => {
     return () => {
       if (dwellTimer.current) clearTimeout(dwellTimer.current);
-      if (returnTimer.current) clearTimeout(returnTimer.current);
     };
   }, []);
-
-  const focusActive = focusedWord !== null;
-  const [hoveredLine, hoveredIdx] = hoveredWord?.split('-').map(Number) || [];
 
   return (
     <div
@@ -73,11 +59,12 @@ export default function InteractivePoemText({ text, poemId }: { text: string; po
       onPointerLeave={stopDwell}
     >
       {/* Both planes share identical tokens, whitespace, word boxes and wrapping.
-          Only the presentation ink moves; selection and hit testing do not. */}
+          Dwell changes only the ink colour and underline. */}
       <div className="grid whitespace-pre-wrap">
         <span
         data-poem-canonical
         data-reading-flow={`poem-${poemId}`}
+        data-reading-edition={edition}
         className="pointer-events-auto relative z-0 col-start-1 row-start-1 block min-w-0 whitespace-pre-wrap text-transparent selection:bg-luxury-gold/35 selection:text-transparent"
         style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
       >
@@ -93,7 +80,11 @@ export default function InteractivePoemText({ text, poemId }: { text: string; po
                   <span
                     key={`${tokenIdx}-${token}`}
                     data-poem-canonical-word
-                    onPointerEnter={() => startDwell(key)}
+                    onPointerEnter={event => {
+                      if (event.pointerType === 'mouse' && !event.buttons) startDwell(key);
+                    }}
+                    onPointerDown={stopDwell}
+                    onPointerCancel={stopDwell}
                     onPointerLeave={stopDwell}
                     className="inline-block max-w-full break-words cursor-text text-transparent"
                   >
@@ -115,35 +106,25 @@ export default function InteractivePoemText({ text, poemId }: { text: string; po
         {lines.map((tokens, lineIdx) => {
           let nextWordIdx = 0;
           return (
-          <div key={lineIdx} className="inline">
-            {lineIdx > 0 ? '\n' : ''}
-            {tokens.map((word) => {
-                  if (word === '' || /^\s+$/u.test(word)) return word;
-                  const wordIdx = nextWordIdx++;
-                  const key = `${lineIdx}-${wordIdx}`;
-                  const isFocused = focusedWord === key;
-                  const isHovered = hoveredWord === key;
-                  const isReturning = returningWord === key;
-                  const hasBeenRead = readWords.has(key);
-                  const isSiblingBlurred = focusActive && !isFocused;
-                  const isNeighbor = !focusActive && hoveredLine === lineIdx && Math.abs(hoveredIdx - wordIdx) === 1;
-                  const neighborDirection = hoveredIdx < wordIdx ? 1 : -1;
-
-                  return (
-                    <motion.span
-                      key={key}
-                      className="relative inline-block max-w-full break-words"
-                      animate={isFocused ? focused : isSiblingBlurred ? blurred : isHovered ? hovered : isNeighbor ? { ...neighbor, x: neighborDirection * 7 } : isReturning ? returning : hasBeenRead ? read : resting
-                      }
-                      transition={{ type: 'spring', stiffness: 350, damping: 14 }}
-                      style={{ zIndex: isFocused ? 20 : 1, willChange: 'transform, filter' }}
-                    >
-                      {word}
-                      <span className={`absolute bottom-0 left-0 right-0 h-[1px] origin-left bg-luxury-gold/40 transition-transform duration-300 ${hasBeenRead || isHovered || isFocused ? 'scale-x-100' : 'scale-x-0'}`} />
-                    </motion.span>
-                  );
-                })}
-          </div>
+            <div key={lineIdx} className="inline">
+              {lineIdx > 0 ? '\n' : ''}
+              {tokens.map(word => {
+                if (word === '' || /^\s+$/u.test(word)) return word;
+                const key = `${lineIdx}-${nextWordIdx++}`;
+                const ink = focusedWord === key ? focused
+                  : hoveredWord === key ? hovered
+                    : readWords.has(key) ? read : undefined;
+                return (
+                  <span
+                    key={key}
+                    className="inline-block max-w-full break-words text-white/90 motion-safe:transition-colors motion-safe:duration-300"
+                    style={ink}
+                  >
+                    {word}
+                  </span>
+                );
+              })}
+            </div>
           );
         })}
       </div>

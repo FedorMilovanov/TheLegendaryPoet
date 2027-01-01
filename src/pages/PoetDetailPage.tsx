@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useParams } from 'react-router';
 import { Link } from '../components/ui/Link';
 import ShareLine from '../components/ui/ShareLine';
+import { readingEdition } from '../utils/sharedPassage';
 import Breadcrumbs from '../components/seo/Breadcrumbs';
 import { poets } from '../data/poets';
 import { memoryPlaceRevisions } from '../data/runtime/memoryPlaces.generated';
@@ -13,7 +14,7 @@ import FamousWorks from '../components/poet-detail/FamousWorks';
 import SpiritualPath from '../components/poet-detail/SpiritualPath';
 import AuthorCommentary from '../components/poet-detail/AuthorCommentary';
 import PoetCommunitySummary from '../components/poet-detail/PoetCommunitySummary';
-import AkhmatovaReadingGuide from '../components/poet-detail/AkhmatovaReadingGuide';
+import PoetContents from '../components/poet-detail/PoetContents';
 import PoemQuickNav from '../components/poet-detail/PoemQuickNav';
 import PoemPicker from '../components/poet-detail/PoemPicker';
 import KindredSpirits from '../components/poet-detail/KindredSpirits';
@@ -47,6 +48,7 @@ function MemoryPlacesUnavailable({ poetId }: { poetId: string }) {
 }
 
 const MoralPortrait = lazyOptional(() => import('../components/poet-detail/MoralPortrait'));
+const AkhmatovaReadingGuide = lazyOptional(() => import('../components/poet-detail/AkhmatovaReadingGuide'));
 const PoemCard = lazy(() => import('../components/poet-detail/PoemCard'));
 const PoetVideos = lazyOptional(() => import('../components/poet-detail/PoetVideos'));
 const PoetSources = lazyOptional(() => import('../components/poet-detail/PoetSources'));
@@ -71,6 +73,7 @@ export default function PoetDetailPage() {
     return () => controller.abort();
   }, [id]);
   const poet = loadedPoet && loadedPoet.id === id ? loadedPoet.value : basePoet;
+  const biographyEdition = useMemo(() => readingEdition(poet?.fullBio ?? ''), [poet?.fullBio]);
   useEffect(() => {
     if (!id || loadedPoet?.id !== id) return;
     // Wait until React has committed the full poet content before asking the
@@ -123,6 +126,7 @@ export default function PoetDetailPage() {
     );
   }
 
+  const collections = collectionsForPoet(poet.id);
   // Keep existing Blok fragment links stable while sharing the component.
   const contentsId = poet.id === 'alexander-blok' ? 'blok-contents' : 'poem-contents';
 
@@ -134,57 +138,66 @@ export default function PoetDetailPage() {
       <HeroSection poet={poet} />
       <PoemPicker key={poet.id} poems={poet.poems} />
 
-      <div className="relative z-20 mx-auto max-w-7xl border-t border-luxury-gold/10 px-4 pb-32 pt-16 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-start gap-16 lg:grid-cols-12">
-          <aside aria-label="Навигация и сведения о поэте" className="reader-sticky-panel space-y-10 lg:sticky lg:top-32 lg:col-span-4 [--reader-sticky-top:8rem]">
+      <div className="relative z-20 mx-auto max-w-7xl border-t border-luxury-gold/10 px-4 pb-32 pt-6 sm:px-6 lg:px-8 lg:pt-12">
+        <div id="poet-overview" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:gap-16">
+          <PoetContents key={poet.id} content={contentRef}>
             <InfoCard poet={poet} />
             <KindredSpirits poet={poet} />
             <PoetCommunitySummary poetId={poet.id} />
             <FamousWorks works={poet.famousWorks} />
-          </aside>
+          </PoetContents>
 
-          <div ref={contentRef} className="space-y-16 lg:col-span-8">
+          <div ref={contentRef} className="min-w-0 space-y-16 lg:col-span-8">
             <ShareLine scopeRef={contentRef} />
-            {Object.prototype.hasOwnProperty.call(memoryPlaceRevisions, poet.id) && <a className="poet-contents-jump" href="#memory-places">К местам памяти <span aria-hidden="true">↓</span></a>}
             {biographyError && supplementaryPoetIds.includes(poet.id) && (
               <p role="status" className="text-sm text-luxury-gold">
                 Не удалось загрузить полный корпус стихов и биографию. Показана резервная подборка.
               </p>
             )}
-            <p className="theme-text poet-bio-intro">
-              "{poet.shortBio}"
-            </p>
-            {poet.poems.length > 1 && (
-              <a className="poet-contents-jump" href={`#${contentsId}`}>К оглавлению стихов <span aria-hidden="true">↓</span></a>
-            )}
+            <div id="poet-intro">
+              <p className="theme-text poet-bio-intro">«{poet.shortBio}»</p>
+              <div className="flex flex-wrap gap-x-6">
+                <a className="poet-contents-jump" href="#poet-biography">К биографии <span aria-hidden="true">↓</span></a>
+                {poet.poems.length > 1 && (
+                  <a className="poet-contents-jump" href={`#${contentsId}`}>К оглавлению стихов <span aria-hidden="true">↓</span></a>
+                )}
+                {Object.prototype.hasOwnProperty.call(memoryPlaceRevisions, poet.id) && <a className="poet-contents-jump" href="#memory-places">К местам памяти <span aria-hidden="true">↓</span></a>}
+              </div>
+            </div>
 
             <Suspense fallback={null}><RelatedEssays poetId={poet.id} /></Suspense>
-            <CollectionReferences collections={collectionsForPoet(poet.id)} />
+            {collections.length > 0 && <div id="poet-collections"><CollectionReferences collections={collections} /></div>}
             {Boolean(poet.videos?.length) && <Suspense fallback={null}><PoetVideos poet={poet} /></Suspense>}
 
             <div className="space-y-8">
-              <h2 className="poet-detail-kicker">
+              <h2 id="poet-biography" className="poet-detail-kicker">
                 Полная Биография
               </h2>
-              <div className="poetry-text space-y-6 text-xl font-light leading-[1.8] theme-text">
+              <div
+                data-reading-flow="biography"
+                data-reading-edition={biographyEdition}
+                className="poetry-text space-y-6 text-xl font-light leading-[1.8] theme-text"
+              >
                 {poet.fullBio.split('\n\n').map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
                 ))}
               </div>
             </div>
 
-            <CommunityPanel
-              targetType="poet"
-              targetId={poet.id}
-              title={`Оценка: ${poet.name}`}
-              dimensions={poetRatingDimensions}
-            />
+            <div id="poet-rating">
+              <CommunityPanel
+                targetType="poet"
+                targetId={poet.id}
+                title={`Оценка: ${poet.name}`}
+                dimensions={poetRatingDimensions}
+              />
+            </div>
 
-            {poet.spiritualSearch && <SpiritualPath content={poet.spiritualSearch} />}
+            {poet.spiritualSearch && <div id="poet-worldview"><SpiritualPath content={poet.spiritualSearch} /></div>}
 
             {poet.historicalNote && (
               <div className="luxury-card rounded-[2.5rem] border border-luxury-gold/10 bg-[#0a0a0a]/50 p-8 md:p-10">
-                <h2 className="poet-detail-kicker poet-detail-kicker--history">
+                <h2 id="poet-history" className="poet-detail-kicker poet-detail-kicker--history">
                   Исторический контекст
                 </h2>
                 <p className="poetry-text text-lg font-light leading-[1.8] text-luxury-gray-light">
@@ -197,15 +210,15 @@ export default function PoetDetailPage() {
 
             {Boolean(poet.sources?.length) && <Suspense fallback={null}><PoetSources poet={poet} /></Suspense>}
 
-            {poet.moralPortrait && <Suspense fallback={null}><MoralPortrait content={poet.moralPortrait} /></Suspense>}
-            {poet.testimonies && poet.testimonies.length > 0 && <Testimonies items={poet.testimonies} />}
-            {poet.authorCommentary && <AuthorCommentary content={poet.authorCommentary} />}
+            {poet.moralPortrait && <Suspense fallback={null}><div id="poet-character"><MoralPortrait content={poet.moralPortrait} /></div></Suspense>}
+            {poet.testimonies && poet.testimonies.length > 0 && <div id="poet-testimonies"><Testimonies items={poet.testimonies} /></div>}
+            {poet.authorCommentary && <div id="poet-verdict"><AuthorCommentary content={poet.authorCommentary} /></div>}
 
-            {poet.id === 'anna-akhmatova' && <AkhmatovaReadingGuide />}
+            {poet.id === 'anna-akhmatova' && <Suspense fallback={null}><AkhmatovaReadingGuide /></Suspense>}
 
 
             <div className="pt-16">
-              <h2 className="theme-text editorial-title poet-lyric-heading">
+              <h2 id="poet-lyrics" className="theme-text editorial-title poet-lyric-heading">
                 {'Избранная'} <span className="gold-gradient gold-glow-text italic">{'Лирика'}</span>
               </h2>
 

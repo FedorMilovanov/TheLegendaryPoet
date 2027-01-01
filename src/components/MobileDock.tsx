@@ -102,7 +102,7 @@ export default function MobileDock() {
       <div className="dock-rail">
         {dockLinks.slice(0, 2).map((link) => <DockLink key={link.path} link={link} active={isActive(link.path)} />)}
 
-        <button onClick={openPalette} className="dock-fab" aria-label="Открыть поиск и все разделы">
+        <button data-command-opener onClick={openPalette} className="dock-fab" aria-label="Открыть поиск и все разделы">
           <span className="dock-fab-ring" aria-hidden="true" />
           <Search size={22} />
         </button>

@@ -5,7 +5,7 @@ import {
   type OverlayLockHandle,
 } from '../utils/overlayRuntime';
 import { startNativeDialogEntrance, startNativeDialogExit } from '../utils/nativeDialogExit';
-import { scheduleProgrammaticFocus } from '../utils/focusRuntime';
+import { focusProgrammatically, scheduleProgrammaticFocus } from '../utils/focusRuntime';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -132,6 +132,12 @@ export function useDialogSurface({
 
       const shouldRestoreFocus = restoreFocusRef?.current ?? restoreFocus;
       if (shouldRestoreFocus && (resolveReturnFocus || previouslyFocused)) {
+        // The explicit replacement may already be visible after a breakpoint
+        // change. Restore it in this commit when the closing surface left no
+        // focus behind. Waiting on two frames can strand focus on the body.
+        const ready = document.activeElement === document.body && resolveReturnFocus?.();
+        if (ready && ready.isConnected && ready.getClientRects().length && canRestoreOverlayFocus(ready)
+            && focusProgrammatically(ready)) return;
         scheduleProgrammaticFocus(() => {
           // A later activation must never inherit an older deferred return.
           if (returnFocusResolverRef && returnFocusResolverRef.current !== resolveReturnFocus) return null;

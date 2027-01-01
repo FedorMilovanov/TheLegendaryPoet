@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Search, X } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { useDialogSurface } from '../../hooks/useDialogSurface';
-import { revealInScrollport } from '../../utils/focusRuntime';
+import { captureScopedFocusTarget, revealInScrollport } from '../../utils/focusRuntime';
 import { matchesRussianSearch } from '../../utils/searchText';
 import { useAppNavigate } from '../ui/Link';
 import { getCommandItems, type CommandItem } from './commandItems';
@@ -33,6 +33,7 @@ export default function CommandPalette() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const restoreFocusRef = useRef(true);
+  const returnFocusResolverRef = useRef<(() => HTMLElement | null) | null>(null);
   const listId = 'command-palette-results';
   const optionId = (itemId: string) => 'command-option-' + itemId;
 
@@ -92,9 +93,17 @@ export default function CommandPalette() {
     onClose: close,
     label: 'command-palette',
     restoreFocusRef,
+    returnFocusResolverRef,
   });
 
-  const openPalette = useCallback(() => {
+  const openPalette = useCallback((fromShell = false) => {
+    // A pointer activation need not focus its button. The dock and the
+    // header trade places at the breakpoint while the palette is open.
+    returnFocusResolverRef.current = fromShell ? captureScopedFocusTarget(
+      () => Array.from(document.querySelectorAll<HTMLElement>('[data-command-opener]')).find(el =>
+        el.getClientRects().length && !el.closest('[inert], [aria-hidden="true"]')) ?? null,
+      () => window.location.pathname,
+    ) : null;
     const key = window.history.state?.key;
     openEntryRef.current = typeof key === 'string' ? key : '';
     restoreFocusRef.current = true;
@@ -111,7 +120,7 @@ export default function CommandPalette() {
 
   // Own the global shortcut before paint; do not re-register it per session.
   useLayoutEffect(() => {
-    const onOpenPalette = () => openPalette();
+    const onOpenPalette = () => openPalette(true);
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();

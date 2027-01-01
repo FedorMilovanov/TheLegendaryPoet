@@ -8,6 +8,7 @@ export function readingLine(flow?: HTMLElement) {
 
 interface ReadingBookmark {
   flow: string;
+  edition?: string;
   passage: number;
   fraction: number;
   gap: number;
@@ -54,7 +55,7 @@ function captureReadingBookmark(y: number, pathname: string): ReadingBookmark | 
       if (!gap && !inlineGap) break;
     }
     if (closest) return {
-      flow: flow.dataset.readingFlow!, passage: closest.passage, fraction: closest.fraction, gap: closest.gap,
+      flow: flow.dataset.readingFlow!, edition: flow.dataset.readingEdition, passage: closest.passage, fraction: closest.fraction, gap: closest.gap,
     };
   }
 }
@@ -75,7 +76,7 @@ export function readingBlockShift(block: HTMLElement | null) {
 export function resolvePagePosition(saved: PagePosition, pathname: string): { y: number; passage?: HTMLElement } {
   const mark = saved.reading;
   if (mark) {
-    const flow = readingFlows(pathname).find(candidate => candidate.dataset.readingFlow === mark.flow);
+    const flow = readingFlows(pathname).find(candidate => candidate.dataset.readingFlow === mark.flow && candidate.dataset.readingEdition === mark.edition);
     const passage = flow?.children[mark.passage] as HTMLElement | undefined;
     if (flow && passage?.isConnected) {
       // Equal overall flow bounds do not imply equal passage geometry or viewport.

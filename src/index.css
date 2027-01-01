@@ -443,6 +443,14 @@ html.theme-light ::target-text {
   background-color: rgba(146, 107, 10, 0.2);
   color: #5c4300;
 }
+/* Highlight the canonical plane without duplicating animated poem ink. */
+::highlight(tlp-passage) { background-color: rgb(223 176 69 / 38%); }
+html.theme-light .essay-body ::highlight(tlp-passage) { background-color: rgb(192 138 31 / 26%); }
+[data-reading-flow] :is([data-poem-canonical-word], p)[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--tlp-citation-active);
+  outline-offset: 3px;
+  border-radius: .18em;
+}
 /* The floating copy-link chip (ui/ShareLine.tsx). */
 .share-line-chip {
   position: fixed;

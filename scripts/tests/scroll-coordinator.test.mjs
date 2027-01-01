@@ -14,6 +14,10 @@ const utilitySource = readFileSync(new URL('../../src/utils/smoothScroll.ts', im
 const utilityCompiled = ts.transpileModule(utilitySource, { compilerOptions: {
   module: ts.ModuleKind.CommonJS,
 } }).outputText;
+const passageSource = readFileSync(new URL('../../src/utils/sharedPassage.ts', import.meta.url), 'utf8');
+const passageCompiled = ts.transpileModule(passageSource, { compilerOptions: {
+  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+} }).outputText;
 const bookmarkSource = readFileSync(new URL('../../src/utils/readingBookmark.ts', import.meta.url), 'utf8');
 const bookmarkCompiled = ts.transpileModule(bookmarkSource, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
@@ -68,6 +72,8 @@ function coordinator() {
   const scrollUtilities = {};
   vm.runInNewContext(utilityCompiled, { exports: scrollUtilities, window, document });
   const utility = { ...scrollUtilities, isSmoothScrollPaused: () => paused };
+  const sharedPassage = {};
+  vm.runInNewContext(passageCompiled, { exports: sharedPassage, window, document });
   const bookmark = {};
   vm.runInNewContext(bookmarkCompiled, {
     exports: bookmark, window, document,
@@ -90,6 +96,7 @@ function coordinator() {
         useLayoutEffect: registerEffect,
       };
       if (name.endsWith('/smoothScroll')) return utility;
+      if (name.endsWith('/sharedPassage')) return sharedPassage;
       if (name.endsWith('/readingBookmark')) return bookmark;
       if (name === 'react-router') return { useLocation: () => location, useNavigationType: () => navigation };
       if (name === 'react/jsx-runtime') return { Fragment: 'fragment', jsx: (_type, props) => props.children };

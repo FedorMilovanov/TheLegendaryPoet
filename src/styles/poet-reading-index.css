@@ -317,8 +317,8 @@ html.theme-light .poet-reading-index > ol > li > a {
 }
 
 
-/* Reader shortcut: accessible from the hero and throughout long poem cards.
-   The canonical editorial index remains unchanged and all fragment URLs survive. */
+/* Keep the full label on the portrait. The same accessible button takes
+   less space beside the outline after leaving the portrait. */
 .poet-poem-picker {
   position: fixed;
   z-index: 45;
@@ -386,6 +386,7 @@ html.theme-light .poet-reading-index > ol > li > a {
 }
 .poet-poem-picker-title {
   padding: .4rem .55rem .7rem;
+  overflow-wrap: anywhere;
   color: #e0bc72;
   font-size: .75rem;
   font-weight: 700;
@@ -493,17 +494,20 @@ html.theme-light .poet-poem-picker-menu a:is(:hover,:focus-visible,[aria-current
   display: none;
 }
 
-/* On very short phones and landscape devices, place the whole floating
-   control in the available strip between the fixed header and mobile dock.
-   This applies both near the hero and after scrolling: the normal hero-only
-   position otherwise leaves an unusably shallow 28px sheet at 320px height. */
+/* In landscape or with a two-row dock at enlarged text sizes, the
+   return button can cover the picker. Keep keyboard focus operable. */
+@media (max-width: 767px) and (max-height: 600px) {
+  body:has([data-poem-picker][data-reading-visible="false"]) .scroll-top-btn:not(:focus) {
+    visibility: hidden;
+  }
+}
+/* On short screens the portrait shortcut leaves too little room for
+   its sheet unless it starts just below the header. */
 @media (max-width: 767px) and (max-height: 400px) {
-  .poet-poem-picker,
   .poet-poem-picker[data-hero-visible="true"] {
     top: calc(5.5rem + env(safe-area-inset-top));
     bottom: auto;
   }
-  .poet-poem-picker-menu,
   .poet-poem-picker[data-hero-visible="true"] .poet-poem-picker-menu {
     top: calc(100% + .7rem);
     bottom: auto;
@@ -519,12 +523,38 @@ html.theme-light .poet-poem-picker-menu a:is(:hover,:focus-visible,[aria-current
     --poet-resized-hero-top: clamp(5.0625rem, 9.2rem, calc(100dvh - var(--tlp-mobile-dock-clearance, 4.75rem) - var(--tlp-mobile-dock-bottom, .8rem) - 9rem));
     top: var(--poet-resized-hero-top);
   }
-  .poet-poem-picker-menu { box-sizing: border-box; }
   .poet-poem-picker[data-hero-visible="true"] .poet-poem-picker-menu {
     max-height: min(60dvh, calc(100dvh - var(--poet-resized-hero-top) - 4rem - .7rem - var(--tlp-mobile-dock-clearance, 4.75rem) - var(--tlp-mobile-dock-bottom, .8rem) - .5rem));
   }
+}
+@media (max-width: 767px) {
+  /* The 340px outline and the 48px book share one centred strip. Leave
+     its width stable as the picker yields to poems and exhibits. */
+  [data-poem-picker] ~ div [data-poet-chip] {
+    width: min(340px, 100% - 56px);
+    margin-right: max(56px, 50% - 142px);
+  }
+  [data-poet-chip] > button { min-height: 48px; }
+  .poet-poem-picker[data-hero-visible="false"] {
+    top: var(--essay-toc-top);
+    bottom: auto;
+    right: max(1rem, 50% - 198px, env(safe-area-inset-right));
+  }
+  .poet-poem-picker[data-hero-visible="false"] > summary {
+    width: 48px;
+    min-width: 48px;
+    padding: 0;
+  }
+  .poet-poem-picker[data-hero-visible="false"] > summary > :not(:first-child) { display: none; }
+  body:has([data-poem-picker][open]) .scroll-top-btn:not(:focus) { visibility: hidden; }
+  .poet-poem-picker-menu { box-sizing: border-box; }
   .poet-poem-picker[data-hero-visible="false"] .poet-poem-picker-menu {
-    max-height: min(60dvh, calc(100dvh - 5.5rem - 4rem - .7rem - var(--tlp-mobile-dock-clearance, 4.75rem) - var(--tlp-mobile-dock-bottom, .8rem) - .5rem));
+    top: calc(100% + 8px);
+    bottom: auto;
+    width: min(396px, 100vw - 2rem);
+    padding-block: min(.8rem, 12px);
+    /* A 48px trigger with 8px gaps above and below the sheet. */
+    max-height: min(60dvh, calc(100dvh - var(--essay-toc-top) - 64px - var(--tlp-mobile-dock-clearance, 4.75rem) - var(--tlp-mobile-dock-bottom, .8rem)));
   }
 }
 /* At large text sizes narrow controls must wrap without stealing height from
@@ -540,7 +570,9 @@ html.theme-light .poet-poem-picker-menu a:is(:hover,:focus-visible,[aria-current
    instead of stacking the control and scrollable list vertically. The live
    dock measurement keeps the entire list inside the remaining reading area. */
 @media (min-width: 480px) and (max-width: 767px) and (max-height: 400px) {
-  .poet-poem-picker,
+  .poet-poem-picker[data-hero-visible="false"] {
+    right: max(1rem, env(safe-area-inset-right));
+  }
   .poet-poem-picker[data-hero-visible="true"] {
     top: calc(5.625rem + env(safe-area-inset-top));
   }
