@@ -109,7 +109,10 @@ test.describe('focused community interactions', () => {
     await page.goto(`${BASE_URL}${href}`, { waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
 
-    const poetPanel = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Оценка:/ }) }).first();
+    // Match the exact author even if a containing section also includes ratings for individual works.
+    const poetId = new URL(href, BASE_URL).pathname.split('/').filter(Boolean).at(-1);
+    const poetPanel = page.locator(`section[data-community-target="poet:${poetId}"]`)
+      .filter({ has: page.getByRole('heading', { name: /^Оценка:/ }) });
     await expect(poetPanel).toBeVisible();
 
     const groups = poetPanel.getByRole('radiogroup');
@@ -139,13 +142,16 @@ test.describe('focused community interactions', () => {
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForRoute(page);
-    const restoredPanel = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Оценка:/ }) }).first();
-    await expect(restoredPanel.getByRole('button', { name: 'Обновить оценку' })).toBeVisible();
-    card = restoredPanel.locator('article').filter({ hasText: text });
+    await expect(poetPanel.getByRole('button', { name: 'Обновить оценку' })).toBeVisible();
+    card = poetPanel.locator('article').filter({ hasText: text });
     await expect(card).toBeVisible();
     await expect(card.getByRole('button', { name: /Вы отметили комментарий полезным/ })).toHaveAttribute('aria-pressed', 'true');
 
-    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-community-persisted.png'), fullPage: true });
+    // A full document can include dozens of poems. Capture the restored controls in the viewport.
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toBeInViewport();
+    await expect(card.getByRole('button', { name: /Вы отметили комментарий полезным/ })).toBeInViewport();
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-community-persisted.png') });
     expect(pageErrors).toEqual([]);
   });
 });
@@ -199,7 +205,9 @@ test.describe('nested overlay ownership', () => {
     expect(mediaDuringSearch.muted).toBe(mediaBefore.muted);
     expect(Math.abs(mediaDuringSearch.currentTime - mediaBefore.currentTime)).toBeLessThan(1.2);
 
-    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-nested-search-over-immersive.png'), fullPage: true });
+    // The nested dialog is fixed. Keep the actual viewport when verifying its position.
+    await expect(input).toBeInViewport();
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-nested-search-over-immersive.png') });
     await page.keyboard.press('Escape');
     await expect(search).toBeHidden();
     await expect(immersive).toBeVisible();
