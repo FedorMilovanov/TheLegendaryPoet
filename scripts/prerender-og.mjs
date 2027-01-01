@@ -290,8 +290,8 @@ async function main() {
     },
     {
       routePath: '/hall',
-      title: 'Зал Поэтов — в разработке — THE LEGENDARY POET',
-      description: 'Иммерсивный Зал Русской Поэзии сейчас в разработке.',
+      title: 'Зал Поэтов — THE LEGENDARY POET',
+      description: 'Первый маршрут по Залу Поэтов ведёт от входа к витринам Пушкина. В браузере доступна прогулка в 3D или описание маршрута.',
       robots: 'noindex,follow',
     },
     {

@@ -18,6 +18,8 @@ const listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
 const testWindow = {
   localStorage: storage,
   location: { hostname: '127.0.0.1' },
+  setTimeout: globalThis.setTimeout.bind(globalThis),
+  clearTimeout: globalThis.clearTimeout.bind(globalThis),
   addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
     const bucket = listeners.get(type) ?? new Set<EventListenerOrEventListenerObject>();
     bucket.add(listener);
@@ -53,8 +55,11 @@ const baseCommentRows = Array.from({ length: 12 }, (_, index) => ({
 let serverCommentRows = [...baseCommentRows];
 let serverRatingCount = 9;
 let requestUrls: string[] = [];
+let batchExtraVotes = 0;
+let batchHold: Promise<void> | null = null;
 let summaryAvailable = true;
 let commentsAvailable = true;
+let honorCommentLimit = false;
 let summaryHold: Promise<void> | null = null;
 let commentsHold: Promise<void> | null = null;
 
@@ -73,8 +78,8 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === '/v1/summary') {
     if (!summaryAvailable) return new Response(null, { status: 503 });
     const snapshot = {
-      targetType: 'article',
-      targetId,
+      targetType: url.searchParams.get('targetType'),
+      targetId: url.searchParams.get('targetId'),
       ratingCount: serverRatingCount,
       commentCount: serverCommentRows.length,
       overall: 4.4,
@@ -93,11 +98,15 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === '/v1/summary/batch') {
     if (!summaryAvailable) return new Response(null, { status: 503 });
     const body = JSON.parse(String(init?.body ?? '{}')) as { targetIds?: string[] };
+    const extraVotes = batchExtraVotes;
+    const hold = batchHold;
+    batchHold = null;
+    if (hold) await hold;
     return Response.json({
       aggregates: (body.targetIds ?? []).map((id, index) => ({
         targetType: 'poet',
         targetId: id,
-        ratingCount: index === 0 ? 12 : 8,
+        ratingCount: (index === 0 ? 12 : 8) + extraVotes,
         commentCount: index === 0 ? 3 : 2,
         overall: index === 0 ? 4.5 : 4.2,
         dimensions: { language: index === 0 ? 4.7 : 4.3 },
@@ -116,6 +125,17 @@ globalThis.fetch = async (input, init) => {
       await hold;
     }
     const hasCursor = url.searchParams.has('cursorCreatedAt');
+    if (honorCommentLimit) {
+      const cursorIndex = rowsAtRequest.findIndex((row) => row.id === url.searchParams.get('cursorId'));
+      const start = cursorIndex + 1;
+      const end = start + Number(url.searchParams.get('limit'));
+      const page = rowsAtRequest.slice(start, end);
+      const tail = page.at(-1);
+      return Response.json({
+        comments: page,
+        nextCursor: tail && end < rowsAtRequest.length ? { createdAt: tail.createdAt, id: tail.id } : null,
+      });
+    }
     const slice = hasCursor ? rowsAtRequest.slice(10) : rowsAtRequest.slice(0, 10);
     const last = slice.at(-1);
     return Response.json({
@@ -230,6 +250,58 @@ const authoritativeSnapshot = targets.getFeedbackTargetSnapshot('article', targe
 expect(authoritativeSnapshot.aggregate.ratingCount === 10 && authoritativeSnapshot.aggregate.commentCount === 13, 'authoritative summary follow-up must replace the stale in-flight aggregate');
 expect(authoritativeSnapshot.comments.some((comment) => comment.id === 'comment-00000100'), 'authoritative comments follow-up must expose the post-ACK server comment');
 
+// A confirmed mutation refreshes the feed from the server. The refresh must not
+// collapse a list the reader has already expanded back to its first page: the
+// comment they just voted for would disappear from under the cursor.
+honorCommentLimit = true;
+serverCommentRows = Array.from({ length: 35 }, (_, index) => ({
+  ...baseCommentRows[0]!,
+  id: `comment-${String(900 - index).padStart(8, '0')}`,
+  createdAt: new Date(Date.parse(equalTimestamp) - index * 1000).toISOString(),
+}));
+const deepTargetId = 'alexander-pushkin';
+const stopDeep = targets.subscribeFeedbackTarget('poet', deepTargetId, () => undefined, 'full');
+await settle();
+await targets.loadMoreFeedbackTargetComments('poet', deepTargetId);
+await targets.loadMoreFeedbackTargetComments('poet', deepTargetId);
+expect(targets.getFeedbackTargetSnapshot('poet', deepTargetId).comments.length === 30, 'deep feed fixture must expose three loaded pages');
+const deepCommentId = serverCommentRows[25]!.id;
+await targets.retryFeedbackTarget('poet', deepTargetId, 'full');
+await settle();
+const refreshedDeepFeed = targets.getFeedbackTargetSnapshot('poet', deepTargetId).comments;
+expect(refreshedDeepFeed.some((comment) => comment.id === deepCommentId), 'post-mutation refresh must keep an already loaded deep comment on screen');
+expect(new Set(refreshedDeepFeed.map((comment) => comment.id)).size === refreshedDeepFeed.length, 'deep refresh must not duplicate comments');
+
+// Connectivity loss with an empty outbox: the write queue has nothing to flush,
+// so only a fresh read can prove recovery and clear the offline state.
+const reconnectIds = ['alexander-pushkin', 'sergei-yesenin'];
+const stopSync = store.subscribeCommunitySync(() => undefined);
+const stopReconnectLeaderboard = leaderboard.subscribeCommunityLeaderboard(reconnectIds, () => undefined);
+await settle();
+testWindow.dispatchEvent(new Event('offline'));
+expect(store.getCommunitySyncSnapshot().phase === 'offline', 'offline event must expose the offline state');
+summaryAvailable = false;
+commentsAvailable = false;
+await targets.retryFeedbackTarget('poet', deepTargetId, 'full');
+await leaderboard.retryCommunityLeaderboard(reconnectIds);
+expect(targets.getFeedbackTargetSnapshot('poet', deepTargetId).commentsPhase === 'error', 'offline read must expose the error phase');
+summaryAvailable = true;
+commentsAvailable = true;
+testWindow.dispatchEvent(new Event('online'));
+await settle();
+const reconnected = targets.getFeedbackTargetSnapshot('poet', deepTargetId);
+expect(reconnected.summaryPhase === 'ready' && reconnected.commentsPhase === 'ready', 'reconnect must re-read mounted targets without a manual retry');
+expect(leaderboard.getCommunityLeaderboardSnapshot(reconnectIds).phase === 'ready', 'reconnect must re-read the mounted leaderboard');
+expect(store.getCommunitySyncSnapshot().phase !== 'offline', 'successful reads after reconnect must clear the stale offline state');
+stopSync();
+stopReconnectLeaderboard();
+stopDeep();
+const readsAfterUnmount = requestUrls.length;
+testWindow.dispatchEvent(new Event('online'));
+await settle();
+expect(!requestUrls.slice(readsAfterUnmount).some((url) => url.includes(deepTargetId) || url.includes('/batch')), 'reconnect must not read for unmounted targets');
+honorCommentLimit = false;
+
 const unrelatedBefore = targets.getFeedbackTargetSnapshot('poet', 'anna-akhmatova');
 let unrelatedNotifications = 0;
 const stopUnrelated = targets.subscribeFeedbackTarget('poet', 'anna-akhmatova', () => { unrelatedNotifications += 1; }, 'passive');
@@ -257,6 +329,22 @@ const leaderboardSnapshot = leaderboard.getCommunityLeaderboardSnapshot(leaderbo
 expect(leaderboardSnapshot.phase === 'ready' && leaderboardSnapshot.aggregates[0]?.ratingCount === 12, 'leaderboard must expose aggregate rows');
 expect(leaderboardNotifications > 0, 'leaderboard completion must notify subscribers');
 stopLeaderboard();
+
+// A vote acknowledged while a ranking read is in flight must not be lost: the
+// answer already on the wire was computed before that vote.
+const racingIds = ['ivan-bunin', 'afanasy-fet'];
+let releaseBatch = () => {};
+batchHold = new Promise<void>((resolve) => { releaseBatch = resolve; });
+const stopRacing = leaderboard.subscribeCommunityLeaderboard(racingIds, () => undefined);
+await settle();
+batchExtraVotes = 1;
+const refreshedRacing = leaderboard.retryCommunityLeaderboard(racingIds);
+releaseBatch();
+await refreshedRacing;
+await settle();
+expect(leaderboard.getCommunityLeaderboardSnapshot(racingIds).aggregates[0]?.ratingCount === 13, 'a forced ranking refresh must not settle on an answer that was already in flight');
+stopRacing();
+batchExtraVotes = 0;
 
 summaryAvailable = false;
 requestUrls = [];

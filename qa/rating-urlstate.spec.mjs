@@ -55,4 +55,48 @@ test.describe('ratings canonical URL state', () => {
     await expect(editorial).toHaveAttribute('aria-pressed', 'true');
     await expect(ratedOnly).not.toBeChecked();
   });
+
+  test('typing a full name keeps the space between words', async ({ page }) => {
+    await page.goto(`${BASE_URL}/ratings`, { waitUntil: 'domcontentloaded' });
+    const search = page.getByRole('searchbox', { name: 'Найти поэта в рейтинге' });
+    // fill() sets the whole value at once and hides per-key normalization.
+    await search.pressSequentially('анна ахматова', { delay: 40 });
+    await expect(search).toHaveValue('анна ахматова');
+    await expect(page.getByText(/Найдено:/)).toHaveText(/^Найдено:\s*1 из \d+$/);
+    await expect(page.getByText(/Найдено:/)).toContainText('1');
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('анна ахматова');
+
+    await search.press('End');
+    await search.press('Space');
+    await expect(search).toHaveValue('анна ахматова ');
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('анна ахматова');
+
+    const reset = page.getByRole('button', { name: /сбросить/i });
+    await expect(reset).toHaveCount(0);
+    await page.getByRole('button', { name: 'Число голосов' }).click();
+    await expect(page).toHaveURL(/sort=votes/);
+    await reset.click();
+    await expect(search).toHaveValue('');
+    await expectReaderDefaults(page);
+    await expect(page).toHaveURL(`${BASE_URL}/ratings`);
+  });
+
+  test('clear keeps focus and history restores a canonical query', async ({ page }) => {
+    await page.goto(`${BASE_URL}/ratings`, { waitUntil: 'domcontentloaded' });
+    const search = page.getByRole('searchbox', { name: 'Найти поэта в рейтинге' });
+    await search.pressSequentially('Александр Пушкин ');
+    await expect(search).toHaveValue('Александр Пушкин ');
+    await expect(page.getByText(/Найдено:/)).toHaveText(/^Найдено:\s*1 из \d+$/);
+    await page.getByRole('button', { name: 'Оценка редакции' }).click();
+    await expect(page).toHaveURL(/sort=editorial/);
+    await page.goBack();
+    await expect(search).toHaveValue('Александр Пушкин');
+    const clear = page.getByRole('button', { name: 'Очистить поиск', exact: true });
+    await expect(clear).toHaveCount(1);
+    await clear.click();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
+    await expect(clear).toHaveCount(0);
+    await expect(page).toHaveURL(`${BASE_URL}/ratings`);
+  });
 });

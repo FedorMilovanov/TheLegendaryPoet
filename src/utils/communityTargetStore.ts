@@ -8,6 +8,7 @@ import type {
 import {
   averageScores,
   beginCommunityRemoteRead,
+  confirmRatingsBeforeRead,
   distributionFromRatings,
   finishCommunityRemoteRead,
   getLocalTargetSnapshot,
@@ -101,83 +102,79 @@ function cloneAggregate(value: CommunityAggregate): CommunityAggregate {
   };
 }
 
-function applyPendingAggregate(base: CommunityAggregate): CommunityAggregate {
-  const overlay = getPendingTargetOverlay(base.targetType, base.targetId);
-  if (!overlay.ratings.length && !overlay.comments.length) return cloneAggregate(base);
+/** Adds one vote to a clone of the aggregate, or replaces the reader's previous one. */
+function applyRating(aggregate: CommunityAggregate, scores: Record<string, number>, previousScores?: Record<string, number>) {
+  const previousCount = aggregate.ratingCount;
+  const replaced = previousScores && previousCount > 0 ? previousScores : undefined;
+  const nextCount = replaced ? previousCount : previousCount + 1;
+  const nextOverall = ratingAverage(scores);
+  const previousOverall = replaced ? ratingAverage(replaced) : 0;
+  const mean = (current: number, removed: number, added: number) => (
+    Math.max(0, Math.min(5, (current * previousCount - removed + added) / nextCount))
+  );
+  const move = (overall: number, by: number) => {
+    if (overall <= 0) return;
+    const bucket = Math.max(1, Math.min(5, Math.round(overall)));
+    aggregate.distribution[bucket] = Math.max(0, (aggregate.distribution[bucket] ?? 0) + by);
+  };
 
-  const aggregate = cloneAggregate(base);
-  for (const pending of overlay.ratings) {
-    const nextOverall = ratingAverage(pending.entry.scores);
-    const previousOverall = pending.previousScores ? ratingAverage(pending.previousScores) : 0;
-    const replacesExisting = Boolean(pending.previousScores && aggregate.ratingCount > 0);
-    const previousCount = aggregate.ratingCount;
-    const nextCount = replacesExisting ? previousCount : previousCount + 1;
-
-    aggregate.overall = nextCount > 0
-      ? Math.max(0, Math.min(5, (
-        aggregate.overall * previousCount
-        - (replacesExisting ? previousOverall : 0)
-        + nextOverall
-      ) / nextCount))
-      : 0;
-
-    const dimensionKeys = new Set([
-      ...Object.keys(aggregate.dimensions),
-      ...Object.keys(pending.entry.scores),
-      ...Object.keys(pending.previousScores ?? {}),
-    ]);
-    for (const key of dimensionKeys) {
-      const previousMean = aggregate.dimensions[key] ?? 0;
-      const nextValue = pending.entry.scores[key];
-      const previousValue = pending.previousScores?.[key];
-      const dimensionCount = previousCount;
-      if (typeof nextValue !== 'number') continue;
-      aggregate.dimensions[key] = nextCount > 0
-        ? Math.max(0, Math.min(5, (
-          previousMean * dimensionCount
-          - (replacesExisting && typeof previousValue === 'number' ? previousValue : 0)
-          + nextValue
-        ) / nextCount))
-        : 0;
-    }
-
-    if (replacesExisting && previousOverall > 0) {
-      const bucket = Math.max(1, Math.min(5, Math.round(previousOverall)));
-      aggregate.distribution[bucket] = Math.max(0, (aggregate.distribution[bucket] ?? 0) - 1);
-    }
-    if (nextOverall > 0) {
-      const bucket = Math.max(1, Math.min(5, Math.round(nextOverall)));
-      aggregate.distribution[bucket] = (aggregate.distribution[bucket] ?? 0) + 1;
-    }
-
-    aggregate.ratingCount = nextCount;
-    aggregate.deviation = null;
+  aggregate.overall = mean(aggregate.overall, previousOverall, nextOverall);
+  for (const [key, value] of Object.entries(scores)) {
+    aggregate.dimensions[key] = mean(aggregate.dimensions[key] ?? 0, replaced?.[key] ?? 0, value);
   }
+  move(previousOverall, -1);
+  move(nextOverall, 1);
+  aggregate.ratingCount = nextCount;
+  aggregate.deviation = null;
+}
 
-  aggregate.commentCount += overlay.comments.length;
+/** `published` holds comments the server already counts, so they are not added again. */
+function applyPendingAggregate(base: CommunityAggregate, published?: readonly CommentEntry[]): CommunityAggregate {
+  const overlay = getPendingTargetOverlay(base.targetType, base.targetId);
+  const aggregate = cloneAggregate(base);
+  for (const pending of overlay.ratings) applyRating(aggregate, pending.entry.scores, pending.previousScores);
+  aggregate.commentCount += overlay.comments.filter((comment) => !published?.some((item) => item.id === comment.id)).length;
   return aggregate;
+}
+
+/**
+ * Moves a confirmed write into the last server aggregate, so the counter neither
+ * drops while the refresh is running nor loses the write when it fails.
+ */
+export function confirmCommunityMutation(base: CommunityAggregate, { accepted }: CommunityRemoteMutation) {
+  const aggregate = cloneAggregate(base);
+  if (accepted?.scores) applyRating(aggregate, accepted.scores, accepted.previousScores);
+  if (accepted?.comment) aggregate.commentCount += 1;
+  return aggregate;
+}
+
+function newestFirst(byId: Map<string, CommentEntry>) {
+  return [...byId.values()].sort(
+    (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.id.localeCompare(left.id),
+  );
 }
 
 function mergeComments(record: TargetRecord) {
   const local = getLocalTargetSnapshot(record.targetType, record.targetId).comments;
+  const overlay = getPendingTargetOverlay(record.targetType, record.targetId);
   const byId = new Map<string, CommentEntry>();
   for (const comment of record.remoteComments) byId.set(comment.id, comment);
   for (const comment of local) {
     const existing = byId.get(comment.id);
-    byId.set(comment.id, existing ? { ...comment, helpful: Math.max(comment.helpful, existing.helpful) } : comment);
+    if (existing) byId.set(comment.id, { ...existing, helpful: Math.max(comment.helpful, existing.helpful) });
+    else if (!remoteEnabled) byId.set(comment.id, comment);
+    // Written before the shared base was connected, it was promised to stay here.
+    else byId.set(comment.id, { ...comment, delivery: overlay.comments.some((item) => item.id === comment.id) ? 'queued' : 'device' });
   }
 
   const localIds = new Set(local.map((comment) => comment.id));
-  const pendingHelpful = new Set(getPendingTargetOverlay(record.targetType, record.targetId).helpfulCommentIds);
-  for (const commentId of pendingHelpful) {
+  for (const commentId of new Set(overlay.helpfulCommentIds)) {
     if (localIds.has(commentId)) continue;
     const existing = byId.get(commentId);
     if (existing) byId.set(commentId, { ...existing, helpful: existing.helpful + 1 });
   }
 
-  return [...byId.values()].sort(
-    (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.id.localeCompare(left.id),
-  );
+  return newestFirst(byId);
 }
 
 function createRecord(targetType: FeedbackTargetType, targetId: string): TargetRecord {
@@ -235,7 +232,7 @@ function refreshRecord(record: TargetRecord, notify = true) {
     ?? (remoteEnabled
       ? emptyCommunityAggregate(record.targetType, record.targetId)
       : aggregateLocalRatings(record.targetType, record.targetId, local.ratings, local.comments.length));
-  const aggregate = remoteEnabled ? applyPendingAggregate(base) : base;
+  const aggregate = remoteEnabled ? applyPendingAggregate(base, record.remoteComments) : base;
   const comments = mergeComments(record);
   const next: FeedbackTargetSnapshot = {
     aggregate,
@@ -260,7 +257,15 @@ function refreshSubscribedRecords() {
   }
 }
 
+// The outbox flush proves nothing when it is empty; only reads confirm recovery.
+function handleReconnect() {
+  for (const { targetType, targetId, modeCounts } of records.values()) {
+    void retryFeedbackTarget(targetType, targetId, modeCounts.full ? 'full' : modeCounts.summary ? 'summary' : 'passive');
+  }
+}
+
 function ensureSharedSubscriptions() {
+  window.addEventListener('online', handleReconnect);
   if (!stopLocalSubscription) stopLocalSubscription = subscribeFeedback(refreshSubscribedRecords);
   if (!stopRemoteMutationSubscription) {
     stopRemoteMutationSubscription = subscribeCommunityRemoteMutations(handleRemoteMutation);
@@ -273,6 +278,7 @@ function releaseSharedSubscriptionsIfIdle() {
   stopLocalSubscription = null;
   stopRemoteMutationSubscription?.();
   stopRemoteMutationSubscription = null;
+  window.removeEventListener('online', handleReconnect);
   records.clear();
 }
 
@@ -288,6 +294,7 @@ async function loadSummary(record: TargetRecord, force = false) {
       record.summaryPhase = 'loading';
       refreshRecord(record);
       beginCommunityRemoteRead('Загружаем сводку сообщества…');
+      await confirmRatingsBeforeRead(record.targetType, [record.targetId]);
       const aggregate = await fetchTargetAggregate(record.targetType, record.targetId);
       if (!aggregate) {
         record.summaryPhase = 'error';
@@ -325,16 +332,16 @@ async function loadComments(record: TargetRecord, reset = false) {
       refreshRecord(record);
       beginCommunityRemoteRead('Загружаем комментарии…');
       const cursor = shouldReset ? null : record.nextCursor;
-      const page = await fetchTargetCommentsPage(record.targetType, record.targetId, cursor);
+      // A reset replaces the list, so an expanded feed must come back expanded.
+      const limit = shouldReset && record.remoteComments.length > 10 ? 50 : undefined;
+      const page = await fetchTargetCommentsPage(record.targetType, record.targetId, cursor, limit);
       if (!page) {
         record.commentsPhase = 'error';
         finishCommunityRemoteRead(false);
       } else {
         const byId = new Map((shouldReset ? [] : record.remoteComments).map((comment) => [comment.id, comment]));
         for (const comment of page.comments) byId.set(comment.id, comment);
-        record.remoteComments = [...byId.values()].sort(
-          (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.id.localeCompare(left.id),
-        );
+        record.remoteComments = newestFirst(byId);
         record.nextCursor = page.nextCursor;
         record.commentsPhase = 'ready';
         finishCommunityRemoteRead(true);
@@ -358,6 +365,15 @@ function ensureModeLoaded(record: TargetRecord, mode: CommunityTargetLoadMode) {
 function handleRemoteMutation(mutation: CommunityRemoteMutation) {
   const record = records.get(targetKey(mutation.targetType, mutation.targetId));
   if (!record || !record.listeners.size) return;
+  const { comment, helpfulCommentId } = mutation.accepted ?? {};
+  const known = Boolean(comment && record.remoteComments.some((item) => item.id === comment.id));
+  if (record.remoteAggregate && !known) record.remoteAggregate = confirmCommunityMutation(record.remoteAggregate, mutation);
+  if (comment && !known) record.remoteComments = [comment, ...record.remoteComments];
+  if (helpfulCommentId) {
+    record.remoteComments = record.remoteComments.map((item) => (
+      item.id === helpfulCommentId ? { ...item, helpful: item.helpful + 1 } : item
+    ));
+  }
   if (record.modeCounts.summary + record.modeCounts.full > 0) void loadSummary(record, true);
   if (mutation.kind !== 'rating' && record.modeCounts.full > 0) void loadComments(record, true);
 }

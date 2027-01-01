@@ -1,6 +1,7 @@
 import { ShieldCheck, Star } from 'lucide-react';
 import { poetRatingDimensions } from '../../data/ratingDimensions';
 import { useCommunityFeedback } from '../../hooks/useCommunityFeedback';
+import { pluralRu } from '../../utils/plural';
 
 interface PoetCommunitySummaryProps {
   poetId: string;
@@ -24,7 +25,7 @@ export default function PoetCommunitySummary({ poetId }: PoetCommunitySummaryPro
           <div className="theme-text text-3xl font-bold">
             {feedback.ratingCount ? feedback.summary.overall.toFixed(1) : '—'}
           </div>
-          <div className="text-xs text-cyan-100/55">{feedback.ratingCount} оценок · {feedback.trust}</div>
+          <div className="text-xs text-cyan-100/55">{pluralRu(feedback.ratingCount, 'оценка', 'оценки', 'оценок')} · {feedback.trust}</div>
         </div>
         <div className="inline-flex items-center gap-1 rounded-full border border-cyan-400/15 px-3 py-1 text-cyan-300">
           <Star size={14} className="fill-cyan-300" />

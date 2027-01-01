@@ -125,6 +125,10 @@ expect(
   communityContract.normalizeCommunityCommentText(fidelityFixture) === expectedFidelity,
   'shared comment normalization must preserve internal spaces, tabs, Unicode and plain-text markup while canonicalizing line endings',
 );
+expect(
+  communityContract.visibleCommunityText(' \u200b\u2060\ufeff\u2800\u00ad ') === '' && communityContract.visibleCommunityText(' Да, я за! 👍 ') === 'Да, я за! 👍',
+  'characters that render as nothing must not count as visible comment text',
+);
 
 const identity = await import('../src/utils/communityIdentity');
 const repairedDeviceId = identity.getCommunityDeviceId();

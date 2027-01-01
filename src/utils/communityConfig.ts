@@ -2,6 +2,8 @@ const VITE_ENV = (import.meta as ImportMeta & { env?: Record<string, string | un
 const NODE_ENV = typeof process !== 'undefined' ? process.env : undefined;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
 
+export const COMMUNITY_STORE_KEY = 'tlp-community-feedback:v3';
+
 export type CommunityTestConfig = {
   url: string;
   siteKey?: string;

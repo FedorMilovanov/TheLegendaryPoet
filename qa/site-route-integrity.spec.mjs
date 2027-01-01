@@ -440,3 +440,48 @@ test('lazy route error clears stale head and reload recovery restores canonical 
   expect(recovered.title).not.toMatch(/Ошибка загрузки страницы/i);
 });
 
+for (const { pathname, heading } of [
+  { pathname: '/ratings', heading: 'Поэты в оценке читателей' },
+  { pathname: '/net-takoy-stranicy', heading: 'Страница Не Найдена' },
+]) test(`${pathname} failed offline and opens again after reconnect`, async ({ page, context }) => {
+  await page.goto(`${BASE_URL}/about`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await settleRoute(page);
+  const navigate = (next) => page.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, next);
+
+  await context.setOffline(true);
+  await navigate(pathname);
+  // An import retry loop would keep the loading fallback and never show this.
+  await expect(page.locator('[role="alert"]')).toBeVisible({ timeout: 10_000 });
+
+  await context.setOffline(false);
+  await navigate('/about');
+  await settleRoute(page);
+  await navigate(pathname);
+  // Engines that remember a failed import need the single automatic reload,
+  // newer ones import the module again in place. The reader never reloads by hand.
+  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+});
+
+test('the custom cursor stays off on both forms of the hall address', async ({ page }) => {
+  const body = page.locator('body');
+  for (const pathname of ['/hall/', '/hall']) {
+    await page.goto(`${BASE_URL}/about`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    // The cursor arms on idle, so an early pointer move may be ignored.
+    await expect(async () => {
+      await page.mouse.move(200, 200);
+      await page.mouse.move(240, 240);
+      await expect(body).toHaveClass(/custom-cursor-ready/, { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+    await page.evaluate((next) => {
+      window.history.pushState({}, '', next);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, pathname);
+    await settleRoute(page);
+    await page.mouse.move(300, 300);
+    await expect(body).not.toHaveClass(/custom-cursor-ready/);
+  }
+});

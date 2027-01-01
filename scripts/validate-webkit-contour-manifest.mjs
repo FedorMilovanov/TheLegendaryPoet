@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { suites } from './run-webkit-process-isolated.mjs';
 import path from 'node:path';
 
 const testedSha = process.env.TESTED_SHA;
@@ -18,7 +19,8 @@ const rows = fs.readFileSync(manifestPath, 'utf8')
     }
   });
 
-const expectedCount = 29;
+const expectedCount = suites.length;
+if (expectedCount !== 33) throw new Error('Review the exact Safari suite inventory before changing its count');
 if (rows.length !== expectedCount * 2) {
   throw new Error(`Expected ${expectedCount} START/terminal pairs (${expectedCount * 2} records), found ${rows.length}`);
 }
@@ -38,6 +40,9 @@ for (let index = 0; index < expectedCount; index += 1) {
       start.contour_count !== expectedCount || terminal.contour_count !== expectedCount ||
       start.contour_id !== terminal.contour_id) {
     throw new Error(`Contour ${expectedIndex} identity/index/count mismatch`);
+  }
+  if (start.contour_id !== suites[index].id) {
+    throw new Error(`Contour ${expectedIndex} must be ${suites[index].id}, got ${start.contour_id}`);
   }
   if (!start.contour_id || contourIds.has(start.contour_id)) {
     throw new Error(`Contour ${expectedIndex} has a missing or duplicate ID`);

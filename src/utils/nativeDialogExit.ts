@@ -8,17 +8,33 @@ function safeOpacity(value: number) {
  * retaining its actual painted opacity for a continuous reversal. */
 export function startNativeDialogEntrance(surface: HTMLElement, from = 0) {
   let entrance: Animation | undefined;
+  let deadline: number | undefined;
+  const settle = () => {
+    window.clearTimeout(deadline);
+    deadline = undefined;
+    entrance?.removeEventListener('finish', settle);
+  };
+  const cancel = () => {
+    settle();
+    entrance?.cancel();
+    entrance = undefined;
+  };
   try {
     entrance = surface.animate(
       [{ opacity: safeOpacity(from) }, { opacity: 1 }],
       { duration: ROOT_FADE_MS, easing: 'ease-in-out' },
     );
-    // Cancellation on close or unmount is expected.
-    void entrance.finished.catch(() => {});
-  } catch { /* A visible root remains usable without animation. */ }
+    // No fill: cancellation restores the visible authored root. The pending
+    // timer is the single liveness token; late signals only clear that token.
+    deadline = window.setTimeout(() => {
+      if (deadline !== undefined) cancel();
+    }, ROOT_FADE_MS * 4);
+    entrance.addEventListener('finish', settle);
+    void entrance.finished.then(settle, settle);
+  } catch { cancel(); }
   return () => {
     const opacity = safeOpacity(Number.parseFloat(getComputedStyle(surface).opacity));
-    entrance?.cancel();
+    cancel();
     return opacity;
   };
 }

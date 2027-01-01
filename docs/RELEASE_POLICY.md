@@ -17,7 +17,14 @@ The version is intentionally non-release metadata for a private web application.
 - minimum supported Node version: `22.22.0`;
 - supported major range: Node 22.22 through Node 24;
 - CI and `.nvmrc` use Node 24 as the recommended reproducible baseline;
+- `@types/node` is exactly pinned to the minimum supported Node major; the manifest, root lock declaration and installed lock entry must agree. Changing that major requires an explicit reviewed runtime-contract migration, not an ordinary Dependabot update;
 - `package.json`, `package-lock.json`, `.nvmrc` and `docs/project-contract.json` must remain machine-checked for identity and runtime parity.
+
+## Rendering dependencies
+
+Hall v3 uses the route-scoped Three.js adapter. The archived Hall v2 sources under `src/components/hall/` remain available for study. Their React Three Fiber, Drei and postprocessing packages are outside the production installation. See the [retirement map](hall-v3/LEGACY_RETIREMENT.md) before considering any reuse.
+
+Dependabot groups React, React DOM, Three.js and their matching declarations together so that rendering compatibility and size regressions can be evaluated independently of routine updates. The normal install, Hall and browser checks and the existing bundle budgets apply to both groups.
 
 ## Production authority
 
