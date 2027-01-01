@@ -83,9 +83,12 @@ test('word dwell leaves every line readable and aligned with selection', async (
   const words = poem.locator('[data-poem-canonical-word]');
   const ink = poem.locator('[data-poem-visual] > div > span');
   await expect(words.first()).toBeVisible();
+  // The exhibit above the verse loads independently and moves the pointer's
+  // target when its photos replace the loading message.
+  await expect(page.locator('#memory-places article').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   await expect(ink).toHaveCount(await words.count());
-  await words.first().scrollIntoViewIfNeeded();
+  await words.first().evaluate(word => word.scrollIntoView({ block: 'center', behavior: 'instant' }));
   const geometry = () => poem.evaluate(node => {
     const targets = [...node.querySelectorAll('[data-poem-canonical-word]')];
     return [...node.querySelectorAll('[data-poem-visual] > div > span')].every((word, i) => {

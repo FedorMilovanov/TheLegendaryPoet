@@ -704,6 +704,10 @@ test.describe('poets result status accessibility', () => {
           document.documentElement.scrollWidth <= innerWidth + 1 &&
           parseFloat(getComputedStyle(document.querySelector('[data-poem-picker] summary')).fontSize) >= 18);
       }), { message: 'Rotated and resized open picker must clear all fixed controls' }).toBe(true);
+      await expect.poll(() => picker.locator('summary').evaluate(button => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }), { message: 'The return-to-top arrow must not intercept the picker after rotation' }).toBe(true);
       const last = nav.locator('a[href^="#poem-"]').last();
       const hash = await last.getAttribute('href');
       await last.click();
@@ -1903,6 +1907,10 @@ for (const width of [390, 1365]) {
     await hero.getByText('Оглавление', { exact: true }).filter({ visible: true }).click();
     const nav = page.getByRole('navigation', { name: 'Разделы страницы поэта' });
     await expect(nav).toBeVisible();
+    await expect(page.locator('a[href="#memory-places"]')).toHaveCount(1);
+    await expect(page.locator('#memory-places article').first()).toBeAttached();
+    await expect(page.locator('#memory-places h2#memory-places-heading')).toBeAttached();
+    await expect(nav.getByRole('link', { name: /Места памяти/ })).toHaveAttribute('href', '#memory-places-heading');
     const rows = nav.locator('a');
     const order = await rows.evaluateAll(links => links.map(link => {
       const match = document.querySelectorAll(link.hash);
@@ -1922,10 +1930,13 @@ for (const width of [390, 1365]) {
       await expect(nav).toBeHidden();
       await expect(chip).toContainText('Биография');
       await expect.poll(() => page.evaluate(() => {
-        const top = document.querySelector('.scroll-top-btn')?.getBoundingClientRect();
+        const chip = document.querySelector('[data-poet-chip] button')?.getBoundingClientRect();
         const picker = document.querySelector('[data-poem-picker] summary')?.getBoundingClientRect();
-        return top && picker && picker.left >= 0 ? top.left - picker.right : -1;
-      })).toBeGreaterThanOrEqual(8);
+        const top = document.querySelector('.scroll-top-btn')?.getBoundingClientRect();
+        return Boolean(chip && picker && top && picker.width >= 48 && picker.height >= 48 &&
+          picker.left - chip.right >= 8 && picker.right <= innerWidth &&
+          Math.abs(chip.top - picker.top) <= 2 && top.top - picker.bottom >= 8);
+      }), { message: 'Poem shortcut should sit beside the outline and above the biography' }).toBe(true);
       await expect.poll(() => bio.evaluate(heading => heading.getBoundingClientRect().top -
         document.querySelector('[data-poet-chip]').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
       await chip.click();

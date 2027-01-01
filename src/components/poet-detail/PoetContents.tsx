@@ -11,7 +11,7 @@ const headings: Record<string, string> = {
   'poet-rating': 'Оценка читателей',
   'poet-worldview': 'Духовный путь',
   'poet-history': 'Исторический контекст',
-  'memory-places': 'Места памяти',
+  'memory-places-heading': 'Места памяти',
   'poet-sources-heading': 'Источники',
   'poet-character': 'Характер и поступки',
   'poet-testimonies': 'Свидетельства',

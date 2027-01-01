@@ -51,7 +51,7 @@ export function anchorScrollOffset(target: HTMLElement) {
   const overview = target.closest('#poet-overview');
   if (overview && target !== overview) {
     const chip = overview.querySelector<HTMLElement>('[data-poet-chip]');
-    if (chip?.offsetHeight && (target.id === 'poem-contents' || target.id === 'blok-contents' ||
+    if (chip?.offsetHeight && (target.id === 'memory-places' || target.id === 'poem-contents' || target.id === 'blok-contents' ||
         Array.from(chip.querySelectorAll('a')).some(link => link.hash === '#' + target.id))) {
       return FIXED_HEADER_OFFSET + chip.offsetHeight;
     }
