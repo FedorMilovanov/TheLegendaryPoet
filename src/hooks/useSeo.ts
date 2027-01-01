@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useContext, useLayoutEffect } from 'react';
+import { canonicalRoutePath } from '../routes/publicUrl';
 import { siteConfig } from '../config/site';
 import {
   buildArticlePageSchema,
@@ -8,6 +9,9 @@ import {
 } from '../lib/seoSchema';
 import {
   applyDiscoveryHead,
+  RouteHeadAddress,
+  observeRouteAddress,
+  showLoadingHead,
   discoveryStateForPath,
   getDiscoveryPolicy,
   type DiscoveryStateName,
@@ -51,11 +55,12 @@ export function useSeo({
   robots,
   jsonLd,
 }: SeoOptions) {
+  const owner = useContext(RouteHeadAddress) ?? path;
   const state = requestedState ?? discoveryStateForPath(path);
   const policy = getDiscoveryPolicy(state);
   const robotsValue = robots ?? (path === '/archive' ? 'noindex,nofollow' : policy.robots);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const img = absUrl(image || '/og-image.jpg');
     const schema = policy.schema
       ? (jsonLd || (type === 'article'
@@ -73,7 +78,7 @@ export function useSeo({
         : buildWebPageSchema({ title, description, path, image: img, breadcrumbs })))
       : null;
 
-    applyDiscoveryHead({
+    const head = {
       state,
       path,
       title,
@@ -86,8 +91,17 @@ export function useSeo({
       modifiedTime,
       author,
       jsonLdText: schema ? JSON.stringify(schema) : null,
+    };
+    let active: boolean | undefined;
+    return observeRouteAddress(() => {
+      const current = canonicalRoutePath(window.location.pathname) === canonicalRoutePath(owner);
+      if (current === active) return;
+      active = current;
+      if (current) applyDiscoveryHead(head);
+      else showLoadingHead();
     });
   }, [
+    owner,
     title,
     description,
     path,

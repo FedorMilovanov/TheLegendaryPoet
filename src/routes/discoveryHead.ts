@@ -1,3 +1,4 @@
+import { createContext } from 'react';
 import routeContractData from './route-contract.json';
 import discoveryPolicyData from './discovery-policy.json';
 import { siteConfig } from '../config/site';
@@ -182,4 +183,42 @@ export function applyTransientDiscoveryHead(state: Extract<DiscoveryStateName, '
     state,
     path: path || window.location.pathname,
   });
+}
+
+/** The committed outlet owns its raw address, including percent escapes.
+ * The browser may return to it before the next component ever mounts. */
+export const RouteHeadAddress = createContext<string | null>(null);
+
+export function showLoadingHead() {
+  const path = window.location.pathname;
+  // Do not turn an indexable, prerendered direct entry into noindex.
+  if (document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href === canonicalRouteUrl(siteConfig.url, path)
+      && document.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content.startsWith('index,')) return;
+  applyTransientDiscoveryHead('loading', path);
+}
+
+export const addressChanged = 'tlp-route-address-changed';
+
+export function observeRouteAddress(sync: () => void) {
+  const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+  // Older engines can push a new entry without popstate. Read the resulting
+  // address after the router handles the link, without patching history.
+  let timer: number | undefined;
+  const afterLink = (event: MouseEvent) => {
+    if (!(event.target instanceof Element) || !event.target.closest('a[href]')) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(sync, 0);
+  };
+  if (!navigation) document.addEventListener('click', afterLink, true);
+  navigation?.addEventListener('currententrychange', sync);
+  window.addEventListener('popstate', sync);
+  window.addEventListener(addressChanged, sync);
+  sync();
+  return () => {
+    window.clearTimeout(timer);
+    document.removeEventListener('click', afterLink, true);
+    navigation?.removeEventListener('currententrychange', sync);
+    window.removeEventListener('popstate', sync);
+    window.removeEventListener(addressChanged, sync);
+  };
 }

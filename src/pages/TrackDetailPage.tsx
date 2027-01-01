@@ -11,6 +11,7 @@ import { getTrackTheme, getTrackThemeStyle } from '../components/music/trackThem
 import { getRelatedMusicTracks, isPlayableMusicTrack } from '../data/musicCatalog';
 import { trackRatingDimensions } from '../data/ratingDimensions';
 import { allMusicTracks, musicTracks } from '../data/poets';
+import MissingDetail from '../components/MissingDetail';
 import { useSeo } from '../hooks/useSeo';
 import { buildMusicPageSchema, type SeoBreadcrumb } from '../lib/seoSchema';
 import { asset } from '../utils/asset';
@@ -52,6 +53,7 @@ export default function TrackDetailPage() {
   const description = track?.description ?? 'Музыкальная публикация не найдена.';
 
   useSeo({
+    state: track ? undefined : 'not-found',
     title,
     description,
     path: routePath,
@@ -73,15 +75,7 @@ export default function TrackDetailPage() {
   });
 
   if (!track) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#050505] px-6 text-center">
-        <div className="w-full max-w-4xl">
-          <Breadcrumbs items={breadcrumbs} className="mb-8 text-left" />
-          <h1 className="font-serif text-4xl text-white">Трек не найден</h1>
-          <Link to="/music" className="mt-6 inline-flex text-luxury-gold">Вернуться в музыку</Link>
-        </div>
-      </div>
-    );
+    return <MissingDetail title="Трек не найден" to="/music" action="Вернуться в музыку" />;
   }
 
   const theme = getTrackTheme(track);

@@ -16,9 +16,9 @@ import SectionChip, { TocLinks, revealTocRow, readerFocusRing } from '../compone
 import SourceLibrary from '../components/essay/SourceLibrary';
 import CommunityPanel from '../components/community/CommunityPanel';
 import { articleRatingDimensions } from '../data/ratingDimensions';
+import MissingDetail from '../components/MissingDetail';
 import { useSeo } from '../hooks/useSeo';
 import { buildArticlePageSchema, type SeoBreadcrumb } from '../lib/seoSchema';
-import { titleCase } from '../utils/titleCase';
 
 const missingEssayPromise = Promise.resolve(undefined);
 const railLinkStyle = `theme-soft-surface mt-4 flex min-h-11 items-center rounded-2xl border p-4 text-sm theme-control-action transition hover:-translate-y-0.5 ${readerFocusRing}`;
@@ -93,6 +93,7 @@ export default function EssayPage() {
   ];
 
   useSeo({
+    state: essay ? undefined : 'not-found',
     title: essay ? `${essay.title} — THE LEGENDARY POET` : 'Статья не найдена — THE LEGENDARY POET',
     description: essay ? essay.excerpt : 'Статья не найдена.',
     path: routePath,
@@ -104,7 +105,6 @@ export default function EssayPage() {
     author: essay?.author,
     keywords: essay?.tags.join(','),
     breadcrumbs,
-    robots: essay ? undefined : 'noindex,follow',
     jsonLd: essay
       ? buildArticlePageSchema({
           title: essay.title,
@@ -122,15 +122,7 @@ export default function EssayPage() {
   });
 
   if (!essay) {
-    return (
-      <div className="min-h-screen bg-[#050505] pb-24 pt-32 text-white">
-        <div className="mx-auto max-w-4xl px-4 text-center">
-          <Breadcrumbs items={breadcrumbs} className="mb-8 text-left" />
-          <h1 className="mb-4 font-serif text-4xl">{titleCase('Статья не найдена')}</h1>
-          <Link to="/articles" className="inline-flex min-h-11 items-center text-cyan-300 hover:text-cyan-200">Вернуться к статьям</Link>
-        </div>
-      </div>
-    );
+    return <MissingDetail title="Статья не найдена" to="/articles" action="Вернуться к статьям" />;
   }
 
   const sourceCount = essay.sources?.length ?? 0;

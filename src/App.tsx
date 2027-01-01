@@ -3,6 +3,8 @@ import { BrowserRouter as Router, Navigate, Routes, Route, useLocation, useOutle
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { supportsViewTransitions } from './lib/viewTransition';
 import { musicTracks } from './data/poets';
+import { RouteHeadAddress } from './routes/discoveryHead';
+import { useAppNavigate } from './components/ui/Link';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import AmbientBackdrop from './components/AmbientBackdrop';
@@ -53,12 +55,13 @@ function RouteSettled({ pathname, onSettled, children }: { pathname: string; onS
     const timeout = window.setTimeout(onSettled, 0);
     return () => window.clearTimeout(timeout);
   }, [onSettled, pathname]);
-  return <>{children}</>;
+  return <RouteHeadAddress.Provider value={pathname}>{children}</RouteHeadAddress.Provider>;
 }
 
 function RouteContent() {
   const location = useLocation();
   const outlet = useOutlet();
+  const navigate = useAppNavigate();
   const renderedPathRef = useRef(location.pathname);
   const routeNavigationSequenceRef = useRef(0);
   const shouldFocusOnSettleRef = useRef(false);
@@ -84,12 +87,18 @@ function RouteContent() {
     // has settled.
     if (shouldFocusOnSettleRef.current) {
       shouldFocusOnSettleRef.current = false;
+      if (document.querySelector('main [data-missing-detail], [role="dialog"][aria-modal="true"]')) return;
       document.getElementById('main-content')?.focus({ preventScroll: true });
     }
   }, [location.pathname]);
 
   const page = (
-    <ErrorBoundary resetKey={location.pathname} variant="page">
+    <ErrorBoundary
+      resetKey={location.pathname}
+      visitKey={location.key}
+      variant="page"
+      onRetry={() => navigate(location, { replace: true, state: location.state })}
+    >
       <Suspense fallback={<RouteLoadingShell />}>
         <RouteSettled pathname={location.pathname} onSettled={handleSettled}>
           {outlet}

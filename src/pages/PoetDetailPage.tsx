@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { useParams } from 'react-router';
-import { Link } from '../components/ui/Link';
 import ShareLine from '../components/ui/ShareLine';
 import Breadcrumbs from '../components/seo/Breadcrumbs';
 import { poets } from '../data/poets';
@@ -23,6 +22,7 @@ import { CollectionReferences } from '../components/music/CollectionReferences';
 import { collectionsForPoet } from '../data/poetryCollections';
 import CommunityPanel from '../components/community/CommunityPanel';
 import { poetRatingDimensions } from '../data/ratingDimensions';
+import MissingDetail from '../components/MissingDetail';
 import { useSeo } from '../hooks/useSeo';
 import { buildPoetPageSchema, type SeoBreadcrumb } from '../lib/seoSchema';
 
@@ -89,6 +89,7 @@ export default function PoetDetailPage() {
   ];
 
   useSeo({
+    state: poet ? undefined : 'not-found',
     title: poet ? `${poet.name} — биография, стихи и анализ — THE LEGENDARY POET` : 'Поэт не найден — THE LEGENDARY POET',
     description: poet ? poet.shortBio : 'Страница не найдена.',
     path: routePath,
@@ -96,7 +97,6 @@ export default function PoetDetailPage() {
     image: poet?.photo,
     imageAlt: poet ? `Портрет: ${poet.fullName || poet.name}` : undefined,
     breadcrumbs,
-    robots: poet ? undefined : 'noindex,follow',
     jsonLd: poet
       ? buildPoetPageSchema({
           title: `${poet.name} — биография, стихи и анализ`,
@@ -110,17 +110,7 @@ export default function PoetDetailPage() {
   });
 
   if (!poet) {
-    return (
-      <div className="theme-page-surface flex min-h-screen items-center justify-center pb-20 pt-32">
-        <div className="mx-auto w-full max-w-4xl px-4 text-center">
-          <Breadcrumbs items={breadcrumbs} className="mb-8 text-left" />
-          <h1 className="theme-text mb-4 font-serif text-4xl">{'Поэт Не Найден'}</h1>
-          <Link to="/poets" className="font-medium text-luxury-gold transition-colors hover:text-luxury-gold-light">
-            ← Вернуться к списку поэтов
-          </Link>
-        </div>
-      </div>
-    );
+    return <MissingDetail title="Поэт не найден" to="/poets" action="Вернуться к списку поэтов" />;
   }
 
   // Keep existing Blok fragment links stable while sharing the component.

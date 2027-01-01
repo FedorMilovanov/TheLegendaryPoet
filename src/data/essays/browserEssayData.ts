@@ -4,6 +4,9 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
   ? import.meta.env.BASE_URL
   : `${import.meta.env.BASE_URL}/`;
 const payloadRoot = `${baseUrl}data/essays/`;
+// React.use needs the same thenable across suspended renders, even when
+// the address is invalid and there is no HTTP request to cache.
+const invalidEssay = Promise.resolve(undefined);
 const validSlugPattern = /^[a-z0-9-]+$/;
 const requestOptions: RequestInit = { credentials: 'same-origin', cache: 'no-store' };
 
@@ -126,7 +129,7 @@ export function getOptionalBrowserEssayCatalog(visitKey: string): Promise<readon
 }
 
 export function getBrowserEssayBySlug(slug: string, visitKey: string): Promise<Essay | undefined> {
-  if (!validSlugPattern.test(slug)) return Promise.resolve(undefined);
+  if (!validSlugPattern.test(slug)) return invalidEssay;
 
   const cached = essayRequests.get(slug);
   if (reusableForVisit(cached, visitKey)) return cached.promise;

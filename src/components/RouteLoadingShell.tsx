@@ -1,6 +1,9 @@
+import { useLayoutEffect } from 'react';
+import { showLoadingHead } from '../routes/discoveryHead';
 import SpectralBrandMark from './SpectralBrandMark';
 
 export default function RouteLoadingShell() {
+  useLayoutEffect(showLoadingHead, []);
   return (
     <section
       className="mx-auto flex min-h-[68vh] w-full max-w-7xl flex-col justify-center px-4 pb-20 pt-28 sm:px-6 lg:px-8"
