@@ -348,7 +348,9 @@ test.describe('desktop interaction pass', () => {
       whiteSpace: 'pre-wrap',
       boldDescendants: 0,
     });
-    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-community-persisted.png'), fullPage: true });
+    await persistedFidelityCard.scrollIntoViewIfNeeded();
+    await expect(persistedFidelityCard).toBeInViewport();
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'desktop-community-text-fidelity.png') });
     expect(runtime.pageErrors).toEqual([]);
   });
 

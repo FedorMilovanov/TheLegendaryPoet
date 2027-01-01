@@ -237,7 +237,7 @@ export default function SourceLibrary({ sources }: { sources: EssaySource[] }) {
                     href={source.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`${sourceRowStyle} group transition-[background-color,border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-luxury-gold/20 hover:bg-luxury-gold/[0.025]`}
+                    className={`${sourceRowStyle} group transition-colors duration-300 hover:border-luxury-gold/20 hover:bg-luxury-gold/[0.025]`}
                   >
                     {content}
                   </a>

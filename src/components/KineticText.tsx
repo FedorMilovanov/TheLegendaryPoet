@@ -2,7 +2,7 @@
  * KineticText - per-letter spring hover + long-dwell focus mode.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion, type Variants } from 'framer-motion';
+import { motion, useReducedMotion, type Variants } from 'framer-motion';
 
 interface KineticTextProps {
   text: string;
@@ -20,7 +20,7 @@ interface KineticTextProps {
 const waveVariants: Variants = {
   rest: { y: 0, rotateZ: 0 },
   hover: {
-    y: -8,
+    y: -4,
     rotateZ: [-1.5, 1.5, 0],
     transition: { type: 'spring', stiffness: 520, damping: 16, mass: 0.5 },
   },
@@ -44,8 +44,9 @@ export default function KineticText({
   sharedFocusKey,
   onSharedFocusChange,
   focusKeyPrefix = text,
-  focusScale = 1.42,
+  focusScale = 1.14,
 }: KineticTextProps) {
+  const reduceMotion = useReducedMotion();
   const variants = variant === 'glow' ? glowVariants : waveVariants;
   const words = text.split(' ');
   const [focusIdx, setFocusIdx] = useState<number | null>(null);
@@ -89,41 +90,44 @@ export default function KineticText({
                 key={`${wi}-${ci}`}
                 className="kinetic-letter inline-block cursor-default select-none"
                 initial="rest"
-                whileHover={!isFocusActive ? 'hover' : undefined}
-                variants={variants}
-                onPointerEnter={() => startDwell(idx, letterKey)}
+                whileHover={!reduceMotion && !isFocusActive ? 'hover' : undefined}
+                onPointerEnter={event => {
+                  if (!reduceMotion && event.pointerType !== 'touch') startDwell(idx, letterKey);
+                }}
                 onPointerLeave={cancelDwell}
-                animate={
-                  isFocused
-                    ? {
-                        scale: focusScale,
-                        y: -8,
-                        filter: 'blur(0px)',
-                        textShadow: '0 0 12px rgba(216,253,255,0.9), 0 0 34px rgba(0,212,255,0.55)',
-                        transition: { duration: 0.95, ease: [0.16, 1, 0.3, 1] },
-                      }
-                    : isSibling
-                      ? {
-                          scale: 0.97,
-                          y: 0,
-                          filter: 'blur(3.5px)',
-                          opacity: 0.55,
-                          textShadow: 'none',
-                          transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] },
-                        }
-                      : {
-                          scale: 1,
-                          y: 0,
-                          filter: 'blur(0px)',
-                          opacity: 1,
-                          textShadow: 'none',
-                          transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] },
-                        }
-                }
-                transition={{ delay: (wi * 6 + ci) * stagger }}
-                style={{ display: 'inline-block', willChange: 'transform, filter', zIndex: isFocused ? 10 : 1, position: 'relative', transformOrigin: 'center center' }}
               >
-                {char}
+                <motion.span
+                  className="kinetic-ink pointer-events-none"
+                  variants={variants}
+                  animate={
+                    isFocused
+                      ? {
+                          scale: focusScale,
+                          y: -4,
+                          textShadow: '0 0 8px rgba(216,253,255,0.48), 0 0 18px rgba(0,212,255,0.38)',
+                          transition: { duration: 0.95, ease: [0.16, 1, 0.3, 1] },
+                        }
+                      : isSibling
+                        ? {
+                            scale: 1,
+                            y: 0,
+                            opacity: 0.9,
+                            textShadow: 'none',
+                            transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] },
+                          }
+                        : {
+                            scale: 1,
+                            y: 0,
+                            opacity: 1,
+                            textShadow: 'none',
+                            transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] },
+                          }
+                  }
+                  transition={{ delay: (wi * 6 + ci) * stagger }}
+                  style={{ display: 'inline-block', zIndex: isFocused ? 10 : 1, position: 'relative', transformOrigin: 'center center' }}
+                >
+                  {char}
+                </motion.span>
               </motion.span>
             );
           })}
