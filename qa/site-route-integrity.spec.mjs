@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { registerMediaContract } from './media-contract.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -490,7 +491,8 @@ test.describe('reader route ownership', () => {
   const songChunk = '**/assets/MusicPage-*.js';
   const article = '/essays/sergei-yesenin-1921-1925';
   const marker = 'tlp-route-chunk-recovery:music';
-  test.use({ reducedMotion: 'reduce' });
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+  registerMediaContract(test);
 
   for (const [pathname, title, catalog, answer] of [
     ['/poets/%75nknown-poet', /Поэт не найден/i, '/poets'],
